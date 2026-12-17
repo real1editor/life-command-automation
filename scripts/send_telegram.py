@@ -122,6 +122,8 @@ def send_message(text: str, chat_id: str | None = None) -> bool:
             except Exception:
                 pass
             warn(f"Telegram API HTTP {e.code}: {detail or e.reason}")
+            if e.code == 400 and "chat not found" in (detail or "").lower():
+                warn("Hint: add this bot to the target group/channel (or make it admin for channels), or set TELEGRAM_CHAT_ID to a chat the bot has already seen.")
         except Exception as e:
             warn(f"Failed to send Telegram message: {e}")
     return ok_any

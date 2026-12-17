@@ -206,7 +206,8 @@ In an OpenCode prompt / issue / manual run, you can say:
 This system can **observe, summarize, remind, and draft** across your configured inputs. It should not have destructive/autonomous power over money, applications, or public replies without approval. That's the safest "pro" design for ADHD + automation.
 
 ## Troubleshooting
-- **No Telegram messages / HTTP 401 Unauthorized**: your `TELEGRAM_BOT_TOKEN` is wrong or expired. Re-create the bot with @BotFather (`/newbot` or `/revoke`) and save the new token as the secret. Also confirm `TELEGRAM_CHAT_ID` is the correct chat/group id.
+- **No Telegram messages / HTTP 401 Unauthorized**: your `TELEGRAM_BOT_TOKEN` is wrong or expired. Re-create the bot with @BotFather (`/newbot` or `/revoke`) and save the new token as the secret.
+- **Telegram HTTP 400: chat not found**: the bot cannot access `TELEGRAM_CHAT_ID`. Add the bot to that group/channel (for channels, make it admin with post rights), or set `TELEGRAM_CHAT_ID` to the personal chat id that appears after you message the bot first.
 - **No jobs found**: add working RSS URLs to `feeds.txt` and/or configure IMAP labels.
 - **OpenCode model/auth error**: confirm `GEMINI_API_KEY` secret is set and model in `opencode.json` is available.
 - **Buffer not posting**: verify channel IDs and permissions; keep drafts in CSV as fallback.

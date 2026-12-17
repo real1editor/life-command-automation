@@ -21,6 +21,7 @@ import csv
 import json
 import os
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -114,6 +115,13 @@ def send_message(text: str, chat_id: str | None = None) -> bool:
                     ok_any = True
                 else:
                     warn(f"Telegram API non-2xx: {resp.status} {body}")
+        except urllib.error.HTTPError as e:
+            detail = ""
+            try:
+                detail = e.read().decode("utf-8", errors="replace").strip()
+            except Exception:
+                pass
+            warn(f"Telegram API HTTP {e.code}: {detail or e.reason}")
         except Exception as e:
             warn(f"Failed to send Telegram message: {e}")
     return ok_any

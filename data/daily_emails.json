@@ -1,1 +1,10 @@
-[]
+[
+  {
+    "id": "1",
+    "from": "Google",
+    "subject": "You shared some Google Account data with X",
+    "snippet": "Keep track of your Google Account data abdrezakonline@gmail.com You're receiving this email because you used Sign in with Google to sign in to X on 17 December at 16:36. This email summarises the info that you shared. There's nothing that you need to do right now. You're receiving this email because",
+    "suggested_action": "",
+    "received_at": "Thu, 17 Dec 2026 05:36:11 -0800"
+  }
+]

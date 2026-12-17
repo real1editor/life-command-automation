@@ -1,6 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "google/gemini-2.5-flash",
+  "model": "google/gemini-2.5-flash-lite",
   "default_agent": "life-commander",
   "permission": {
     "edit": "allow",

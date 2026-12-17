@@ -2,8 +2,9 @@
   "$schema": "https://opencode.ai/config.json",
   "model": "google/gemini-2.5-flash",
   "default_agent": "life-commander",
-  "permissions": [
-    { "action": "*", "resource": "*", "effect": "allow" },
-    { "action": "question", "resource": "*", "effect": "deny" }
-  ]
+  "permission": {
+    "edit": "allow",
+    "bash": "allow",
+    "webfetch": "allow"
+  }
 }

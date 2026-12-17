@@ -54,6 +54,7 @@ jobs:
 
       - name: Run daily digest + social pipeline (OpenCode)
         id: opencode_run
+        timeout-minutes: 3
         continue-on-error: true
         env:
           CI: true

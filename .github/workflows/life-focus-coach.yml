@@ -55,6 +55,7 @@ jobs:
 
       - name: Run Life Commander (OpenCode)
         id: opencode_run
+        timeout-minutes: 3
         continue-on-error: true
         env:
           CI: true

@@ -68,6 +68,8 @@ You can also run any workflow manually via **Actions -> workflow -> Run workflow
 
 ## Free-tier limits / reality (important)
 - **GitHub Actions**: free for public repos; scheduled jobs may be delayed a few minutes during high load. Keep workflows lightweight.
+- **LLM reliability**: OpenCode is best-effort with a hard 90-second cap. If Gemini is slow/rate-limited, the workflow automatically uses deterministic fallbacks and still sends Telegram + commits state.
+- **State safety**: all state-writing workflows share one concurrency group and use `git pull --rebase` before push, so concurrent runs cannot cause `fetch first` push rejections.
 - **Gemini API**: free tier has rate/quotas and model availability can change. If a model name changes, update `opencode.json`.
 - **Telegram Bot**: free.
 - **Buffer free**: limited channels/queue (plan accordingly). Script fails gracefully if not configured.

@@ -8,14 +8,15 @@ on:
 permissions:
   contents: write
 
+# All workflows writing data/ or reports/ share this group so state commits never race.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: life-agent-state-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   digest-and-social:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     env:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GOOGLE_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -59,10 +60,10 @@ jobs:
         env:
           CI: true
         run: |
-          opencode run --agent orchestrator "Run the daily digest and social pipeline. 1) Read data/daily_emails.json and send an ADHD-friendly priority digest via: python scripts/send_telegram.py --mode digest (Top 1 action, next 2 small actions, can wait). 2) Read data/content-queue.csv rows with Status=Pending (ignore Example). 3) Use @content-worker to generate LinkedIn (120-180 words, 3 hashtags, CTA), IG/TikTok (<50 words), Telegram (2-4 sentences) using BRAND_VOICE.md and the matching profiles/<track>.md. 4) Use @qa-reviewer to verify grounding and limits; only PASSed rows become Ready. 5) Post Telegram-ready items via: python scripts/send_telegram.py --mode content. 6) Queue approved posts to Buffer via: python scripts/publish_buffer.py. Never invent facts and never copy viral posts verbatim. Do not ask questions."
+          timeout -k 10 90s opencode run --model google/gemini-flash-latest --agent orchestrator "Run the daily digest and social pipeline. 1) Read data/daily_emails.json and send an ADHD-friendly priority digest via: python scripts/send_telegram.py --mode digest. 2) Read data/content-queue.csv rows with Status=Pending (ignore Example). 3) Use @content-worker to generate LinkedIn (120-180 words, 3 hashtags, CTA), IG/TikTok (<50 words), Telegram (2-4 sentences) using BRAND_VOICE.md and the matching profiles/<track>.md. 4) Use @qa-reviewer to verify grounding and limits; only PASSed rows become Ready. 5) Post Telegram-ready items via: python scripts/send_telegram.py --mode content. 6) Queue approved posts to Buffer via: python scripts/publish_buffer.py. Never invent facts and never copy viral posts verbatim. Do not ask questions."
 
       - name: Fallback digest when LLM unavailable
-        if: steps.opencode_run.outcome == 'failure'
+        if: steps.opencode_run.outcome != 'success'
         run: |
           python scripts/send_telegram.py --mode digest || true
           python scripts/send_telegram.py --mode content || true
@@ -77,4 +78,10 @@ jobs:
             exit 0
           fi
           git commit -m "chore: digest and social update [skip ci]"
-          git push
+          for i in 1 2 3; do
+            if git pull --rebase origin "$GITHUB_REF_NAME"; then
+              break
+            fi
+            sleep 3
+          done
+          git push origin HEAD:"$GITHUB_REF_NAME"

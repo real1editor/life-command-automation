@@ -8,8 +8,9 @@ on:
 permissions:
   contents: write
 
+# All workflows writing data/ or reports/ share this group so state commits never race.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: life-agent-state-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -60,10 +61,10 @@ jobs:
         env:
           CI: true
         run: |
-          opencode run --agent life-commander "Read LIFE_GOALS.md, data/activity-log.csv, data/job-tracker.csv, data/content-queue.csv, and data/daily_emails.json. Produce an ADHD-friendly focus check-in: #1 Priority (<=25 min), up to 2 tiny backups, strengths, weaknesses/drop-offs, keep/stop/do-better, and the next 5-minute step. If there are repeated misses, shrink the task. Write/update today's report in reports/focus-YYYY-MM-DD.md. Then send the check-in via: python scripts/send_telegram.py --mode focus --message \"<the checklist>\". Do not ask questions. Do not auto-apply to jobs."
+          timeout -k 10 90s opencode run --model google/gemini-flash-latest --agent life-commander "Read only LIFE_GOALS.md, data/activity-log.csv, data/job-tracker.csv, data/content-queue.csv, and data/daily_emails.json. Produce an ADHD-friendly focus check-in: #1 Priority (<=25 min), up to 2 tiny backups, strengths, weaknesses/drop-offs, keep/stop/do-better, and the next 5-minute step. Write/update reports/focus-YYYY-MM-DD.md, then send it via: python scripts/send_telegram.py --mode focus. Do not ask questions. Do not auto-apply to jobs."
 
       - name: Fallback focus check-in when LLM unavailable
-        if: steps.opencode_run.outcome == 'failure'
+        if: steps.opencode_run.outcome != 'success'
         run: |
           python scripts/build_focus_report.py
           python scripts/send_telegram.py --mode focus || true
@@ -78,4 +79,10 @@ jobs:
             exit 0
           fi
           git commit -m "chore: life focus check-in [skip ci]"
-          git push
+          for i in 1 2 3; do
+            if git pull --rebase origin "$GITHUB_REF_NAME"; then
+              break
+            fi
+            sleep 3
+          done
+          git push origin HEAD:"$GITHUB_REF_NAME"

@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate JSON/YAML/Python
+        run: |
+          python -m pip install --upgrade pip pyyaml
+          python - <<'PY'
+          import json, yaml, glob, py_compile
+          json.load(open('opencode.json', encoding='utf-8'))
+          for p in glob.glob('.github/workflows/*.yml'):
+              yaml.safe_load(open(p, encoding='utf-8'))
+              print('YAML OK', p)
+          for p in glob.glob('scripts/*.py'):
+              py_compile.compile(p, doraise=True)
+              print('PY OK', p)
+          print('OK')
+          PY

@@ -1,0 +1,10 @@
+# Public RSS / Atom / public Telegram web-preview feeds (one per line)
+# Telegram public channel preview (no login): https://t.me/s/<channel_name>
+# Examples (replace with your real sources):
+https://weworkremotely.com/categories/remote-programming-jobs.rss
+https://remoteok.com/remote-dev-jobs.rss
+# https://t.me/s/some_public_job_channel
+
+# Notes:
+# - fetch_inputs.py will extract job-like items and dedupe by URL.
+# - For private Telegram channels you need a different approach; public web preview only works for public channels.

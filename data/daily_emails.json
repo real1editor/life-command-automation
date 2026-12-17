@@ -46,5 +46,69 @@
     "snippet": "This is a copy of a security alert sent to sarfzmb@gmail.com. abdrezakonline@gmail.com is the recovery email for this account. If you don't recognise this account, remove it. [image: Google] A new sign-in on Windows sarfzmb@gmail.com We noticed a new sign-in to your Google Account on a Windows devic",
     "suggested_action": "",
     "received_at": "Thu, 17 Dec 2026 19:20:05 GMT"
+  },
+  {
+    "id": "7",
+    "from": "Udacity Community",
+    "subject": "This week on Udacity Community: December 10 - December 17, 2026",
+    "snippet": "Udacity Community logo ( https://u13889536.ct.sendgrid.net/ls/click?upn=u001.ZSXwBF7UX5hIhLEtDmGdKfoPXOeB-2BXdHE9mu7u-2Bmaud0it-2FSqzUrX-2B1flFzOIP1OqiAJ_-2BH4KQeHgugE1t2sf3OmgTg5sZVahZdEl74KDhm-2BKogkOj5-2BZEhyAhKX-2Fj6hf5WI87CZJD8mc-2B-2Fsm-2B5IEwOvcG1FN5034Nse3YBFNN084pG7WBwZCky7R-2FHly4qNaFP-2Fj",
+    "suggested_action": "",
+    "received_at": "Thu, 17 Dec 2026 17:47:39 +0000 (UTC)"
+  },
+  {
+    "id": "8",
+    "from": "Google",
+    "subject": "You shared some Google Account data with X",
+    "snippet": "Keep track of your Google Account data www.abdrezakshemsedin11@gmail.com You're receiving this email because you used Sign in with Google to sign in to X on 17 December at 16:33. This email summarises the info that you shared. There's nothing that you need to do right now. You're receiving this emai",
+    "suggested_action": "",
+    "received_at": "Thu, 17 Dec 2026 05:33:31 -0800"
+  },
+  {
+    "id": "10",
+    "from": "\"Think positive !!!\"",
+    "subject": "Re:",
+    "snippet": "Yes On Fri, 16 May 2025, 9:59 pm Abdrezak, wrote: > Hi >",
+    "suggested_action": "",
+    "received_at": "Fri, 16 May 2025 21:59:41 +0300"
+  },
+  {
+    "id": "11",
+    "from": "Microsoft Build",
+    "subject": "ICYMI: Microsoft Build highlights from Featured Partners",
+    "snippet": "96 ICYMI: Microsoft Build highlights from Featured Partners /* Prevents email clients from resizing small text. */ * { -ms-text-size-adjust: 100%; -webkit-text-size-adjust: 100%; } /* Removes space around the email design added by some email clients. Note that it can remove the padding / margin and ",
+    "suggested_action": "",
+    "received_at": "Wed, 12 Jun 2024 20:23:07 +0000 (UTC)"
+  },
+  {
+    "id": "13",
+    "from": "build@microsoft.regsvc.com",
+    "subject": "Tomorrow is Microsoft Build and here’s what you need to know",
+    "snippet": "96 Tomorrow is Microsoft Build and here’s what you need to know /* Prevents email clients from resizing small text. */ * { -ms-text-size-adjust: 100%; -webkit-text-size-adjust: 100%; } /* Removes space around the email design added by some email clients. Note that it can remove the padding / margin ",
+    "suggested_action": "",
+    "received_at": "Mon, 20 May 2024 19:45:37 +0000 (UTC)"
+  },
+  {
+    "id": "14",
+    "from": "Microsoft Build",
+    "subject": "Quick lists and hot tips from Featured Partners",
+    "snippet": "96 Quick lists and hot tips from Featured Partners /* Prevents email clients from resizing small text. */ * { -ms-text-size-adjust: 100%; -webkit-text-size-adjust: 100%; } /* Removes space around the email design added by some email clients. Note that it can remove the padding / margin and add a bac",
+    "suggested_action": "",
+    "received_at": "Thu, 16 May 2024 20:53:40 +0000 (UTC)"
+  },
+  {
+    "id": "15",
+    "from": "Microsoft Build",
+    "subject": "Everything you need to know to prepare for Microsoft Build",
+    "snippet": "96 Everything you need to know to prepare for Microsoft Build /* Prevents email clients from resizing small text. */ * { -ms-text-size-adjust: 100%; -webkit-text-size-adjust: 100%; } /* Removes space around the email design added by some email clients. Note that it can remove the padding / margin an",
+    "suggested_action": "",
+    "received_at": "Wed, 15 May 2024 19:58:02 +0000 (UTC)"
+  },
+  {
+    "id": "16",
+    "from": "Microsoft Build",
+    "subject": "Your Microsoft Build registration has been confirmed",
+    "snippet": "96 Your Microsoft Build registration has been confirmed /* Prevents email clients from resizing small text. */ * { -ms-text-size-adjust: 100%; -webkit-text-size-adjust: 100%; } /* Removes space around the email design added by some email clients. Note that it can remove the padding / margin and add ",
+    "suggested_action": "",
+    "received_at": "Fri, 03 May 2024 07:46:10 +0000 (UTC)"
   }
 ]

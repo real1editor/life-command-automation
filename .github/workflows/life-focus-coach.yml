@@ -54,10 +54,18 @@ jobs:
           echo "$HOME/.local/bin" >> $GITHUB_PATH
 
       - name: Run Life Commander (OpenCode)
+        id: opencode_run
+        continue-on-error: true
         env:
           CI: true
         run: |
           opencode run --agent life-commander "Read LIFE_GOALS.md, data/activity-log.csv, data/job-tracker.csv, data/content-queue.csv, and data/daily_emails.json. Produce an ADHD-friendly focus check-in: #1 Priority (<=25 min), up to 2 tiny backups, strengths, weaknesses/drop-offs, keep/stop/do-better, and the next 5-minute step. If there are repeated misses, shrink the task. Write/update today's report in reports/focus-YYYY-MM-DD.md. Then send the check-in via: python scripts/send_telegram.py --mode focus --message \"<the checklist>\". Do not ask questions. Do not auto-apply to jobs."
+
+      - name: Fallback focus check-in when LLM unavailable
+        if: steps.opencode_run.outcome == 'failure'
+        run: |
+          python scripts/build_focus_report.py
+          python scripts/send_telegram.py --mode focus || true
 
       - name: Commit and push state/report updates
         run: |

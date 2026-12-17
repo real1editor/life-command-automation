@@ -50,10 +50,17 @@ jobs:
           echo "$HOME/.local/bin" >> $GITHUB_PATH
 
       - name: Run job scouting pipeline (OpenCode)
+        id: opencode_run
+        continue-on-error: true
         env:
           CI: true
         run: |
           opencode run --agent orchestrator "Run the multi-track job scouting pipeline. 1) Read data/job-tracker.csv and profiles/*.md. 2) For rows with Status=New (ignore Example), classify Skill Track (fullstack-web/ai-ml-data/video-editing/qa-testing/general-gigs) and dedupe by Job URL. 3) Use @scorer-worker to score each New row (1-10) and list missing requirements; set Status=Scored. 4) For Match Score >= 7 use @proposal-worker to draft a 150-200 word cover letter citing real profile evidence and ending with one specific question. 5) Use @qa-reviewer to verify grounding and word count; only PASSed drafts become Status=Drafted. 6) Send alerts for Score>=7 via: python scripts/send_telegram.py --mode jobs. Never log in or apply to job boards. Do not ask questions."
+
+      - name: Job LLM unavailable notice
+        if: steps.opencode_run.outcome == 'failure'
+        run: |
+          python scripts/send_telegram.py --mode test --message "⚠️ Job scouting LLM is temporarily unavailable. New jobs remain in data/job-tracker.csv and will be retried next run." || true
 
       - name: Send job alerts fallback (deduped)
         if: always()

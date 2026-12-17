@@ -53,10 +53,18 @@ jobs:
           echo "$HOME/.local/bin" >> $GITHUB_PATH
 
       - name: Run daily digest + social pipeline (OpenCode)
+        id: opencode_run
+        continue-on-error: true
         env:
           CI: true
         run: |
           opencode run --agent orchestrator "Run the daily digest and social pipeline. 1) Read data/daily_emails.json and send an ADHD-friendly priority digest via: python scripts/send_telegram.py --mode digest (Top 1 action, next 2 small actions, can wait). 2) Read data/content-queue.csv rows with Status=Pending (ignore Example). 3) Use @content-worker to generate LinkedIn (120-180 words, 3 hashtags, CTA), IG/TikTok (<50 words), Telegram (2-4 sentences) using BRAND_VOICE.md and the matching profiles/<track>.md. 4) Use @qa-reviewer to verify grounding and limits; only PASSed rows become Ready. 5) Post Telegram-ready items via: python scripts/send_telegram.py --mode content. 6) Queue approved posts to Buffer via: python scripts/publish_buffer.py. Never invent facts and never copy viral posts verbatim. Do not ask questions."
+
+      - name: Fallback digest when LLM unavailable
+        if: steps.opencode_run.outcome == 'failure'
+        run: |
+          python scripts/send_telegram.py --mode digest || true
+          python scripts/send_telegram.py --mode content || true
 
       - name: Commit and push updates
         run: |

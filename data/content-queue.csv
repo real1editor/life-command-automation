@@ -1,2 +1,5 @@
 Date,Skill Track,Topic or Certificate,Reference URL,LinkedIn Draft,IG_TikTok Caption,Telegram Text,Buffer Status,Status
-2026-04-06,ai-ml-data,Share a small automation lesson,https://example.com/reference,"Example LinkedIn draft.","Example IG caption.","Example Telegram draft.",NotQueued,Example
+2026-04-06,ai-ml-data,Share a small automation lesson,https://example.com/reference,Example LinkedIn draft.,Example IG caption.,Example Telegram draft.,NotQueued,Example
+2026-04-18,ai-ml-data,AI workflow lesson: fail-fast model fallback for reliable automations,https://github.com/real1editor/life-command-automation,,,,NotQueued,Pending
+2026-04-18,fullstack-web,Building a small automation dashboard with clear status states,,,,,NotQueued,Pending
+2026-04-18,video-editing,Short-form editing tip: hook in first 2 seconds,,,,,NotQueued,Pending

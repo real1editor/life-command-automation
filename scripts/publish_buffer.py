@@ -130,6 +130,11 @@ def main() -> int:
     state = load_state()
     queued = set(state.get("queued_keys", []))
     changed = False
+    eligible = [r for r in rows if (r.get("Status") or "").strip().lower() in {"ready", "approved", "drafted"}]
+    if not eligible:
+        log(f"No queue-eligible rows (need Status Ready/Approved/Drafted with draft text). Total rows: {len(rows)}. Leaving queue untouched.")
+        return 0
+    log(f"Found {len(eligible)} queue-eligible row(s).")
 
     for r in rows:
         status = (r.get("Status") or "").strip().lower()

@@ -62,14 +62,11 @@ jobs:
           CI: true
         run: |
           models=(
-            "google/gemini-2.5-flash-lite"
-            "google/gemini-2.5-flash"
-            "google/gemini-3.1-flash-lite"
             "google/gemma-4-31b-it"
-            "openrouter/@preset/free-cascade"
-            "openrouter/free"
             "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
             "openrouter/google/gemma-4-31b-it:free"
+            "openrouter/nvidia/nemotron-3-super-49b-v1:free"
+            "openrouter/meta-llama/llama-3.3-70b-instruct:free"
           )
           ok=0
           for m in "${models[@]}"; do

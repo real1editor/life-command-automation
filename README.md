@@ -83,8 +83,8 @@ You can also run any workflow manually via **Actions -> workflow -> Run workflow
 ## Multi-model free-tier cascade (reliability)
 To avoid 429/rate-limit stalls (and the 20 RPD cap on some Gemini aliases), every LLM workflow now uses a **fail-fast cascade**:
 - **Layer A (OpenCode workflows):** tries models in order (direct Google first, then OpenRouter). Each attempt is capped at **45s** (`timeout -k 10 45s`). On 429/503/timeout it immediately tries the next model; it never burns the full job in one backoff loop.
-  - Order: `google/gemini-2.5-flash-lite` -> `google/gemini-2.5-flash` -> `google/gemini-3.1-flash-lite` -> `google/gemma-4-31b-it` -> `openrouter/@preset/free-cascade` -> `openrouter/free` -> `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free` -> `openrouter/google/gemma-4-31b-it:free`
-- **Layer B (Python fallback):** `scripts/llm_cascade.py` provides the same fail-fast rotation for direct API calls. `scripts/score_jobs.py` uses it as a Job Scout fallback when OpenCode is unavailable (scores `New` rows only; no auto-apply).
+  - Order: `google/gemma-4-31b-it` -> `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free` -> `openrouter/google/gemma-4-31b-it:free` -> `openrouter/nvidia/nemotron-3-super-49b-v1:free` -> `openrouter/meta-llama/llama-3.3-70b-instruct:free`
+- **Layer B (Python fallback):** `scripts/llm_cascade.py` provides the same fail-fast rotation for direct API calls. `scripts/score_jobs.py` uses it as a Job Scout fallback when OpenCode is unavailable (scores `New` rows only; no auto-apply). Dead/retired slugs are removed.
 - Only when **all** cascade models are exhausted does the workflow send the LLM unavailable Telegram notice.
 
 ## Repo layout

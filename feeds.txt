@@ -2,7 +2,7 @@
 # Telegram public channel preview (no login): https://t.me/s/<channel_name>
 # Examples (replace with your real sources):
 https://weworkremotely.com/categories/remote-programming-jobs.rss
-https://remoteok.com/remote-dev-jobs.rss
+# https://remoteok.com/remote-dev-jobs.rss  (removed: returns 410 Gone)
 # https://t.me/s/some_public_job_channel
 
 # Notes:

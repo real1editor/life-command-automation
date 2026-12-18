@@ -7,6 +7,7 @@ Modes:
   --mode digest   : send ADHD-friendly digest from data/daily_emails.json
   --mode content  : send approved Telegram posts from content-queue
   --mode test     : send a small test message
+  --mode voice    : send a Telegram voice note via sendVoice
 
 Env:
   TELEGRAM_BOT_TOKEN (required to actually send)
@@ -18,12 +19,14 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import os
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -90,24 +93,66 @@ def chunk(text: str, limit: int = 3800) -> list[str]:
     return parts
 
 
-def send_message(text: str, chat_id: str | None = None) -> bool:
+def _cb(domain: str, action: str, item_id: str) -> str:
+    """Build a callback_data string and enforce Telegram's 64-byte UTF-8 limit."""
+    raw = f"{domain}:{action}:{item_id}"
+    data = raw.encode("utf-8")
+    assert len(data) <= 64, f"callback_data exceeds 64 bytes ({len(data)}): {raw!r}"
+    return raw
+
+
+def short_id(value: str, length: int = 16) -> str:
+    """Stable short id for callback_data (hex sha256 prefix)."""
+    return hashlib.sha256((value or "").encode("utf-8")).hexdigest()[:max(6, min(length, 32))]
+
+
+def focus_keyboard(item_id: str) -> dict:
+    return {"inline_keyboard": [[
+        {"text": "? Done", "callback_data": _cb("focus", "done", item_id)},
+        {"text": "? Snooze 2h", "callback_data": _cb("focus", "snooze", item_id)},
+    ]]}
+
+
+def job_keyboard(item_id: str) -> dict:
+    return {"inline_keyboard": [[
+        {"text": "?? Apply / Draft", "callback_data": _cb("job", "apply", item_id)},
+        {"text": "??? Ignore", "callback_data": _cb("job", "ignore", item_id)},
+    ]]}
+
+
+def social_keyboard(item_id: str) -> dict:
+    return {"inline_keyboard": [[
+        {"text": "? Approve & Queue", "callback_data": _cb("social", "approve", item_id)},
+        {"text": "?? Rewrite", "callback_data": _cb("social", "rewrite", item_id)},
+    ]]}
+
+
+def send_message(text: str, chat_id: str | None = None, reply_markup: dict | None = None) -> bool:
+    """Send a Telegram message. reply_markup (InlineKeyboardMarkup dict) is attached to the last chunk only."""
     token = os.getenv("TELEGRAM_BOT_TOKEN")
     chat_id = chat_id or os.getenv("TELEGRAM_CHAT_ID")
     if not token or not chat_id:
         warn("TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID not set. Printing message instead of sending.")
         print("----- TELEGRAM MESSAGE -----")
         print(text)
+        if reply_markup:
+            print(f"[reply_markup] {json.dumps(reply_markup, ensure_ascii=False)}")
         print("----------------------------")
         return False
     url = f"https://api.telegram.org/bot{token}/sendMessage"
     ok_any = False
-    for part in chunk(text):
-        payload = urllib.parse.urlencode({
+    parts = chunk(text)
+    for idx, part in enumerate(parts):
+        payload = {
             "chat_id": chat_id,
             "text": part,
             "disable_web_page_preview": "true",
-        }).encode("utf-8")
-        req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/x-www-form-urlencoded"})
+        }
+        # attach buttons only to the final chunk so the action is unambiguous
+        if reply_markup and idx == len(parts) - 1:
+            payload["reply_markup"] = json.dumps(reply_markup, ensure_ascii=False)
+        data = urllib.parse.urlencode(payload).encode("utf-8")
+        req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/x-www-form-urlencoded"})
         try:
             with urllib.request.urlopen(req, timeout=20) as resp:
                 body = resp.read().decode("utf-8", errors="replace")
@@ -129,6 +174,65 @@ def send_message(text: str, chat_id: str | None = None) -> bool:
     return ok_any
 
 
+def send_voice(audio_path: str | Path, caption: str | None = None, chat_id: str | None = None) -> bool:
+    """Send a Telegram voice note via sendVoice using multipart/form-data (stdlib only).
+
+    Returns False on missing token/chat/file or API error; never raises for network issues.
+    chat_id defaults to TELEGRAM_CHANNEL_ID then TELEGRAM_CHAT_ID (AI SPACE channel use).
+    """
+    token = os.getenv("TELEGRAM_BOT_TOKEN")
+    chat_id = chat_id or os.getenv("TELEGRAM_CHANNEL_ID") or os.getenv("TELEGRAM_CHAT_ID")
+    path = Path(audio_path)
+    if not token or not chat_id:
+        warn("TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID not set. Skipping voice send.")
+        return False
+    if not path.exists() or not path.is_file():
+        warn(f"Audio file not found: {path}")
+        return False
+
+    boundary = f"----LifeAgentVoice{uuid.uuid4().hex}"
+    fields: list[tuple[str, str]] = [("chat_id", str(chat_id))]
+    if caption:
+        fields.append(("caption", caption[:1024]))
+    body = bytearray()
+    for name, value in fields:
+        body.extend(f"--{boundary}\r\n".encode())
+        body.extend(f'Content-Disposition: form-data; name="{name}"\r\n\r\n'.encode("utf-8"))
+        body.extend(value.encode("utf-8"))
+        body.extend(b"\r\n")
+    audio_name = path.name.replace('"', "")
+    body.extend(f"--{boundary}\r\n".encode())
+    body.extend(f'Content-Disposition: form-data; name="voice"; filename="{audio_name}"\r\n'.encode("utf-8"))
+    ctype = "audio/mpeg" if path.suffix.lower() in {".mp3", ".mpeg"} else ("audio/ogg" if path.suffix.lower() in {".ogg", ".oga"} else "audio/wav")
+    body.extend(f"Content-Type: {ctype}\r\n\r\n".encode())
+    body.extend(path.read_bytes())
+    body.extend(f"\r\n--{boundary}--\r\n".encode())
+    url = f"https://api.telegram.org/bot{token}/sendVoice"
+    req = urllib.request.Request(
+        url,
+        data=bytes(body),
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            resp_body = resp.read().decode("utf-8", errors="replace")
+            if 200 <= resp.status < 300:
+                log("Voice note sent via sendVoice.")
+                return True
+            warn(f"Telegram sendVoice non-2xx: {resp.status} {resp_body[:200]}")
+    except urllib.error.HTTPError as e:
+        detail = ""
+        try:
+            detail = e.read().decode("utf-8", errors="replace").strip()
+        except Exception:
+            pass
+        warn(f"Telegram sendVoice HTTP {e.code}: {detail[:200] or e.reason}")
+    except Exception as e:
+        warn(f"Failed to send voice note: {e}")
+    return False
+
+
 def latest_report() -> str | None:
     if not REPORTS_DIR.exists():
         return None
@@ -138,13 +242,25 @@ def latest_report() -> str | None:
     return files[-1].read_text(encoding="utf-8", errors="replace").strip()
 
 
+def _focus_action_id(text: str) -> str:
+    """Stable id for a focus check-in (day-based) so callbacks map to today's report."""
+    import re as _re
+    m = _re.search(r"Focus Check-in \((\d{4}-\d{2}-\d{2})\)", text or "")
+    if m:
+        return short_id("focus:" + m.group(1))
+    # fallback: hash the text
+    return short_id("focus:" + (text or "")[:200])
+
+
 def send_focus(message: str | None = None) -> int:
     text = message or latest_report()
     if not text:
         warn("No focus message or report found.")
         return 0
-    header = "🎯 ADHD Focus Check-in\n\n"
-    send_message(header + text)
+    header = "ADHD Focus Check-in\n\n"
+    fid = _focus_action_id(text)
+    log(f"focus action id: {fid}")
+    send_message(header + text, reply_markup=focus_keyboard(fid))
     return 0
 
 
@@ -155,6 +271,7 @@ def send_jobs() -> int:
         return 0
     state = load_state()
     alerted = set(state.get("alerted_jobs", []))
+    job_action_map = state.get("job_action_map", {})  # short_id -> {key,url,title}
     changed = False
     for r in rows:
         url = (r.get("Job URL") or "").strip()
@@ -169,15 +286,23 @@ def send_jobs() -> int:
         key = url or f"{r.get('Platform','')}|{r.get('Job Title','')}"
         if key in alerted:
             continue
+        jid = short_id(key)
+        job_action_map[jid] = {
+            "key": key,
+            "url": url,
+            "title": (r.get("Job Title") or "").strip()[:120],
+            "platform": (r.get("Platform") or "").strip()[:60],
+            "track": (r.get("Skill Track") or "").strip()[:60],
+        }
         msg = (
-            f"💼 [{(r.get('Skill Track') or 'track').strip()} | {score:g}/10] {(r.get('Job Title') or '').strip()}\n"
+            f"[{(r.get('Skill Track') or 'track').strip()} | {score:g}/10] {(r.get('Job Title') or '').strip()}\n"
             f"Platform: {(r.get('Platform') or '').strip()}\n"
             f"URL: {url or '(no url)'}\n"
             f"Missing: {(r.get('Missing Requirements') or 'None').strip()}\n\n"
             f"Draft cover letter (review before sending):\n{(r.get('Tailored Cover Letter') or '(no draft)').strip()}\n\n"
-            f"⚠️ Manual action only: review/edit and submit yourself. No auto-apply."
+            f"Manual action only: review/edit and submit yourself. No auto-apply."
         )
-        if send_message(msg):
+        if send_message(msg, reply_markup=job_keyboard(jid)):
             alerted.add(key)
             changed = True
         else:
@@ -185,9 +310,15 @@ def send_jobs() -> int:
             pass
     if changed:
         state["alerted_jobs"] = sorted(alerted)[-500:]
+        # keep map bounded to ids we still know about
+        state["job_action_map"] = {k: v for k, v in job_action_map.items() if v.get("key") in set(state["alerted_jobs"])}
         save_state(state)
         log("Job alerts state updated.")
     else:
+        # still persist map if it grew (ids may be useful for manual re-send cases) but avoid noisy writes
+        if job_action_map != state.get("job_action_map", {}):
+            state["job_action_map"] = {k: v for k, v in list(job_action_map.items())[-500:]}
+            save_state(state)
         log("No new high-score job alerts to send.")
     return 0
 
@@ -225,15 +356,15 @@ def send_digest(force: bool = False) -> int:
         log(f"Digest unchanged (hash {digest_hash[:12]}). Skipping duplicate send.")
         return 0
     if not items:
-        text = "📬 Priority digest: no new priority emails found. Pick your #1 focus and do a 25-minute block."
+        text = "Priority digest: no new priority emails found. Pick your #1 focus and do a 25-minute block."
     else:
-        lines = ["📬 ADHD-Friendly Priority Email Digest", "", "Top items (act small):"]
+        lines = ["ADHD-Friendly Priority Email Digest", "", "Top items (act small):"]
         for i, it in enumerate(items[:8], 1):
             subj = (it.get("subject") or "(no subject)").strip()
             frm = (it.get("from") or "").strip()
             snippet = (it.get("snippet") or "").strip()
             action = (it.get("suggested_action") or "Decide: reply / archive / schedule (2 min).").strip()
-            lines.append(f"{i}. {subj} — {frm}")
+            lines.append(f"{i}. {subj} - {frm}")
             if snippet:
                 lines.append(f"   - {snippet[:160]}")
             lines.append(f"   - Next: {action}")
@@ -256,6 +387,7 @@ def send_content() -> int:
         return 0
     state = load_state()
     posted = set(state.get("posted_content", []))
+    social_action_map = state.get("social_action_map", {})  # short_id -> {key,topic,track}
     channel = os.getenv("TELEGRAM_CHANNEL_ID") or os.getenv("TELEGRAM_CHAT_ID")
     for r in rows:
         status = (r.get("Status") or "").strip().lower()
@@ -265,25 +397,39 @@ def send_content() -> int:
         key = (r.get("Date","") + "|" + r.get("Topic or Certificate","") + "|" + text[:60]).strip()
         if key in posted:
             continue
-        msg = f"📣 {(r.get('Skill Track') or 'general').strip()}\n\n{text}"
-        if send_message(msg, chat_id=channel):
+        sid = short_id(key)
+        social_action_map[sid] = {
+            "key": key,
+            "date": (r.get("Date") or "").strip(),
+            "topic": (r.get("Topic or Certificate") or "").strip()[:160],
+            "track": (r.get("Skill Track") or "").strip()[:60],
+            "status": (r.get("Status") or "").strip(),
+        }
+        msg = f"{(r.get('Skill Track') or 'general').strip()} update\n\n{text}"
+        if send_message(msg, chat_id=channel, reply_markup=social_keyboard(sid)):
             posted.add(key)
             # Do not change Status here: Buffer still needs this row to remain queue-eligible.
             # Duplicate Telegram sends are prevented by posted_content state, not by Status.
     if posted:
         state["posted_content"] = sorted(posted)[-500:]
+        state["social_action_map"] = {k: v for k, v in social_action_map.items() if v.get("key") in set(state["posted_content"])}
         save_state(state)
         log(f"Telegram posts recorded in state: {len(posted)}")
     else:
+        if social_action_map != state.get("social_action_map", {}):
+            state["social_action_map"] = {k: v for k, v in list(social_action_map.items())[-500:]}
+            save_state(state)
         log("No new content posts to send.")
     return 0
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=["focus", "jobs", "digest", "content", "test"], required=True)
+    ap.add_argument("--mode", choices=["focus", "jobs", "digest", "content", "test", "voice"], required=True)
     ap.add_argument("--message", help="Optional message for focus/test mode")
     ap.add_argument("--force", action="store_true", help="Force send even if dedupe/hash says already sent")
+    ap.add_argument("--audio-path", default="", help="Audio file for --mode voice")
+    ap.add_argument("--caption", default="", help="Optional caption for --mode voice")
     args = ap.parse_args()
 
     if args.mode == "focus":
@@ -296,6 +442,12 @@ def main() -> int:
         return send_content()
     if args.mode == "test":
         send_message(args.message or "✅ Life Agent Telegram test: working.")
+        return 0
+    if args.mode == "voice":
+        if not args.audio_path:
+            warn("--audio-path required for --mode voice")
+            return 0
+        send_voice(args.audio_path, caption=args.caption or None)
         return 0
     return 1
 

@@ -10,7 +10,7 @@ permissions:
 
 # All workflows writing data/ or reports/ share this group so state commits never race.
 concurrency:
-  group: life-agent-state-${{ github.ref }}
+  group: repo-state-writer
   cancel-in-progress: false
 
 jobs:
@@ -58,6 +58,7 @@ jobs:
         env:
           CI: true
         run: |
+          set -o pipefail
           models=(
             "google/gemma-4-31b-it"
             "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
@@ -65,15 +66,22 @@ jobs:
             "openrouter/nvidia/nemotron-3.5-lightning:free"
             "openrouter/google/gemma-4-26b-a4b-it:free"
           )
+          log_dir="${RUNNER_TEMP:-/tmp}/opencode-logs"
+          mkdir -p "$log_dir"
           ok=0
           for m in "${models[@]}"; do
-            echo "[cascade] trying $m"
-            if timeout -k 10 20s opencode run --model "$m" --agent orchestrator "Run the multi-track job scouting pipeline. 1) Read data/job-tracker.csv and profiles/*.md. 2) For rows with Status=New (ignore Example), classify Skill Track (fullstack-web/ai-ml-data/video-editing/qa-testing/general-gigs) and dedupe by Job URL. 3) Use @scorer-worker to score each New row (1-10) and list missing requirements; set Status=Scored. 4) For Match Score >= 7 use @proposal-worker to draft a 150-200 word cover letter citing real profile evidence and ending with one specific question. 5) Use @qa-reviewer to verify grounding and word count; only PASSed drafts become Status=Drafted. 6) Send alerts for Score>=7 via: python scripts/send_telegram.py --mode jobs. Never log in or apply to job boards. Do not ask questions."; then
+            safe_name="${m//[^A-Za-z0-9._-]/_}"
+            log_file="$log_dir/jobscout-${safe_name}.log"
+            echo "[cascade] trying $m (timeout 90s, non-interactive)"
+            if timeout -k 10 90s opencode run --model "$m" --agent orchestrator "Run the multi-track job scouting pipeline. 1) Read data/job-tracker.csv and profiles/*.md. 2) For rows with Status=New (ignore Example), classify Skill Track (fullstack-web/ai-ml-data/video-editing/qa-testing/general-gigs) and dedupe by Job URL. 3) Use @scorer-worker to score each New row (1-10) and list missing requirements; set Status=Scored. 4) For Match Score >= 7 use @proposal-worker to draft a 150-200 word cover letter citing real profile evidence and ending with one specific question. 5) Use @qa-reviewer to verify grounding and word count; only PASSed drafts become Status=Drafted. 6) Send alerts for Score>=7 via: python scripts/send_telegram.py --mode jobs. Never log in or apply to job boards. Do not ask questions." >"$log_file" 2>&1; then
               echo "[cascade] succeeded with $m"
+              tail -n 40 "$log_file" || true
               ok=1
               break
             fi
-            echo "[cascade] failed with $m, trying next"
+            status=$?
+            echo "[cascade] failed with $m (exit=$status), trying next"
+            tail -n 60 "$log_file" || true
           done
           if [ "$ok" -ne 1 ]; then
             echo "[cascade] all models exhausted"
@@ -111,10 +119,24 @@ jobs:
             exit 0
           fi
           git commit -m "chore: job scout update [skip ci]"
-          for i in 1 2 3; do
-            if git pull --rebase origin "$GITHUB_REF_NAME"; then
-              break
-            fi
-            sleep 3
-          done
-          git push origin HEAD:"$GITHUB_REF_NAME"
+          bash scripts/git_push_with_rebase.sh origin "$GITHUB_REF_NAME" 4
+      - name: Failure watchdog (Telegram)
+        if: failure()
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_WATCHDOG_CHAT_ID: ${{ secrets.TELEGRAM_WATCHDOG_CHAT_ID }}
+          TELEGRAM_DM_CHAT_ID: ${{ secrets.TELEGRAM_DM_CHAT_ID }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python scripts/failure_watchdog.py \
+            --workflow "${{ github.workflow }}" \
+            --job "scout" \
+            --ref "${{ github.ref_name }}" \
+            --sha "${{ github.sha }}" \
+            --run-id "${{ github.run_id }}" \
+            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --event-name "${{ github.event_name }}" \
+            --failing-step "scout (see run log)" \
+            --hint "Open the run URL and inspect the first red step logs."
+

@@ -29,3 +29,20 @@ temp/
 
 # Local outputs
 data/daily_emails.json.bak
+# Generated audio briefings (Phase 5)
+*.mp3
+*.ogg
+*.oga
+*.wav
+*.m4a
+data/audio-briefing.*
+# Gemini Live bridge local artifacts
+.env
+.env.*
+live_bridge/.env
+live_bridge/*.log
+live_bridge/audio/
+live_bridge/.cache/
+*.wav
+*.mp3
+*.ogg

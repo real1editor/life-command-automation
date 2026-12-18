@@ -10,7 +10,7 @@ permissions:
 
 # All workflows writing data/ or reports/ share this group so state commits never race.
 concurrency:
-  group: life-agent-state-${{ github.ref }}
+  group: repo-state-writer
   cancel-in-progress: false
 
 jobs:
@@ -61,6 +61,7 @@ jobs:
         env:
           CI: true
         run: |
+          set -o pipefail
           models=(
             "google/gemma-4-31b-it"
             "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
@@ -68,15 +69,22 @@ jobs:
             "openrouter/nvidia/nemotron-3.5-lightning:free"
             "openrouter/google/gemma-4-26b-a4b-it:free"
           )
+          log_dir="${RUNNER_TEMP:-/tmp}/opencode-logs"
+          mkdir -p "$log_dir"
           ok=0
           for m in "${models[@]}"; do
-            echo "[cascade] trying $m"
-            if timeout -k 10 20s opencode run --model "$m" --agent orchestrator "Run the daily digest and social pipeline. 1) Read data/daily_emails.json and send an ADHD-friendly priority digest via: python scripts/send_telegram.py --mode digest (it is deduped by content hash; do not resend same digest). 2) Read data/content-queue.csv and process at most 1-2 rows with Status=Pending (ignore Example); do NOT spawn nested subagent chains—do the work directly in this run to avoid free-tier per-minute rate limits. 3) For each selected Pending row generate LinkedIn (120-180 words, 3 hashtags, CTA), IG_TikTok (<50 words), Telegram (2-4 sentences) using BRAND_VOICE.md and matching profiles/<track>.md, QA-check grounding/limits, then write the row back to data/content-queue.csv immediately (Status=Ready only if PASS). 4) Post Telegram-ready items via: python scripts/send_telegram.py --mode content. 5) Queue approved posts to Buffer via: python scripts/publish_buffer.py. Never invent facts and never copy viral posts verbatim. Do not ask questions."; then
+            safe_name="${m//[^A-Za-z0-9._-]/_}"
+            log_file="$log_dir/digest-${safe_name}.log"
+            echo "[cascade] trying $m (timeout 90s, non-interactive)"
+            if timeout -k 10 90s opencode run --model "$m" --agent orchestrator "Run the daily digest and social pipeline. 1) Read data/daily_emails.json and send an ADHD-friendly priority digest via: python scripts/send_telegram.py --mode digest (it is deduped by content hash; do not resend same digest). 2) Read data/content-queue.csv and process at most 1-2 rows with Status=Pending (ignore Example); do NOT spawn nested subagent chains—do the work directly in this run to avoid free-tier per-minute rate limits. 3) For each selected Pending row generate LinkedIn (120-180 words, 3 hashtags, CTA), IG_TikTok (<50 words), Telegram (2-4 sentences) using BRAND_VOICE.md and matching profiles/<track>.md, QA-check grounding/limits, then write the row back to data/content-queue.csv immediately (Status=Ready only if PASS). 4) Post Telegram-ready items via: python scripts/send_telegram.py --mode content. 5) Queue approved posts to Buffer via: python scripts/publish_buffer.py. Never invent facts and never copy viral posts verbatim. Do not ask questions." >"$log_file" 2>&1; then
               echo "[cascade] succeeded with $m"
+              tail -n 40 "$log_file" || true
               ok=1
               break
             fi
-            echo "[cascade] failed with $m, trying next"
+            status=$?
+            echo "[cascade] failed with $m (exit=$status), trying next"
+            tail -n 60 "$log_file" || true
           done
           if [ "$ok" -ne 1 ]; then
             echo "[cascade] all models exhausted"
@@ -117,10 +125,24 @@ jobs:
             exit 0
           fi
           git commit -m "chore: digest and social update [skip ci]"
-          for i in 1 2 3; do
-            if git pull --rebase origin "$GITHUB_REF_NAME"; then
-              break
-            fi
-            sleep 3
-          done
-          git push origin HEAD:"$GITHUB_REF_NAME"
+          bash scripts/git_push_with_rebase.sh origin "$GITHUB_REF_NAME" 4
+      - name: Failure watchdog (Telegram)
+        if: failure()
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_WATCHDOG_CHAT_ID: ${{ secrets.TELEGRAM_WATCHDOG_CHAT_ID }}
+          TELEGRAM_DM_CHAT_ID: ${{ secrets.TELEGRAM_DM_CHAT_ID }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python scripts/failure_watchdog.py \
+            --workflow "${{ github.workflow }}" \
+            --job "digest-and-social" \
+            --ref "${{ github.ref_name }}" \
+            --sha "${{ github.sha }}" \
+            --run-id "${{ github.run_id }}" \
+            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --event-name "${{ github.event_name }}" \
+            --failing-step "digest-and-social (see run log)" \
+            --hint "Open the run URL and inspect the first red step logs."
+

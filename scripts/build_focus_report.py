@@ -18,6 +18,7 @@ GOALS = ROOT / "LIFE_GOALS.md"
 JOBS = ROOT / "data/job-tracker.csv"
 CONTENT = ROOT / "data/content-queue.csv"
 REPORTS = ROOT / "reports"
+LESSONS = ROOT / "memory/lessons-learned.md"
 
 
 def read_csv(path: Path):
@@ -25,6 +26,45 @@ def read_csv(path: Path):
         return []
     with path.open("r", encoding="utf-8-sig", newline="") as f:
         return list(csv.DictReader(f))
+
+
+def read_lessons_hint(path: Path = LESSONS, limit: int = 6) -> list[str]:
+    """Read compact actionable hints from lessons-learned.md (optional)."""
+    if not path.exists():
+        return []
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except Exception:
+        return []
+    hints: list[str] = []
+    in_monday = False
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line.lower().startswith("### monday adjustments"):
+            in_monday = True
+            continue
+        if in_monday and line.startswith("### "):
+            break
+        if in_monday and line.startswith("- "):
+            hint = line[2:].strip()
+            hint = hint.replace("**Life Commander:**", "Life Commander:").replace("**Job Scout:**", "Job Scout:").replace("**Social:**", "Social:")
+            if hint and hint not in {"Life Commander:", "Job Scout:", "Social:"}:
+                hints.append(hint[:180])
+        elif in_monday and line.startswith("  - "):
+            hint = line[4:].strip()
+            if hint:
+                hints.append(hint[:180])
+        if len(hints) >= limit:
+            break
+    # fallback: top non-header bullets from weekly retro block
+    if not hints:
+        for raw in text.splitlines():
+            line = raw.strip()
+            if line.startswith("- ") and not line.startswith("- Generated:"):
+                hints.append(line[2:].strip()[:180])
+            if len(hints) >= limit:
+                break
+    return hints[:limit]
 
 
 def main() -> int:
@@ -53,6 +93,8 @@ def main() -> int:
         t = missed[-1]
         primary = f"Resume: {t.get('Planned_Task','(task)')} ({t.get('Area_or_Track','')}) - do the next 5-minute step."
 
+    lessons = read_lessons_hint()
+
     lines = []
     lines.append(f"# Focus Check-in ({today})")
     lines.append("")
@@ -62,6 +104,13 @@ def main() -> int:
     lines.append("## Tiny backups (max 2)")
     lines.append("- If blocked: update `data/activity-log.csv` with what happened (2 minutes).")
     lines.append("- If energy is low: do a 5-minute starter only (open file, write 3 bullets).")
+    lines.append("")
+    lines.append("## Memory hints (weekly retro)")
+    if lessons:
+        for hint in lessons[:4]:
+            lines.append(f"- {hint}")
+    else:
+        lines.append("- No lessons learned yet (weekly retro will populate memory/lessons-learned.md)." )
     lines.append("")
     lines.append("## Strengths (keep)")
     if done:

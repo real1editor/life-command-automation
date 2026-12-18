@@ -1,0 +1,76 @@
+name: Telegram Callback Handler
+
+on:
+  repository_dispatch:
+    types: [telegram_callback]
+  workflow_dispatch:
+    inputs:
+      payload_json:
+        description: "Debug: callback payload JSON (same shape as repository_dispatch client_payload)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: repo-state-writer
+  cancel-in-progress: false
+
+jobs:
+  handle-callback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CALLBACK_PAYLOAD_JSON: ${{ github.event_name == 'repository_dispatch' && toJson(github.event.client_payload) || inputs.payload_json }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Handle Telegram callback (idempotent)
+        run: |
+          set -euo pipefail
+          if [ -z "${CALLBACK_PAYLOAD_JSON:-}" ] || [ "${CALLBACK_PAYLOAD_JSON}" = "null" ]; then
+            echo "No callback payload provided; nothing to do."
+            exit 0
+          fi
+          python scripts/handle_telegram_callback.py
+
+      - name: Commit and push callback state updates
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data reports || true
+          if git diff --staged --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -m "chore: telegram callback state update [skip ci]"
+          bash scripts/git_push_with_rebase.sh origin "$GITHUB_REF_NAME" 4
+      - name: Failure watchdog (Telegram)
+        if: failure()
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_WATCHDOG_CHAT_ID: ${{ secrets.TELEGRAM_WATCHDOG_CHAT_ID }}
+          TELEGRAM_DM_CHAT_ID: ${{ secrets.TELEGRAM_DM_CHAT_ID }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python scripts/failure_watchdog.py \
+            --workflow "${{ github.workflow }}" \
+            --job "handle-callback" \
+            --ref "${{ github.ref_name }}" \
+            --sha "${{ github.sha }}" \
+            --run-id "${{ github.run_id }}" \
+            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --event-name "${{ github.event_name }}" \
+            --failing-step "handle-callback (see run log)" \
+            --hint "Open the run URL and inspect the first red step logs."
+

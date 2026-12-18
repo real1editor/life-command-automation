@@ -19,6 +19,7 @@ from llm_cascade import generate_text, CascadeExhausted
 ROOT = Path(__file__).resolve().parents[1]
 JOB_TRACKER = ROOT / os.getenv("JOB_TRACKER", "data/job-tracker.csv")
 PROFILES_DIR = ROOT / "profiles"
+LESSONS_FILE = ROOT / "memory/lessons-learned.md"
 HEADERS = ["Date","Skill Track","Platform","Job Title","Job URL","Description","Match Score","Missing Requirements","Tailored Cover Letter","Status"]
 TRACKS = ["fullstack-web","ai-ml-data","video-editing","qa-testing","general-gigs"]
 
@@ -49,6 +50,42 @@ def write_rows(rows: list[dict[str, str]]) -> None:
 def profile_text(track: str) -> str:
     p = PROFILES_DIR / f"{track}.md"
     return p.read_text(encoding="utf-8", errors="replace")[:4000] if p.exists() else "(profile missing)"
+
+
+def lessons_hint(track: str) -> str:
+    """Optional cross-agent memory hint for scoring prompt (safe if missing)."""
+    if not LESSONS_FILE.exists():
+        return ""
+    try:
+        text = LESSONS_FILE.read_text(encoding="utf-8", errors="replace")
+    except Exception:
+        return ""
+    prioritize: list[str] = []
+    deprioritize: list[str] = []
+    section = None
+    for raw in text.splitlines():
+        line = raw.strip()
+        low = line.lower()
+        if low.startswith('#### prioritize'):
+            section = 'p'; continue
+        if low.startswith('#### deprioritize'):
+            section = 'd'; continue
+        if line.startswith('### ') and section in {'p','d'}:
+            section = None
+        if section == 'p' and line.startswith('- `'):
+            m = re.match(r"- `([^`]+)`", line)
+            if m: prioritize.append(m.group(1))
+        if section == 'd' and line.startswith('- `'):
+            m = re.match(r"- `([^`]+)`", line)
+            if m: deprioritize.append(m.group(1))
+    notes = []
+    if track in prioritize:
+        notes.append(f"Weekly retro signal: prioritize '{track}' (positive apply/score signal).")
+    if track in deprioritize:
+        notes.append(f"Weekly retro signal: deprioritize/refine '{track}' (weak/ignored signal). Be stricter on fit.")
+    if not notes:
+        return ""
+    return "WEEKLY MEMORY HINTS:\n- " + "\n- ".join(notes) + "\n"
 
 
 def classify_track(text: str) -> str:
@@ -84,9 +121,10 @@ def score_row(row: dict[str, str], unavailable: set[tuple[str, str]]) -> None:
     if track not in TRACKS:
         track = classify_track(f"{title}\n{desc}")
     profile = profile_text(track)
+    memory = lessons_hint(track)
     prompt = f"""Score this job against ONE profile. Return ONLY JSON: {{"match_score":1-10,"missing_requirements":"short list or None","suggested_track":"{track}"}}
 Rules: honest score; 7+ means strong fit. Never invent candidate skills. Max 20 words for missing_requirements.
-PROFILE ({track}):
+{memory}PROFILE ({track}):
 {profile}
 JOB: Platform={platform} Title={title} URL={url}
 Description={desc[:1200]}"""

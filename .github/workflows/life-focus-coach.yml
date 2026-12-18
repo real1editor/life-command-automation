@@ -10,7 +10,7 @@ permissions:
 
 # All workflows writing data/ or reports/ share this group so state commits never race.
 concurrency:
-  group: life-agent-state-${{ github.ref }}
+  group: repo-state-writer
   cancel-in-progress: false
 
 jobs:
@@ -62,6 +62,7 @@ jobs:
         env:
           CI: true
         run: |
+          set -o pipefail
           models=(
             "google/gemma-4-31b-it"
             "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
@@ -69,15 +70,23 @@ jobs:
             "openrouter/nvidia/nemotron-3.5-lightning:free"
             "openrouter/google/gemma-4-26b-a4b-it:free"
           )
+          log_dir="${RUNNER_TEMP:-/tmp}/opencode-logs"
+          mkdir -p "$log_dir"
           ok=0
           for m in "${models[@]}"; do
-            echo "[cascade] trying $m"
-            if timeout -k 10 20s opencode run --model "$m" --agent life-commander "Read only LIFE_GOALS.md, data/activity-log.csv, data/job-tracker.csv, data/content-queue.csv, and data/daily_emails.json. Produce an ADHD-friendly focus check-in: #1 Priority (<=25 min), up to 2 tiny backups, strengths, weaknesses/drop-offs, keep/stop/do-better, and the next 5-minute step. Write/update reports/focus-YYYY-MM-DD.md, then send it via: python scripts/send_telegram.py --mode focus. Do not ask questions. Do not auto-apply to jobs."; then
+            safe_name="${m//[^A-Za-z0-9._-]/_}"
+            log_file="$log_dir/focus-${safe_name}.log"
+            echo "[cascade] trying $m (timeout 90s, non-interactive)"
+            # timeout enforces hard cap; continue-on-error at step level keeps fallback alive.
+            if timeout -k 10 90s opencode run --model "$m" --agent life-commander "Read only LIFE_GOALS.md, data/activity-log.csv, data/job-tracker.csv, data/content-queue.csv, and data/daily_emails.json. Produce an ADHD-friendly focus check-in: #1 Priority (<=25 min), up to 2 tiny backups, strengths, weaknesses/drop-offs, keep/stop/do-better, and the next 5-minute step. Write/update reports/focus-YYYY-MM-DD.md, then send it via: python scripts/send_telegram.py --mode focus. Do not ask questions. Do not auto-apply to jobs." >"$log_file" 2>&1; then
               echo "[cascade] succeeded with $m"
+              tail -n 40 "$log_file" || true
               ok=1
               break
             fi
-            echo "[cascade] failed with $m, trying next"
+            status=$?
+            echo "[cascade] failed with $m (exit=$status), trying next"
+            tail -n 60 "$log_file" || true
           done
           if [ "$ok" -ne 1 ]; then
             echo "[cascade] all models exhausted"
@@ -90,6 +99,29 @@ jobs:
           python scripts/build_focus_report.py
           python scripts/send_telegram.py --mode focus || true
 
+      - name: Generate command center summary
+        if: always()
+        continue-on-error: true
+        run: python scripts/generate_command_center.py
+
+      - name: Audio briefing (optional, non-blocking)
+        if: ${{ vars.ENABLE_AUDIO_BRIEFING == 'true' }}
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          AUDIO_BRIEFING_OUTPUT: ${{ runner.temp }}/focus-briefing.mp3
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet edge-tts || true
+          python scripts/generate_audio_briefing.py --output "$AUDIO_BRIEFING_OUTPUT"
+          if [ -s "$AUDIO_BRIEFING_OUTPUT" ]; then
+            python scripts/send_telegram.py --mode voice --audio-path "$AUDIO_BRIEFING_OUTPUT" --caption "Morning audio briefing"
+          else
+            echo "No audio generated; skipping sendVoice."
+          fi
+
       - name: Commit and push state/report updates
         run: |
           git config user.name "github-actions[bot]"
@@ -100,10 +132,24 @@ jobs:
             exit 0
           fi
           git commit -m "chore: life focus check-in [skip ci]"
-          for i in 1 2 3; do
-            if git pull --rebase origin "$GITHUB_REF_NAME"; then
-              break
-            fi
-            sleep 3
-          done
-          git push origin HEAD:"$GITHUB_REF_NAME"
+          bash scripts/git_push_with_rebase.sh origin "$GITHUB_REF_NAME" 4
+      - name: Failure watchdog (Telegram)
+        if: failure()
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_WATCHDOG_CHAT_ID: ${{ secrets.TELEGRAM_WATCHDOG_CHAT_ID }}
+          TELEGRAM_DM_CHAT_ID: ${{ secrets.TELEGRAM_DM_CHAT_ID }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python scripts/failure_watchdog.py \
+            --workflow "${{ github.workflow }}" \
+            --job "focus-coach" \
+            --ref "${{ github.ref_name }}" \
+            --sha "${{ github.sha }}" \
+            --run-id "${{ github.run_id }}" \
+            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --event-name "${{ github.event_name }}" \
+            --failing-step "focus-coach (see run log)" \
+            --hint "Open the run URL and inspect the first red step logs."
+

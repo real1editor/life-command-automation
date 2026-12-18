@@ -1,0 +1,2 @@
+{"duration_ms": "3", "error": "", "inputs_keys": "[]", "message": "", "mode": "dry-run", "ok": "True", "ref": "", "sha_after": "", "sha_before": "", "target": "", "timestamp": "2026-12-18T18:33:17.538420+00:00", "tool": "get_latest_agent_reports"}
+{"duration_ms": "13", "error": "", "inputs_keys": "[]", "message": "", "mode": "dry-run", "ok": "True", "ref": "", "sha_after": "", "sha_before": "", "target": "", "timestamp": "2026-12-18T18:54:44.562206+00:00", "tool": "get_latest_agent_reports"}

@@ -1,0 +1,71 @@
+name: Weekly Retro
+
+on:
+  schedule:
+    - cron: '17 18 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: repo-state-writer
+  cancel-in-progress: false
+
+jobs:
+  weekly-retro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+      # Optional: set repo variable WEEKLY_RETRO_SEND_TELEGRAM=true to send summary.
+      WEEKLY_RETRO_SEND_TELEGRAM: ${{ vars.WEEKLY_RETRO_SEND_TELEGRAM || 'false' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Run weekly retro (deterministic memory update)
+        run: |
+          set -euo pipefail
+          python scripts/weekly_retro.py
+
+      - name: Commit and push memory updates
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add memory reports data/.telegram_state.json || true
+          if git diff --staged --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -m "chore: weekly retro memory update [skip ci]"
+          bash scripts/git_push_with_rebase.sh origin "$GITHUB_REF_NAME" 4
+      - name: Failure watchdog (Telegram)
+        if: failure()
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_WATCHDOG_CHAT_ID: ${{ secrets.TELEGRAM_WATCHDOG_CHAT_ID }}
+          TELEGRAM_DM_CHAT_ID: ${{ secrets.TELEGRAM_DM_CHAT_ID }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python scripts/failure_watchdog.py \
+            --workflow "${{ github.workflow }}" \
+            --job "weekly-retro" \
+            --ref "${{ github.ref_name }}" \
+            --sha "${{ github.sha }}" \
+            --run-id "${{ github.run_id }}" \
+            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --event-name "${{ github.event_name }}" \
+            --failing-step "weekly-retro (see run log)" \
+            --hint "Open the run URL and inspect the first red step logs."
+

@@ -86,10 +86,16 @@ jobs:
         continue-on-error: true
         run: python scripts/score_jobs.py
 
-      - name: Job LLM unavailable notice
+      - name: Heuristic scoring fallback (no LLM)
         if: steps.opencode_run.outcome != 'success' && steps.fallback_score.outcome == 'failure'
+        id: heuristic_score
+        continue-on-error: true
+        run: python scripts/score_jobs.py --heuristic
+
+      - name: Job LLM unavailable notice
+        if: steps.opencode_run.outcome != 'success' && steps.fallback_score.outcome == 'failure' && steps.heuristic_score.outcome == 'failure'
         run: |
-          python scripts/send_telegram.py --mode test --message "⚠️ Job scouting LLM unavailable (all cascade models exhausted). New jobs remain in data/job-tracker.csv and will be retried next run." || true
+          python scripts/send_telegram.py --mode test --message "⚠️ Job scouting LLM unavailable (all cascade models exhausted). Heuristic fallback also failed. New jobs remain in data/job-tracker.csv and will be retried next run." || true
 
       - name: Send job alerts fallback (deduped)
         if: always()

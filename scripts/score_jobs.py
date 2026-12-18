@@ -104,6 +104,18 @@ Description={desc[:1200]}"""
     log(f"scored {score}/10 [{track}] {title[:70]} (via {res.provider}/{res.model})")
 
 
+def heuristic_score_row(row):
+    title=(row.get("Job Title") or "").strip()
+    desc=(row.get("Description") or "").strip()
+    track=(row.get("Skill Track") or "").strip() or classify_track(f"{title}\n{desc}")
+    if track not in TRACKS: track=classify_track(f"{title}\n{desc}")
+    text=f"{title} {desc}".lower()
+    kws={"fullstack-web":["next","react","typescript","fastapi","supabase","api"],"ai-ml-data":["python","machine learning","llm","data","rag","pandas"],"video-editing":["video","editing","reels","shorts","caption"],"qa-testing":["qa","test","bug","regression","manual"],"general-gigs":["assistant","data entry","research","admin"]}
+    hits=sum(1 for k in kws.get(track,[]) if k in text)
+    score=5+min(4,hits) if hits else 3
+    missing="None" if hits>=2 else "Needs manual review for exact stack/scope fit"
+    row.update({"Skill Track":track,"Match Score":str(score),"Missing Requirements":missing,"Status":"Scored"})
+
 def main() -> int:
     rows = read_rows()
     if not rows:

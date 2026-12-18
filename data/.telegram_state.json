@@ -1,10 +1,11 @@
 {
-  "last_digest_hash": "7a6e63d18c5fe57f14efa18b6b2a28e5b76645fdcb45bc09bf49ec2b56cb3137",
-  "last_digest_sent_at": "2026-12-18T07:55:00+00:00",
+  "last_digest_hash": "e63249221c2bfc6c1e93045381519fe2bc7735ce46750a269b70abd4259655bd",
+  "last_digest_sent_at": "2026-12-18T22:19:57.568188+00:00",
   "alerted_jobs": [],
   "posted_content": [
     "2026-04-18|AI workflow lesson: fail-fast model fallback for reliable automations|I added a fail-fast model fallback to my automation pipeline",
     "2026-04-18|Building a small automation dashboard with clear status states|Update (fullstack-web): Building a small automation dashboar",
     "2026-04-18|Short-form editing tip: hook in first 2 seconds|Update (video-editing): Short-form editing tip: hook in firs"
-  ]
+  ],
+  "social_action_map": {}
 }

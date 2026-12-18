@@ -166,5 +166,21 @@
     "snippet": "---------------- Incident updated ---------------- ****************************************************** Some users experiencing issues accessing the dashboard ****************************************************** Resolved Started December 17, 2026 10:35 PM UTC Our investigation confirmed that the",
     "suggested_action": "",
     "received_at": "Fri, 18 Dec 2026 00:07:39 +0000 (UTC)"
+  },
+  {
+    "id": "28",
+    "from": "Supabase",
+    "subject": "Supa Update December 2026",
+    "snippet": "Everything that happened in the last month at Supabase Supabase ******************************* Supabase Update — December 2026 ******************************* Hey there 👋, Launch Week 16 ( https://supabase.com/launch-week ) ran from December 7 to 11. Here's everything we launched, plus everything e",
+    "suggested_action": "",
+    "received_at": "Fri, 18 Dec 2026 03:09:44 +0000"
+  },
+  {
+    "id": "29",
+    "from": "Jia from Unstop",
+    "subject": "Big brands like Genpact are hiring interns!",
+    "snippet": "Recommended Opportunities 96 @media (max-width: 600px) { .main-card { width: 100% !important; padding: 15px !important } .opportunity-card { padding: 10px !important } .pill-badge { font-size: 12px !important; padding: 4px 10px !important } .cta-button { font-size: 14px !important; padding: 12px 20p",
+    "suggested_action": "",
+    "received_at": "Fri, 18 Dec 2026 09:43:27 +0530"
   }
 ]

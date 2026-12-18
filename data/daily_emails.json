@@ -1,13 +1,5 @@
 [
   {
-    "id": "13",
-    "from": "build@microsoft.regsvc.com",
-    "subject": "Tomorrow is Microsoft Build and here’s what you need to know",
-    "snippet": "96 Tomorrow is Microsoft Build and here’s what you need to know /* Prevents email clients from resizing small text. */ * { -ms-text-size-adjust: 100%; -webkit-text-size-adjust: 100%; } /* Removes space around the email design added by some email clients. Note that it can remove the padding / margin ",
-    "suggested_action": "",
-    "received_at": "Mon, 20 May 2024 19:45:37 +0000 (UTC)"
-  },
-  {
     "id": "14",
     "from": "Microsoft Build",
     "subject": "Quick lists and hot tips from Featured Partners",
@@ -318,5 +310,13 @@
     "snippet": "Harvard Online Lead through complexity and drive lasting change in 2027. The most pressing challenges facing organizations and communities today rarely have simple, technical fixes. Leading effectively in uncertain times requires the ability to navigate competing values, align diverse stakeholders, ",
     "suggested_action": "",
     "received_at": "Fri, 18 Dec 2026 13:41:09 -0600"
+  },
+  {
+    "id": "58",
+    "from": "Quora Suggested Spaces",
+    "subject": "‎HARD TRUTH ABOUT MONEY",
+    "snippet": "Trending Stories from Psychopath level ----- ‎HARD TRUTH ABOUT MONEY 1.Don't expect anyone to teach you how money works. Take the initiative to educate yourself. ‎2.Saving helps you preserve wealth, while investing helps you multiply it. 3.‎Your earning potential depen... Read More: https://www.quor",
+    "suggested_action": "",
+    "received_at": "Fri, 18 Dec 2026 21:51:25 +0000"
   }
 ]

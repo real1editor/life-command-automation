@@ -21,6 +21,7 @@ jobs:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GOOGLE_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
@@ -53,20 +54,47 @@ jobs:
           echo "$HOME/.opencode/bin" >> $GITHUB_PATH
           echo "$HOME/.local/bin" >> $GITHUB_PATH
 
-      - name: Run daily digest + social pipeline (OpenCode)
+      - name: Run daily digest + social pipeline (OpenCode multi-model cascade)
         id: opencode_run
-        timeout-minutes: 3
+        timeout-minutes: 10
         continue-on-error: true
         env:
           CI: true
         run: |
-          timeout -k 10 90s opencode run --model google/gemini-flash-latest --agent orchestrator "Run the daily digest and social pipeline. 1) Read data/daily_emails.json and send an ADHD-friendly priority digest via: python scripts/send_telegram.py --mode digest. 2) Read data/content-queue.csv rows with Status=Pending (ignore Example). 3) Use @content-worker to generate LinkedIn (120-180 words, 3 hashtags, CTA), IG/TikTok (<50 words), Telegram (2-4 sentences) using BRAND_VOICE.md and the matching profiles/<track>.md. 4) Use @qa-reviewer to verify grounding and limits; only PASSed rows become Ready. 5) Post Telegram-ready items via: python scripts/send_telegram.py --mode content. 6) Queue approved posts to Buffer via: python scripts/publish_buffer.py. Never invent facts and never copy viral posts verbatim. Do not ask questions."
+          models=(
+            "google/gemini-2.5-flash-lite"
+            "google/gemini-2.5-flash"
+            "google/gemini-3.1-flash-lite"
+            "google/gemma-4-31b-it"
+            "openrouter/@preset/free-cascade"
+            "openrouter/free"
+            "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+            "openrouter/google/gemma-4-31b-it:free"
+          )
+          ok=0
+          for m in "${models[@]}"; do
+            echo "[cascade] trying $m"
+            if timeout -k 10 45s opencode run --model "$m" --agent orchestrator "Run the daily digest and social pipeline. 1) Read data/daily_emails.json and send an ADHD-friendly priority digest via: python scripts/send_telegram.py --mode digest. 2) Read data/content-queue.csv rows with Status=Pending (ignore Example). 3) Use @content-worker to generate LinkedIn (120-180 words, 3 hashtags, CTA), IG/TikTok (<50 words), Telegram (2-4 sentences) using BRAND_VOICE.md and the matching profiles/<track>.md. 4) Use @qa-reviewer to verify grounding and limits; only PASSed rows become Ready. 5) Post Telegram-ready items via: python scripts/send_telegram.py --mode content. 6) Queue approved posts to Buffer via: python scripts/publish_buffer.py. Never invent facts and never copy viral posts verbatim. Do not ask questions."; then
+              echo "[cascade] succeeded with $m"
+              ok=1
+              break
+            fi
+            echo "[cascade] failed with $m, trying next"
+          done
+          if [ "$ok" -ne 1 ]; then
+            echo "[cascade] all models exhausted"
+            exit 1
+          fi
 
       - name: Fallback digest when LLM unavailable
         if: steps.opencode_run.outcome != 'success'
         run: |
           python scripts/send_telegram.py --mode digest || true
           python scripts/send_telegram.py --mode content || true
+
+      - name: Queue Buffer posts (best-effort)
+        if: always()
+        run: python scripts/publish_buffer.py || true
 
       - name: Commit and push updates
         run: |

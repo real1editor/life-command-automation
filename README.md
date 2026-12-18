@@ -1,4 +1,4 @@
-# Zero-Cost Life Command + Multi-Agent Automation (OpenCode + GitHub Actions)
+﻿# Zero-Cost Life Command + Multi-Agent Automation (OpenCode + GitHub Actions)
 
 A **$0/month, cloud-native, headless** automation system that runs on **GitHub Actions** (public repo) using **OpenCode CLI (`opencode run`) + Gemini API (free tier)**. It keeps working when your PC is off.
 
@@ -80,45 +80,52 @@ You can also run any workflow manually via **Actions -> workflow -> Run workflow
 - **Auto-reply to comments/DMs**: NOT enabled by default (risk/spam/ToS). Keep human-in-the-loop.
 - **Full video production/editing**: not fully autonomous here. System can generate scripts/captions/checklists and remind you; you drop finished media into `assets/video-out/` or a Drive/Buffer workflow.
 
+## Multi-model free-tier cascade (reliability)
+To avoid 429/rate-limit stalls (and the 20 RPD cap on some Gemini aliases), every LLM workflow now uses a **fail-fast cascade**:
+- **Layer A (OpenCode workflows):** tries models in order (direct Google first, then OpenRouter). Each attempt is capped at **45s** (`timeout -k 10 45s`). On 429/503/timeout it immediately tries the next model; it never burns the full job in one backoff loop.
+  - Order: `google/gemini-2.5-flash-lite` -> `google/gemini-2.5-flash` -> `google/gemini-3.1-flash-lite` -> `google/gemma-4-31b-it` -> `openrouter/@preset/free-cascade` -> `openrouter/free` -> `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free` -> `openrouter/google/gemma-4-31b-it:free`
+- **Layer B (Python fallback):** `scripts/llm_cascade.py` provides the same fail-fast rotation for direct API calls. `scripts/score_jobs.py` uses it as a Job Scout fallback when OpenCode is unavailable (scores `New` rows only; no auto-apply).
+- Only when **all** cascade models are exhausted does the workflow send the LLM unavailable Telegram notice.
+
 ## Repo layout
 ```text
 .
-├── .github/workflows/
-│   ├── life-focus-coach.yml
-│   ├── job-scout.yml
-│   └── daily-digest-social.yml
-├── .opencode/agents/
-│   ├── life-commander.md
-│   ├── orchestrator.md
-│   ├── scorer-worker.md
-│   ├── proposal-worker.md
-│   ├── content-worker.md
-│   └── qa-reviewer.md
-├── data/
-│   ├── activity-log.csv
-│   ├── job-tracker.csv
-│   ├── content-queue.csv
-│   └── daily_emails.json
-├── profiles/
-│   ├── fullstack-web.md
-│   ├── ai-ml-data.md
-│   ├── video-editing.md
-│   ├── qa-testing.md
-│   └── general-gigs.md
-├── scripts/
-│   ├── fetch_inputs.py
-│   ├── send_telegram.py
-│   ├── publish_buffer.py
-│   └── build_focus_report.py
-├── reports/
-├── assets/video-inbox/
-├── assets/video-out/
-├── BRAND_VOICE.md
-├── LIFE_GOALS.md
-├── feeds.txt
-├── opencode.json
-├── requirements.txt
-└── .gitignore
+â”œâ”€â”€ .github/workflows/
+â”‚   â”œâ”€â”€ life-focus-coach.yml
+â”‚   â”œâ”€â”€ job-scout.yml
+â”‚   â””â”€â”€ daily-digest-social.yml
+â”œâ”€â”€ .opencode/agents/
+â”‚   â”œâ”€â”€ life-commander.md
+â”‚   â”œâ”€â”€ orchestrator.md
+â”‚   â”œâ”€â”€ scorer-worker.md
+â”‚   â”œâ”€â”€ proposal-worker.md
+â”‚   â”œâ”€â”€ content-worker.md
+â”‚   â””â”€â”€ qa-reviewer.md
+â”œâ”€â”€ data/
+â”‚   â”œâ”€â”€ activity-log.csv
+â”‚   â”œâ”€â”€ job-tracker.csv
+â”‚   â”œâ”€â”€ content-queue.csv
+â”‚   â””â”€â”€ daily_emails.json
+â”œâ”€â”€ profiles/
+â”‚   â”œâ”€â”€ fullstack-web.md
+â”‚   â”œâ”€â”€ ai-ml-data.md
+â”‚   â”œâ”€â”€ video-editing.md
+â”‚   â”œâ”€â”€ qa-testing.md
+â”‚   â””â”€â”€ general-gigs.md
+â”œâ”€â”€ scripts/
+â”‚   â”œâ”€â”€ fetch_inputs.py
+â”‚   â”œâ”€â”€ send_telegram.py
+â”‚   â”œâ”€â”€ publish_buffer.py
+â”‚   â””â”€â”€ build_focus_report.py
+â”œâ”€â”€ reports/
+â”œâ”€â”€ assets/video-inbox/
+â”œâ”€â”€ assets/video-out/
+â”œâ”€â”€ BRAND_VOICE.md
+â”œâ”€â”€ LIFE_GOALS.md
+â”œâ”€â”€ feeds.txt
+â”œâ”€â”€ opencode.json
+â”œâ”€â”€ requirements.txt
+â””â”€â”€ .gitignore
 ```
 
 ## Setup (step by step)
@@ -138,6 +145,7 @@ Repo -> **Settings -> Secrets and variables -> Actions -> New repository secret*
 
 Required for LLM runs:
 - `GEMINI_API_KEY` - Google AI Studio / Gemini API key (free tier)
+- `OPENROUTER_API_KEY` - OpenRouter key for free-model fallback (recommended)
 
 Telegram (recommended):
 - `TELEGRAM_BOT_TOKEN` - from @BotFather
@@ -212,3 +220,4 @@ This system can **observe, summarize, remind, and draft** across your configured
 - **OpenCode model/auth error**: confirm `GEMINI_API_KEY` secret is set and model in `opencode.json` is available.
 - **Buffer not posting**: verify channel IDs and permissions; keep drafts in CSV as fallback.
 - **Workflow didn't run on schedule**: GitHub cron can be delayed; use `workflow_dispatch` for manual test.
+

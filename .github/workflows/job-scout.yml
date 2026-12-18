@@ -21,6 +21,7 @@ jobs:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GOOGLE_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       IMAP_HOST: ${{ secrets.IMAP_HOST }}
@@ -50,19 +51,48 @@ jobs:
           echo "$HOME/.opencode/bin" >> $GITHUB_PATH
           echo "$HOME/.local/bin" >> $GITHUB_PATH
 
-      - name: Run job scouting pipeline (OpenCode)
+      - name: Run job scouting pipeline (OpenCode multi-model cascade)
         id: opencode_run
-        timeout-minutes: 3
+        timeout-minutes: 10
         continue-on-error: true
         env:
           CI: true
         run: |
-          timeout -k 10 90s opencode run --model google/gemini-flash-latest --agent orchestrator "Run the multi-track job scouting pipeline. 1) Read data/job-tracker.csv and profiles/*.md. 2) For rows with Status=New (ignore Example), classify Skill Track (fullstack-web/ai-ml-data/video-editing/qa-testing/general-gigs) and dedupe by Job URL. 3) Use @scorer-worker to score each New row (1-10) and list missing requirements; set Status=Scored. 4) For Match Score >= 7 use @proposal-worker to draft a 150-200 word cover letter citing real profile evidence and ending with one specific question. 5) Use @qa-reviewer to verify grounding and word count; only PASSed drafts become Status=Drafted. 6) Send alerts for Score>=7 via: python scripts/send_telegram.py --mode jobs. Never log in or apply to job boards. Do not ask questions."
+          models=(
+            "google/gemini-2.5-flash-lite"
+            "google/gemini-2.5-flash"
+            "google/gemini-3.1-flash-lite"
+            "google/gemma-4-31b-it"
+            "openrouter/@preset/free-cascade"
+            "openrouter/free"
+            "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+            "openrouter/google/gemma-4-31b-it:free"
+          )
+          ok=0
+          for m in "${models[@]}"; do
+            echo "[cascade] trying $m"
+            if timeout -k 10 45s opencode run --model "$m" --agent orchestrator "Run the multi-track job scouting pipeline. 1) Read data/job-tracker.csv and profiles/*.md. 2) For rows with Status=New (ignore Example), classify Skill Track (fullstack-web/ai-ml-data/video-editing/qa-testing/general-gigs) and dedupe by Job URL. 3) Use @scorer-worker to score each New row (1-10) and list missing requirements; set Status=Scored. 4) For Match Score >= 7 use @proposal-worker to draft a 150-200 word cover letter citing real profile evidence and ending with one specific question. 5) Use @qa-reviewer to verify grounding and word count; only PASSed drafts become Status=Drafted. 6) Send alerts for Score>=7 via: python scripts/send_telegram.py --mode jobs. Never log in or apply to job boards. Do not ask questions."; then
+              echo "[cascade] succeeded with $m"
+              ok=1
+              break
+            fi
+            echo "[cascade] failed with $m, trying next"
+          done
+          if [ "$ok" -ne 1 ]; then
+            echo "[cascade] all models exhausted"
+            exit 1
+          fi
+
+      - name: Fallback scoring when LLM unavailable (Layer B cascade)
+        if: steps.opencode_run.outcome != 'success'
+        id: fallback_score
+        continue-on-error: true
+        run: python scripts/score_jobs.py
 
       - name: Job LLM unavailable notice
-        if: steps.opencode_run.outcome != 'success'
+        if: steps.opencode_run.outcome != 'success' && steps.fallback_score.outcome == 'failure'
         run: |
-          python scripts/send_telegram.py --mode test --message "⚠️ Job scouting LLM is temporarily unavailable. New jobs remain in data/job-tracker.csv and will be retried next run." || true
+          python scripts/send_telegram.py --mode test --message "⚠️ Job scouting LLM unavailable (all cascade models exhausted). New jobs remain in data/job-tracker.csv and will be retried next run." || true
 
       - name: Send job alerts fallback (deduped)
         if: always()

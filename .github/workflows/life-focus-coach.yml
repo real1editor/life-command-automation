@@ -21,6 +21,7 @@ jobs:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GOOGLE_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
@@ -54,14 +55,37 @@ jobs:
           echo "$HOME/.opencode/bin" >> $GITHUB_PATH
           echo "$HOME/.local/bin" >> $GITHUB_PATH
 
-      - name: Run Life Commander (OpenCode)
+      - name: Run Life Commander (OpenCode multi-model cascade)
         id: opencode_run
-        timeout-minutes: 3
+        timeout-minutes: 8
         continue-on-error: true
         env:
           CI: true
         run: |
-          timeout -k 10 90s opencode run --model google/gemini-flash-latest --agent life-commander "Read only LIFE_GOALS.md, data/activity-log.csv, data/job-tracker.csv, data/content-queue.csv, and data/daily_emails.json. Produce an ADHD-friendly focus check-in: #1 Priority (<=25 min), up to 2 tiny backups, strengths, weaknesses/drop-offs, keep/stop/do-better, and the next 5-minute step. Write/update reports/focus-YYYY-MM-DD.md, then send it via: python scripts/send_telegram.py --mode focus. Do not ask questions. Do not auto-apply to jobs."
+          models=(
+            "google/gemini-2.5-flash-lite"
+            "google/gemini-2.5-flash"
+            "google/gemini-3.1-flash-lite"
+            "google/gemma-4-31b-it"
+            "openrouter/@preset/free-cascade"
+            "openrouter/free"
+            "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+            "openrouter/google/gemma-4-31b-it:free"
+          )
+          ok=0
+          for m in "${models[@]}"; do
+            echo "[cascade] trying $m"
+            if timeout -k 10 45s opencode run --model "$m" --agent life-commander "Read only LIFE_GOALS.md, data/activity-log.csv, data/job-tracker.csv, data/content-queue.csv, and data/daily_emails.json. Produce an ADHD-friendly focus check-in: #1 Priority (<=25 min), up to 2 tiny backups, strengths, weaknesses/drop-offs, keep/stop/do-better, and the next 5-minute step. Write/update reports/focus-YYYY-MM-DD.md, then send it via: python scripts/send_telegram.py --mode focus. Do not ask questions. Do not auto-apply to jobs."; then
+              echo "[cascade] succeeded with $m"
+              ok=1
+              break
+            fi
+            echo "[cascade] failed with $m, trying next"
+          done
+          if [ "$ok" -ne 1 ]; then
+            echo "[cascade] all models exhausted"
+            exit 1
+          fi
 
       - name: Fallback focus check-in when LLM unavailable
         if: steps.opencode_run.outcome != 'success'

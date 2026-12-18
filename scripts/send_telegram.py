@@ -192,7 +192,23 @@ def send_jobs() -> int:
     return 0
 
 
-def send_digest() -> int:
+def _digest_hash(items: list[dict[str, str]]) -> str:
+    # Stable hash of the digest payload so partial Layer A success doesn't resend in fallback.
+    import hashlib
+    norm = []
+    for it in items[:8]:
+        if isinstance(it, dict):
+            norm.append({
+                "from": (it.get("from") or "").strip(),
+                "subject": (it.get("subject") or "").strip(),
+                "snippet": (it.get("snippet") or "").strip(),
+                "suggested_action": (it.get("suggested_action") or "").strip(),
+            })
+    raw = json.dumps(norm, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def send_digest(force: bool = False) -> int:
     if not DAILY_EMAILS_JSON.exists():
         warn("daily_emails.json not found.")
         return 0
@@ -201,21 +217,35 @@ def send_digest() -> int:
     except Exception as e:
         warn(f"Could not read daily_emails.json: {e}")
         return 0
-    if not isinstance(items, list) or not items:
-        send_message("📬 Priority digest: no new priority emails found. Pick your #1 focus and do a 25-minute block.")
+    if not isinstance(items, list):
+        items = []
+    state = load_state()
+    digest_hash = _digest_hash(items)
+    if not force and state.get("last_digest_hash") == digest_hash:
+        log(f"Digest unchanged (hash {digest_hash[:12]}). Skipping duplicate send.")
         return 0
-    lines = ["📬 ADHD-Friendly Priority Email Digest", "", "Top items (act small):"]
-    for i, it in enumerate(items[:8], 1):
-        subj = (it.get("subject") or "(no subject)").strip()
-        frm = (it.get("from") or "").strip()
-        snippet = (it.get("snippet") or "").strip()
-        action = (it.get("suggested_action") or "Decide: reply / archive / schedule (2 min).").strip()
-        lines.append(f"{i}. {subj} — {frm}")
-        if snippet:
-            lines.append(f"   - {snippet[:160]}")
-        lines.append(f"   - Next: {action}")
-    lines += ["", "Rule: handle #1 now (<=25 min), then stop. No inbox rabbit hole."]
-    send_message("\n".join(lines))
+    if not items:
+        text = "📬 Priority digest: no new priority emails found. Pick your #1 focus and do a 25-minute block."
+    else:
+        lines = ["📬 ADHD-Friendly Priority Email Digest", "", "Top items (act small):"]
+        for i, it in enumerate(items[:8], 1):
+            subj = (it.get("subject") or "(no subject)").strip()
+            frm = (it.get("from") or "").strip()
+            snippet = (it.get("snippet") or "").strip()
+            action = (it.get("suggested_action") or "Decide: reply / archive / schedule (2 min).").strip()
+            lines.append(f"{i}. {subj} — {frm}")
+            if snippet:
+                lines.append(f"   - {snippet[:160]}")
+            lines.append(f"   - Next: {action}")
+        lines += ["", "Rule: handle #1 now (<=25 min), then stop. No inbox rabbit hole."]
+        text = "\n".join(lines)
+    if send_message(text):
+        state["last_digest_hash"] = digest_hash
+        state["last_digest_sent_at"] = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
+        save_state(state)
+        log("Digest sent and state updated.")
+    else:
+        warn("Digest not sent; state not updated (will retry).")
     return 0
 
 
@@ -255,6 +285,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", choices=["focus", "jobs", "digest", "content", "test"], required=True)
     ap.add_argument("--message", help="Optional message for focus/test mode")
+    ap.add_argument("--force", action="store_true", help="Force send even if dedupe/hash says already sent")
     args = ap.parse_args()
 
     if args.mode == "focus":
@@ -262,7 +293,7 @@ def main() -> int:
     if args.mode == "jobs":
         return send_jobs()
     if args.mode == "digest":
-        return send_digest()
+        return send_digest(force=args.force)
     if args.mode == "content":
         return send_content()
     if args.mode == "test":

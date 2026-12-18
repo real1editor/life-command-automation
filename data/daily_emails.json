@@ -1,53 +1,5 @@
 [
   {
-    "id": "1",
-    "from": "Google",
-    "subject": "You shared some Google Account data with X",
-    "snippet": "Keep track of your Google Account data abdrezakonline@gmail.com You're receiving this email because you used Sign in with Google to sign in to X on 17 December at 16:36. This email summarises the info that you shared. There's nothing that you need to do right now. You're receiving this email because",
-    "suggested_action": "",
-    "received_at": "Thu, 17 Dec 2026 05:36:11 -0800"
-  },
-  {
-    "id": "2",
-    "from": "Udacity Community",
-    "subject": "This week on Udacity Community: December 10 - December 17, 2026",
-    "snippet": "Udacity Community logo ( https://u13889536.ct.sendgrid.net/ls/click?upn=u001.ZSXwBF7UX5hIhLEtDmGdKfoPXOeB-2BXdHE9mu7u-2Bmaud0it-2FSqzUrX-2B1flFzOIP1OCwG3_g2UGMDYoQwuaRlNLRJj6O4QuTuP7N-2FxAW22V-2Bh7EowjCJmU4q7szdDhIDYRbtRpllDuiPccYokt-2BB2mEqoFHFnkT-2BfgTP44qC87pOjmOPrgFB5axlUk-2FqbYHCkWmySSTfzTJ9wKB",
-    "suggested_action": "",
-    "received_at": "Thu, 17 Dec 2026 17:47:34 +0000 (UTC)"
-  },
-  {
-    "id": "3",
-    "from": "Google",
-    "subject": "Security alert for www.abdrezakshemsedin11@gmail.com",
-    "snippet": "This is a copy of a security alert sent to www.abdrezakshemsedin11@gmail.com. abdrezakonline@gmail.com is the recovery email for this account. If you don't recognise this account, remove it. [image: Google] A new sign-in on SM-A125F www.abdrezakshemsedin11@gmail.com We noticed a new sign-in to your ",
-    "suggested_action": "",
-    "received_at": "Thu, 17 Dec 2026 18:28:37 GMT"
-  },
-  {
-    "id": "4",
-    "from": "The DataCamp Team",
-    "subject": "New: meet Teach Anything, our ChatGPT plugin",
-    "snippet": "Bite-sized video lessons on any topic, in seconds. Plus new Claude, n8n, and Google Cloud learning. DataCamp ( https://www.datacamp.com?utm_source=customerio&utm_medium=email&utm_campaign=261217_1-whats-new-dec--na--engagement_2-mix_6-tier-2_8-emal-ci_11-whats-new&dc_euid=21454224 ) What's New–Dec 2",
-    "suggested_action": "",
-    "received_at": "Thu, 17 Dec 2026 18:30:07 +0000"
-  },
-  {
-    "id": "5",
-    "from": "Google",
-    "subject": "Security alert for sarfzmupwork@gmail.com",
-    "snippet": "This is a copy of a security alert sent to sarfzmupwork@gmail.com. abdrezakonline@gmail.com is the recovery email for this account. If you don't recognise this account, remove it. [image: Google] A new sign-in on Windows sarfzmupwork@gmail.com We noticed a new sign-in to your Google Account on a Win",
-    "suggested_action": "",
-    "received_at": "Thu, 17 Dec 2026 19:17:56 GMT"
-  },
-  {
-    "id": "6",
-    "from": "Google",
-    "subject": "Security alert for sarfzmb@gmail.com",
-    "snippet": "This is a copy of a security alert sent to sarfzmb@gmail.com. abdrezakonline@gmail.com is the recovery email for this account. If you don't recognise this account, remove it. [image: Google] A new sign-in on Windows sarfzmb@gmail.com We noticed a new sign-in to your Google Account on a Windows devic",
-    "suggested_action": "",
-    "received_at": "Thu, 17 Dec 2026 19:20:05 GMT"
-  },
-  {
     "id": "7",
     "from": "Udacity Community",
     "subject": "This week on Udacity Community: December 10 - December 17, 2026",
@@ -262,5 +214,109 @@
     "snippet": "AWS Student AI Bootcamp 2026 | Unstop @media screen and (max-width: 600px) { .full { width: 100% !important } .content-pad { padding: 22px 18px !important } .hero-title { font-size: 29px !important } .reward-value { font-size: 32px !important } .footer-pad { padding: 18px 14px !important } } AWS Stu",
     "suggested_action": "",
     "received_at": "Fri, 18 Dec 2026 14:33:07 +0530"
+  },
+  {
+    "id": "41",
+    "from": "HeyGen",
+    "subject": "Introducing Identity Vault. Your avatar is now protected.",
+    "snippet": "No one else can create an avatar of you on HeyGen without your permission. HeyGen ( https://app.heygen.com/?utm_campaign=%3CLaunch%3E+Identity+Vault+%C2%B7+Desktop+%C2%B7+7+All+other+users+%282026-12%29&utm_content=%3CLaunch%3E+Identity+Vault+%C2%B7+All+users+%282026-12%29&utm_medium=email_action&ut",
+    "suggested_action": "",
+    "received_at": "Fri, 18 Dec 2026 09:33:06 +0000"
+  },
+  {
+    "id": "42",
+    "from": "\"Sahil Bloom's Curiosity Chronicle\"",
+    "subject": "I Think You Need to Carry the View",
+    "snippet": "( https://a01c829f.click.convertkit-mail4.com/38uep7r870ukhr2xp8mfrh442k626b7h4veo4/m2h7h5hmkmov9damhq/aHR0cDovL3NhaGlsYmxvb20uY29tL25ld3NsZXR0ZXI= )By Sahil Bloom ​ ******************* The Overview Effect ******************* watch on YouTube ( https://a01c829f.click.convertkit-mail4.com/38uep7r870u",
+    "suggested_action": "",
+    "received_at": "Fri, 18 Dec 2026 10:02:46 +0000"
+  },
+  {
+    "id": "43",
+    "from": "Alison Learning",
+    "subject": "Abdrezak, guess you’re ignoring us. We’ll stop these emails then. 💔",
+    "snippet": "Abdrezak, guess you’re ignoring us. We’ll stop these emails then. 💔 table, td, div, h1, h3, p {, sans-serif; color: #2d3941; line-height: 1.5; font-size: 14pt; } @media only screen and (max-width: 640px) { body { width: auto!important; } table[class=full] { width: 100%!important; clear: both; } tabl",
+    "suggested_action": "",
+    "received_at": "Fri, 18 Dec 2026 10:36:14 +0000"
+  },
+  {
+    "id": "44",
+    "from": "ChatGPT",
+    "subject": "Try a quiz on a topic you choose",
+    "snippet": "u + .generic { background-color:#fff; } u+.generic img.email-header-wordmark-light{display:none!important;max-height:0!important} u+.generic img.email-header-wordmark-dark{display:block!important;max-height:none!important;overflow:visible!important;mix-blend-mode:difference} u + .generic .bellwether",
+    "suggested_action": "",
+    "received_at": "Fri, 18 Dec 2026 10:59:43 +0000 (UTC)"
+  },
+  {
+    "id": "45",
+    "from": "Team Unstop",
+    "subject": "PPIs and cash prizes worth upto INR 7L!",
+    "snippet": "To view this email message, open it in a program that understands HTML!",
+    "suggested_action": "",
+    "received_at": "Fri, 18 Dec 2026 17:45:17 +0530"
+  },
+  {
+    "id": "46",
+    "from": "Sabreen from Buffer",
+    "subject": "Turn your analytics into a client-ready report",
+    "snippet": "The PDF your clients actually want to see. Buffer ( https://account.buffer.com/channels?utm_campaign=Free_Onboarding_Q4-24_Experiment&utm_content=Day1_Channel_connection&utm_medium=email_action&utm_source=customer.io&utm_campaign=Onboarding_Product_Agency&utm_content=Onboarding_Product_Agency_D2&utm",
+    "suggested_action": "",
+    "received_at": "Fri, 18 Dec 2026 12:26:08 +0000"
+  },
+  {
+    "id": "47",
+    "from": "The Buffer Team",
+    "subject": "Your API key is ready — here's what to do next",
+    "snippet": "3 ways to get started. Buffer ( https://buffer.com?utm_campaign=API_Key_Ready_Nudge&utm_content=API_Key_Ready&utm_medium=email_action&utm_source=customer.io ) You've got your API key — nice work! The hard part's done; now it's just a matter of pointing it at the tool you want to connect. Connect to ",
+    "suggested_action": "",
+    "received_at": "Fri, 18 Dec 2026 12:26:33 +0000"
+  },
+  {
+    "id": "48",
+    "from": "Team Unstop",
+    "subject": "Paytm is hiring interns!",
+    "snippet": "Unstop .h_text_color:hover {color:#0073e6 !important;text-decoration:underline !important} @media (max-width: 600px) { .full { width: 100% !important } .pdng { padding: 30px 16px !important } .hedr { padding: 12px !important } .hedr .title { font-size: 20px !important } .footer_ui .footer_pdng { pad",
+    "suggested_action": "",
+    "received_at": "Fri, 18 Dec 2026 19:29:00 +0530"
+  },
+  {
+    "id": "49",
+    "from": "eLearning Industry",
+    "subject": "eLearning Unscripted - When AI Takes the Sandbox: How Emerging Professionals Will Learn Real Judgment",
+    "snippet": "Hi Abdrezak, Welcome to eLearning Unscripted, the podcast by eLearning Industry where we sit down with leading Learning and Development professionals to unlock the secrets of employee engagement, progress, and performance.💡 ** [Podcast] - Ep. 03 - When AI Takes the Sandbox: How Emerging Professional",
+    "suggested_action": "",
+    "received_at": "Fri, 18 Dec 2026 14:30:59 +0000"
+  },
+  {
+    "id": "50",
+    "from": "\"Indeed\"",
+    "subject": "Customer Service Representative at Truckee Meadows Water Authority. 15 more jobs in Truckee, CA 96161",
+    "snippet": "Indeed Job Alert 16 new jobs in Truckee, CA 96161 Jobs 1-16 of 16 new jobs See matching results on Indeed: https://www.indeed.com/jobs?q=&hl=en&from=ja&l=Truckee%2C+CA+96161&radius=25&alid=63ad49f10c670a6d80cc21d0&tmtk=1ka4tejv12b6g003&utm_campaign=job_alerts&utm_medium=email&utm_source=jobseeker_em",
+    "suggested_action": "",
+    "received_at": "Fri, 18 Dec 2026 15:48:40 +0000"
+  },
+  {
+    "id": "51",
+    "from": "\"Neil Patel\"",
+    "subject": "15% off 2026 prices on every Ubersuggest plan",
+    "snippet": "( https://e22d5796.click.convertkit-mail4.com/27u7v56340uohg863kqh3hggw6n29ughmn4v/wnh2hghx9x7gxxu7hx/aHR0cHM6Ly91YmVyc3VnZ2VzdC5jb20vZW4vcHJpY2luZz91dG1fc291cmNlPWtpdCZ1dG1fbWVkaXVtPWVtYWlsJnV0bV9jYW1wYWlnbj11cy1ta3QtY2FtcGFpZ25zLXVicy1ob2xpZGF5LTIwMjYmdXRtX2NvbnRlbnQ9a2l0LWVtYWlsMS1sYXVuY2gtZGVjMT",
+    "suggested_action": "",
+    "received_at": "Fri, 18 Dec 2026 16:42:56 +0000"
+  },
+  {
+    "id": "52",
+    "from": "vidIQ",
+    "subject": "Track 50 channels with MAX, now 40% off",
+    "snippet": "Your next video idea might come from a channel outside your niche. vidIQ DECEMBER SPECIAL 40% off MAX for 6 months Thumbnail of vidIQ's video It's Boring, But These 7 Habits Make You Dangerously Good at YouTube ( https://link.vidiq.com/26decembermax40?utm_campaign=20261218_promo_max_track_channels_b",
+    "suggested_action": "",
+    "received_at": "Fri, 18 Dec 2026 16:58:06 +0000"
+  },
+  {
+    "id": "53",
+    "from": "\"TECH Global University\"",
+    "subject": "NEW Grand Master's in Psychological Management and Intervention in Learning Difficulties",
+    "snippet": "TECH psychology Advanced master’s degree Psychological Management and Intervention in Learning Difficulties ⬇ Download dossier [https://mails.techtitute.com/email_marketing_click.html?x=a62e&co=llRw&lc=WbKo&mc=h&s=QwNHe&u=u&z=bc3rS3j&] The world's largest faculty of psychology” University Degree TEC",
+    "suggested_action": "",
+    "received_at": "Fri, 18 Dec 2026 17:08:01 +0000"
   }
 ]

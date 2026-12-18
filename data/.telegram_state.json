@@ -3,6 +3,7 @@
   "last_digest_sent_at": "2026-12-18T07:55:00+00:00",
   "alerted_jobs": [],
   "posted_content": [
+    "2026-04-18|AI workflow lesson: fail-fast model fallback for reliable automations|I added a fail-fast model fallback to my automation pipeline",
     "2026-04-18|Building a small automation dashboard with clear status states|Update (fullstack-web): Building a small automation dashboar",
     "2026-04-18|Short-form editing tip: hook in first 2 seconds|Update (video-editing): Short-form editing tip: hook in firs"
   ]

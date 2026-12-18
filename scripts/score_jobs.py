@@ -117,6 +117,8 @@ def heuristic_score_row(row):
     row.update({"Skill Track":track,"Match Score":str(score),"Missing Requirements":missing,"Status":"Scored"})
 
 def main() -> int:
+    import argparse
+    ap=argparse.ArgumentParser(); ap.add_argument('--heuristic', action='store_true'); args=ap.parse_args()
     rows = read_rows()
     if not rows:
         log("No job tracker found.")
@@ -132,7 +134,10 @@ def main() -> int:
         if (row.get("Status") or "").strip() != "New":
             continue
         try:
-            score_row(row, unavailable)
+            if args.heuristic:
+                heuristic_score_row(row); log(f"heuristic scored {row.get('Match Score')}/10 [{row.get('Skill Track')}] {(row.get('Job Title') or '')[:70]}")
+            else:
+                score_row(row, unavailable)
             scored += 1
         except CascadeExhausted as e:
             warn(str(e))

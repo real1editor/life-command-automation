@@ -1,37 +1,5 @@
 [
   {
-    "id": "7",
-    "from": "Udacity Community",
-    "subject": "This week on Udacity Community: December 10 - December 17, 2026",
-    "snippet": "Udacity Community logo ( https://u13889536.ct.sendgrid.net/ls/click?upn=u001.ZSXwBF7UX5hIhLEtDmGdKfoPXOeB-2BXdHE9mu7u-2Bmaud0it-2FSqzUrX-2B1flFzOIP1OqiAJ_-2BH4KQeHgugE1t2sf3OmgTg5sZVahZdEl74KDhm-2BKogkOj5-2BZEhyAhKX-2Fj6hf5WI87CZJD8mc-2B-2Fsm-2B5IEwOvcG1FN5034Nse3YBFNN084pG7WBwZCky7R-2FHly4qNaFP-2Fj",
-    "suggested_action": "",
-    "received_at": "Thu, 17 Dec 2026 17:47:39 +0000 (UTC)"
-  },
-  {
-    "id": "8",
-    "from": "Google",
-    "subject": "You shared some Google Account data with X",
-    "snippet": "Keep track of your Google Account data www.abdrezakshemsedin11@gmail.com You're receiving this email because you used Sign in with Google to sign in to X on 17 December at 16:33. This email summarises the info that you shared. There's nothing that you need to do right now. You're receiving this emai",
-    "suggested_action": "",
-    "received_at": "Thu, 17 Dec 2026 05:33:31 -0800"
-  },
-  {
-    "id": "10",
-    "from": "\"Think positive !!!\"",
-    "subject": "Re:",
-    "snippet": "Yes On Fri, 16 May 2025, 9:59 pm Abdrezak, wrote: > Hi >",
-    "suggested_action": "",
-    "received_at": "Fri, 16 May 2025 21:59:41 +0300"
-  },
-  {
-    "id": "11",
-    "from": "Microsoft Build",
-    "subject": "ICYMI: Microsoft Build highlights from Featured Partners",
-    "snippet": "96 ICYMI: Microsoft Build highlights from Featured Partners /* Prevents email clients from resizing small text. */ * { -ms-text-size-adjust: 100%; -webkit-text-size-adjust: 100%; } /* Removes space around the email design added by some email clients. Note that it can remove the padding / margin and ",
-    "suggested_action": "",
-    "received_at": "Wed, 12 Jun 2024 20:23:07 +0000 (UTC)"
-  },
-  {
     "id": "13",
     "from": "build@microsoft.regsvc.com",
     "subject": "Tomorrow is Microsoft Build and here’s what you need to know",
@@ -318,5 +286,37 @@
     "snippet": "TECH psychology Advanced master’s degree Psychological Management and Intervention in Learning Difficulties ⬇ Download dossier [https://mails.techtitute.com/email_marketing_click.html?x=a62e&co=llRw&lc=WbKo&mc=h&s=QwNHe&u=u&z=bc3rS3j&] The world's largest faculty of psychology” University Degree TEC",
     "suggested_action": "",
     "received_at": "Fri, 18 Dec 2026 17:08:01 +0000"
+  },
+  {
+    "id": "54",
+    "from": "Alison Learning",
+    "subject": "Abdrezak, your course wants to spend Friday with you.💘 Don't you?",
+    "snippet": "Abdrezak, your course wants to spend Friday with you.💘 Don't you? div, p, a, li, td { -webkit-text-size-adjust: none; } a img { border: 0 } img { border: 0 } ul li { text-align: left; } * { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; } .ReadMsgBody { width: 100%; backgro",
+    "suggested_action": "",
+    "received_at": "Fri, 18 Dec 2026 19:03:41 +0000"
+  },
+  {
+    "id": "55",
+    "from": "TECH Global University",
+    "subject": "Welcome to Candidate environment of TECH",
+    "snippet": "Good morning, ABDREZAK, At TECH , we would like to welcome you to our Candidate environment . As you may already know, TECH is the world's largest online university . We are also the best online university according to the prestigious FORBES magazine. We are extremely proud of our achievements, and ",
+    "suggested_action": "",
+    "received_at": "Fri, 18 Dec 2026 19:50:16 +0000 (UTC)"
+  },
+  {
+    "id": "56",
+    "from": "TECH Global University",
+    "subject": "TECH Global University | The world’s largest digital university",
+    "snippet": "What is TECH Global University body{margin:0;padding:0;background:#eae8e5;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;} table,td{border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt;} img{border:0;outline:none;text-decoration:none;-ms-interpolation-mode:bicubic;} a{text-dec",
+    "suggested_action": "",
+    "received_at": "Fri, 18 Dec 2026 19:50:16 +0000 (UTC)"
+  },
+  {
+    "id": "57",
+    "from": "\"Harvard Online\"",
+    "subject": "Lead with purpose in 2027: Explore Adaptive Leadership & Climate Leadership",
+    "snippet": "Harvard Online Lead through complexity and drive lasting change in 2027. The most pressing challenges facing organizations and communities today rarely have simple, technical fixes. Leading effectively in uncertain times requires the ability to navigate competing values, align diverse stakeholders, ",
+    "suggested_action": "",
+    "received_at": "Fri, 18 Dec 2026 13:41:09 -0600"
   }
 ]

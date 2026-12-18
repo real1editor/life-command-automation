@@ -7,7 +7,7 @@ Use this file as the first read for Gemini Live voice sessions.
 
 ### Focus
 - Latest report: `focus-2026-12-18.md`
-- #1 Priority: Resume: Apply to 2 matching jobs (ai-ml-data) - do the next 5-minute step.
+- #1 Priority: Review 5 new job(s) in data/job-tracker.csv and run job-scout pipeline (score + draft only >=7).
 - Next 5-minute step: Set a 25-minute timer and do only the first tiny step of #1 Priority.
 - Activity status counts: Missed=1, Partial=1
 
@@ -15,14 +15,15 @@ Use this file as the first read for Gemini Live voice sessions.
 - No weekly retro memory yet. Run `python scripts/weekly_retro.py` once to seed it.
 
 ### Job Leads
-- No current score>=7 leads in 56 tracker row(s). Keep scouting, draft only real matches.
+- No current score>=7 leads in 85 tracker row(s). Keep scouting, draft only real matches.
 
 ### Social Queue
 - Status counts: drafted=3, example=1
 - Active topics: AI workflow lesson: fail-fast model fallback for reliable automations; Building a small automation dashboard with clear status states; Short-form editing tip: hook in first 2 seconds
 
 ### Recent Voice Actions
-- No voice bridge actions recorded yet.
+- 2026-12-18 18:33:17 | get_latest_agent_reports | n/a | ok
+- 2026-12-18 18:54:44 | get_latest_agent_reports | n/a | ok
 
 ### Suggested Voice Commands
 - "Gemini, read command center and tell me the one thing to do now."

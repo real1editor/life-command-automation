@@ -294,5 +294,29 @@
     "snippet": "u + .generic { background-color:#fff; } u+.generic img.email-header-wordmark-light{display:none!important;max-height:0!important} u+.generic img.email-header-wordmark-dark{display:block!important;max-height:none!important;overflow:visible!important;mix-blend-mode:difference} u + .generic .bellwether",
     "suggested_action": "",
     "received_at": "Fri, 18 Dec 2026 10:59:43 +0000 (UTC)"
+  },
+  {
+    "id": "45",
+    "from": "Team Unstop",
+    "subject": "PPIs and cash prizes worth upto INR 7L!",
+    "snippet": "To view this email message, open it in a program that understands HTML!",
+    "suggested_action": "",
+    "received_at": "Fri, 18 Dec 2026 17:45:17 +0530"
+  },
+  {
+    "id": "46",
+    "from": "Sabreen from Buffer",
+    "subject": "Turn your analytics into a client-ready report",
+    "snippet": "The PDF your clients actually want to see. Buffer ( https://account.buffer.com/channels?utm_campaign=Free_Onboarding_Q4-24_Experiment&utm_content=Day1_Channel_connection&utm_medium=email_action&utm_source=customer.io&utm_campaign=Onboarding_Product_Agency&utm_content=Onboarding_Product_Agency_D2&utm",
+    "suggested_action": "",
+    "received_at": "Fri, 18 Dec 2026 12:26:08 +0000"
+  },
+  {
+    "id": "47",
+    "from": "The Buffer Team",
+    "subject": "Your API key is ready — here's what to do next",
+    "snippet": "3 ways to get started. Buffer ( https://buffer.com?utm_campaign=API_Key_Ready_Nudge&utm_content=API_Key_Ready&utm_medium=email_action&utm_source=customer.io ) You've got your API key — nice work! The hard part's done; now it's just a matter of pointing it at the tool you want to connect. Connect to ",
+    "suggested_action": "",
+    "received_at": "Fri, 18 Dec 2026 12:26:33 +0000"
   }
 ]

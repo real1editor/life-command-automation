@@ -72,7 +72,7 @@ jobs:
           ok=0
           for m in "${models[@]}"; do
             echo "[cascade] trying $m"
-            if timeout -k 10 45s opencode run --model "$m" --agent life-commander "Read only LIFE_GOALS.md, data/activity-log.csv, data/job-tracker.csv, data/content-queue.csv, and data/daily_emails.json. Produce an ADHD-friendly focus check-in: #1 Priority (<=25 min), up to 2 tiny backups, strengths, weaknesses/drop-offs, keep/stop/do-better, and the next 5-minute step. Write/update reports/focus-YYYY-MM-DD.md, then send it via: python scripts/send_telegram.py --mode focus. Do not ask questions. Do not auto-apply to jobs."; then
+            if timeout -k 10 20s opencode run --model "$m" --agent life-commander "Read only LIFE_GOALS.md, data/activity-log.csv, data/job-tracker.csv, data/content-queue.csv, and data/daily_emails.json. Produce an ADHD-friendly focus check-in: #1 Priority (<=25 min), up to 2 tiny backups, strengths, weaknesses/drop-offs, keep/stop/do-better, and the next 5-minute step. Write/update reports/focus-YYYY-MM-DD.md, then send it via: python scripts/send_telegram.py --mode focus. Do not ask questions. Do not auto-apply to jobs."; then
               echo "[cascade] succeeded with $m"
               ok=1
               break

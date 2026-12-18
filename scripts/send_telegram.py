@@ -256,7 +256,6 @@ def send_content() -> int:
         return 0
     state = load_state()
     posted = set(state.get("posted_content", []))
-    changed = False
     channel = os.getenv("TELEGRAM_CHANNEL_ID") or os.getenv("TELEGRAM_CHAT_ID")
     for r in rows:
         status = (r.get("Status") or "").strip().lower()
@@ -269,13 +268,12 @@ def send_content() -> int:
         msg = f"📣 {(r.get('Skill Track') or 'general').strip()}\n\n{text}"
         if send_message(msg, chat_id=channel):
             posted.add(key)
-            r["Status"] = "Posted"
-            changed = True
-    if changed:
-        write_csv(CONTENT_QUEUE, rows)
+            # Do not change Status here: Buffer still needs this row to remain queue-eligible.
+            # Duplicate Telegram sends are prevented by posted_content state, not by Status.
+    if posted:
         state["posted_content"] = sorted(posted)[-500:]
         save_state(state)
-        log("Content queue updated.")
+        log(f"Telegram posts recorded in state: {len(posted)}")
     else:
         log("No new content posts to send.")
     return 0

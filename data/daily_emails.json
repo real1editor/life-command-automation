@@ -246,5 +246,21 @@
     "snippet": "Email not displaying correctly? View it online Welcome to Google AI Studio The fastest path from prompt to production with Gemini. Start building with Gemini API Hi Sarfzm, here’s what you can do with Google AI Studio: - Try our state-of-the-art models Integrate the latest models from Google DeepMin",
     "suggested_action": "",
     "received_at": "Thu, 17 Dec 2026 23:52:18 -0800"
+  },
+  {
+    "id": "39",
+    "from": "ChatGPT",
+    "subject": "Tailor your application to the job",
+    "snippet": "u + .generic { background-color:#fff; } u+.generic img.email-header-wordmark-light{display:none!important;max-height:0!important} u+.generic img.email-header-wordmark-dark{display:block!important;max-height:none!important;overflow:visible!important;mix-blend-mode:difference} u + .generic .bellwether",
+    "suggested_action": "",
+    "received_at": "Fri, 18 Dec 2026 08:15:24 +0000 (UTC)"
+  },
+  {
+    "id": "40",
+    "from": "Team Unstop",
+    "subject": "Win Apple AirPods, AWS Swag & Amazon Gift Cards – Don't Miss Out!",
+    "snippet": "AWS Student AI Bootcamp 2026 | Unstop @media screen and (max-width: 600px) { .full { width: 100% !important } .content-pad { padding: 22px 18px !important } .hero-title { font-size: 29px !important } .reward-value { font-size: 32px !important } .footer-pad { padding: 18px 14px !important } } AWS Stu",
+    "suggested_action": "",
+    "received_at": "Fri, 18 Dec 2026 14:33:07 +0530"
   }
 ]

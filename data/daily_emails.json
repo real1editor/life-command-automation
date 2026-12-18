@@ -134,5 +134,37 @@
     "snippet": "This is your daily digest of new posts from the DOT Learning Platform forums. To change your default forum email preferences, go to http://https//learn.dotrust.org/user/forum.php?id=25871&course=1. ===================================================================== CL25-1 -> Forums -> Assignment 1",
     "suggested_action": "",
     "received_at": "Thu, 17 Dec 2026 22:11:01 +0000"
+  },
+  {
+    "id": "24",
+    "from": "\"Supabase (via incident.io)\"",
+    "subject": "Some users experiencing issues accessing the dashboard",
+    "snippet": "------------ New incident ------------ ****************************************************** Some users experiencing issues accessing the dashboard ****************************************************** Investigating Started December 17, 2026 10:35 PM UTC We are aware that some customers are seeing",
+    "suggested_action": "",
+    "received_at": "Thu, 17 Dec 2026 22:35:10 +0000 (UTC)"
+  },
+  {
+    "id": "25",
+    "from": "\"Supabase (via incident.io)\"",
+    "subject": "Some users experiencing issues accessing the dashboard",
+    "snippet": "---------------- Incident updated ---------------- ****************************************************** Some users experiencing issues accessing the dashboard ****************************************************** Monitoring Started December 17, 2026 10:35 PM UTC We’ve identified the deployment th",
+    "suggested_action": "",
+    "received_at": "Thu, 17 Dec 2026 22:39:52 +0000 (UTC)"
+  },
+  {
+    "id": "26",
+    "from": "\"Supabase (via incident.io)\"",
+    "subject": "Some users experiencing issues accessing the dashboard",
+    "snippet": "---------------- Incident updated ---------------- ****************************************************** Some users experiencing issues accessing the dashboard ****************************************************** Monitoring Started December 17, 2026 10:35 PM UTC Upon further investigation, we’ve ",
+    "suggested_action": "",
+    "received_at": "Thu, 17 Dec 2026 23:04:12 +0000 (UTC)"
+  },
+  {
+    "id": "27",
+    "from": "\"Supabase (via incident.io)\"",
+    "subject": "Some users experiencing issues accessing the dashboard",
+    "snippet": "---------------- Incident updated ---------------- ****************************************************** Some users experiencing issues accessing the dashboard ****************************************************** Resolved Started December 17, 2026 10:35 PM UTC Our investigation confirmed that the",
+    "suggested_action": "",
+    "received_at": "Fri, 18 Dec 2026 00:07:39 +0000 (UTC)"
   }
 ]

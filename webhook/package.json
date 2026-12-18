@@ -1,0 +1,5 @@
+{
+  "name": "life-agent-telegram-webhook",
+  "private": true,
+  "type": "module"
+}

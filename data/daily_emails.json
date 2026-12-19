@@ -1,29 +1,5 @@
 [
   {
-    "id": "32",
-    "from": "OpenRouter Team",
-    "subject": "Welcome to OpenRouter. Let's get started",
-    "snippet": "Create your API key and make your first request in minutes. One key for every major model. OpenRouter ( https://openrouter.ai?utm_campaign=onb-v5-welcome&utm_content=header-logo-121826&utm_medium=email&utm_source=customerio ) Hi Abdrezak, ************************************* The Unified Interface F",
-    "suggested_action": "",
-    "received_at": "Fri, 18 Dec 2026 05:47:59 +0000"
-  },
-  {
-    "id": "33",
-    "from": "Terac",
-    "subject": "1 new opportunity to refer",
-    "snippet": "1 new opportunity to refer, all open right now ‌ ‌ ‌ ‌ ‌ ‌ ‌ ‌ ‌ ‌ ‌ ‌ ‌ ‌ ‌ ‌ ‌ https://terac.com Referrals Here's what's new to refer Now open for referrals 1 new opportunity to refer Hi Abdrezak, you earn a share of every payout your referrals are approved for. Send your link to anyone in your ne",
-    "suggested_action": "",
-    "received_at": "Fri, 18 Dec 2026 06:22:51 +0000"
-  },
-  {
-    "id": "34",
-    "from": "\"edX\"",
-    "subject": "You've almost reached your goal in CS50's Introduction to Artificial Intelligence with Python",
-    "snippet": "body, table, td {font-family: Arial, sans-serif !important;} You’re almost there, abdrezak_9! You set a goal of learning 3 times a week in CS50's Introduction to Artificial Intelligence with Python . Now it’s up to you to make those goals a reality. Jump back in Remember: the best goal is one that y",
-    "suggested_action": "",
-    "received_at": "Fri, 18 Dec 2026 06:56:34 +0000"
-  },
-  {
     "id": "35",
     "from": "OpenRouter Team",
     "subject": "3.18 quadrillion tokens make up our 2026 universe",
@@ -318,5 +294,29 @@
     "snippet": "Follow us Instagram > TikTok > Discord > X > A fresh new image experience in Gemini Remix your images with new styles and refine every detail with our easy-to-use editing tools, all in one place. Create an image > Explore what's new with Nano Banana 3 Start fast with ready-to-go styles, fine-tune ev",
     "suggested_action": "",
     "received_at": "Sat, 19 Dec 2026 04:15:20 -0800"
+  },
+  {
+    "id": "75",
+    "from": "\"Indeed\"",
+    "subject": "Warehouse Associate at Clutter. 16 more jobs in Truckee, CA 96161",
+    "snippet": "Indeed Job Alert 17 new jobs in Truckee, CA 96161 Jobs 1-17 of 17 new jobs See matching results on Indeed: https://www.indeed.com/jobs?q=&hl=en&from=ja&l=Truckee%2C+CA+96161&radius=25&alid=63ad49f10c670a6d80cc21d0&tmtk=1ka75vs1p2b6g000&utm_campaign=job_alerts&utm_medium=email&utm_source=jobseeker_em",
+    "suggested_action": "",
+    "received_at": "Sat, 19 Dec 2026 12:56:24 +0000"
+  },
+  {
+    "id": "76",
+    "from": "Christopher Pappas",
+    "subject": "This Week's Hot eBook Releases 🔥",
+    "snippet": "elearning-industry-logo eBOOK RELEASES *|FEEDBLOCK:https://elearningindustry.com/content/feeds/ebook?before=today&key=bcxBwggEGVi6ZtNn72H9dQbufuCPWZGXzVjhAFWL|* *|FEEDITEMS: [$count=6]|* *|FEEDITEM:URL|* *|FEEDITEM:TITLE|* DOWNLOAD NOW (*|FEEDITEM:URL|*) *|END:FEEDITEMS|* *|END:FEEDBLOCK|* 65530600-",
+    "suggested_action": "",
+    "received_at": "Sat, 19 Dec 2026 13:01:34 +0000"
+  },
+  {
+    "id": "77",
+    "from": "YouTube",
+    "subject": "🔴 Hard Skills Lab is live now: Data Analysis Week 1‍:‍ Introduction and Python basics | Hard Skills Lab Cohort 1‍",
+    "snippet": "🔴 Hard Skills Lab is live now: Data Analysis Week 1‍:‍ Introduction and Python basics | Hard Skills Lab Cohort 1‍ Hard Skills Lab is live streaming Data Analysis Week 1‍:‍ Introduction and Python basics | Hard Skills Lab Cohort 1‍. Data Analysis Week 1‍:‍ Introduction and Python basics | Hard Skills",
+    "suggested_action": "",
+    "received_at": "Sat, 19 Dec 2026 05:18:43 -0800"
   }
 ]

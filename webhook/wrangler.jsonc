@@ -1,0 +1,5 @@
+{
+  "name": "life-command-webhook",
+  "compatibility_date": "2026-12-16",
+  "main": "cloudflare-worker.js"
+}

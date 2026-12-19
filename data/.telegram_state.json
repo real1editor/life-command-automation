@@ -1,11 +1,22 @@
 {
   "last_digest_hash": "e3e8cfee38ee7b630cb10b841fc7b7fd60b2626a1f8ee0d401f14207386ae742",
   "last_digest_sent_at": "2026-12-19T12:41:29.870263+00:00",
-  "alerted_jobs": [],
+  "alerted_jobs": [
+    "http://www.youtube.com/watch?v=FqrjCdVR_XQ&feature=em-lbrm"
+  ],
   "posted_content": [
     "2026-04-18|AI workflow lesson: fail-fast model fallback for reliable automations|I added a fail-fast model fallback to my automation pipeline",
     "2026-04-18|Building a small automation dashboard with clear status states|Update (fullstack-web): Building a small automation dashboar",
     "2026-04-18|Short-form editing tip: hook in first 2 seconds|Update (video-editing): Short-form editing tip: hook in firs"
   ],
-  "social_action_map": {}
+  "social_action_map": {},
+  "job_action_map": {
+    "5fbdf08d67f5733c": {
+      "key": "http://www.youtube.com/watch?v=FqrjCdVR_XQ&feature=em-lbrm",
+      "url": "http://www.youtube.com/watch?v=FqrjCdVR_XQ&feature=em-lbrm",
+      "title": "🔴 Hard Skills Lab is live now: Data Analysis Week 1‍:‍ Introduction and Python basics | Hard Skills Lab Cohort 1‍",
+      "platform": "Other",
+      "track": "ai-ml-data"
+    }
+  }
 }

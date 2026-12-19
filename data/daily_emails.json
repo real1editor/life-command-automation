@@ -1,13 +1,5 @@
 [
   {
-    "id": "35",
-    "from": "OpenRouter Team",
-    "subject": "3.18 quadrillion tokens make up our 2026 universe",
-    "snippet": "The whole OpenRouter community’s year, turned into a universe you can fly through. Hi Real, This is OpenRouter's 2026: a year of models and tokens from the whole community, turned into a universe you can fly through. We won't spoil the rest. Enter the universe: https://openrouter.ai/openrouter-unive",
-    "suggested_action": "",
-    "received_at": "Fri, 18 Dec 2026 07:00:06 +0000"
-  },
-  {
     "id": "36",
     "from": "Google AI Studio",
     "subject": "Real, your 2026 AI Studio Builder Passport is here",
@@ -318,5 +310,13 @@
     "snippet": "🔴 Hard Skills Lab is live now: Data Analysis Week 1‍:‍ Introduction and Python basics | Hard Skills Lab Cohort 1‍ Hard Skills Lab is live streaming Data Analysis Week 1‍:‍ Introduction and Python basics | Hard Skills Lab Cohort 1‍. Data Analysis Week 1‍:‍ Introduction and Python basics | Hard Skills",
     "suggested_action": "",
     "received_at": "Sat, 19 Dec 2026 05:18:43 -0800"
+  },
+  {
+    "id": "78",
+    "from": "Alison Learning",
+    "subject": "Strengthen your CV while others binge-watch TV shows, Abdrezak.🍿",
+    "snippet": "Strengthen your CV while others binge-watch TV shows, Abdrezak.🍿 div, p, a, li, td { -webkit-text-size-adjust: none; } a img { border: 0 } img { border: 0 } ul li { text-align: left; } * { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; } .ReadMsgBody { width: 100%; backgrou",
+    "suggested_action": "",
+    "received_at": "Sat, 19 Dec 2026 19:04:01 +0000"
   }
 ]

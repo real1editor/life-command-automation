@@ -1,13 +1,5 @@
 [
   {
-    "id": "29",
-    "from": "Jia from Unstop",
-    "subject": "Big brands like Genpact are hiring interns!",
-    "snippet": "Recommended Opportunities 96 @media (max-width: 600px) { .main-card { width: 100% !important; padding: 15px !important } .opportunity-card { padding: 10px !important } .pill-badge { font-size: 12px !important; padding: 4px 10px !important } .cta-button { font-size: 14px !important; padding: 12px 20p",
-    "suggested_action": "",
-    "received_at": "Fri, 18 Dec 2026 09:43:27 +0530"
-  },
-  {
     "id": "31",
     "from": "Google",
     "subject": "You shared some Google Account data with OpenRouter",
@@ -318,5 +310,13 @@
     "snippet": "u + .generic .published-navy{background-image:linear-gradient(#011225,#011225)!important}u + .generic .published-navy-card{background-image:linear-gradient(#002248,#002248)!important}u + .generic .published-light-ink{background:#000;mix-blend-mode:screen}u + .generic .published-light-ink td{backgrou",
     "suggested_action": "",
     "received_at": "Sat, 19 Dec 2026 09:40:08 +0000 (UTC)"
+  },
+  {
+    "id": "59",
+    "from": "\"Do not reply to this email (via LEARN)\"",
+    "subject": "LEARN: forum digest",
+    "snippet": "This is your daily digest of new posts from the DOT Learning Platform forums. To change your default forum email preferences, go to http://https//learn.dotrust.org/user/forum.php?id=25871&course=1. ===================================================================== CL25-1 -> Forums -> Assignment 1",
+    "suggested_action": "",
+    "received_at": "Fri, 18 Dec 2026 22:11:11 +0000"
   }
 ]

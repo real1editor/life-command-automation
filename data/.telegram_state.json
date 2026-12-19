@@ -1,6 +1,6 @@
 {
-  "last_digest_hash": "e63249221c2bfc6c1e93045381519fe2bc7735ce46750a269b70abd4259655bd",
-  "last_digest_sent_at": "2026-12-18T22:19:57.568188+00:00",
+  "last_digest_hash": "e3e8cfee38ee7b630cb10b841fc7b7fd60b2626a1f8ee0d401f14207386ae742",
+  "last_digest_sent_at": "2026-12-19T12:41:29.870263+00:00",
   "alerted_jobs": [],
   "posted_content": [
     "2026-04-18|AI workflow lesson: fail-fast model fallback for reliable automations|I added a fail-fast model fallback to my automation pipeline",

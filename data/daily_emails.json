@@ -1,13 +1,5 @@
 [
   {
-    "id": "31",
-    "from": "Google",
-    "subject": "You shared some Google Account data with OpenRouter",
-    "snippet": "Keep track of your Google Account data www.abdrezakshemsedin11@gmail.com You're receiving this email because you used Sign in with Google to sign in to OpenRouter on 18 December at 08:47. This email summarises the info that you shared. There's nothing that you need to do right now. You're receiving ",
-    "suggested_action": "",
-    "received_at": "Thu, 17 Dec 2026 21:47:13 -0800"
-  },
-  {
     "id": "32",
     "from": "OpenRouter Team",
     "subject": "Welcome to OpenRouter. Let's get started",
@@ -318,5 +310,13 @@
     "snippet": "This is your daily digest of new posts from the DOT Learning Platform forums. To change your default forum email preferences, go to http://https//learn.dotrust.org/user/forum.php?id=25871&course=1. ===================================================================== CL25-1 -> Forums -> Assignment 1",
     "suggested_action": "",
     "received_at": "Fri, 18 Dec 2026 22:11:11 +0000"
+  },
+  {
+    "id": "74",
+    "from": "Google Gemini",
+    "subject": "Abdrezak, introducing Nano Banana 3",
+    "snippet": "Follow us Instagram > TikTok > Discord > X > A fresh new image experience in Gemini Remix your images with new styles and refine every detail with our easy-to-use editing tools, all in one place. Create an image > Explore what's new with Nano Banana 3 Start fast with ready-to-go styles, fine-tune ev",
+    "suggested_action": "",
+    "received_at": "Sat, 19 Dec 2026 04:15:20 -0800"
   }
 ]

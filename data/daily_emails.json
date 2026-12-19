@@ -1,53 +1,5 @@
 [
   {
-    "id": "23",
-    "from": "\"Do not reply to this email (via LEARN)\"",
-    "subject": "LEARN: forum digest",
-    "snippet": "This is your daily digest of new posts from the DOT Learning Platform forums. To change your default forum email preferences, go to http://https//learn.dotrust.org/user/forum.php?id=25871&course=1. ===================================================================== CL25-1 -> Forums -> Assignment 1",
-    "suggested_action": "",
-    "received_at": "Thu, 17 Dec 2026 22:11:01 +0000"
-  },
-  {
-    "id": "24",
-    "from": "\"Supabase (via incident.io)\"",
-    "subject": "Some users experiencing issues accessing the dashboard",
-    "snippet": "------------ New incident ------------ ****************************************************** Some users experiencing issues accessing the dashboard ****************************************************** Investigating Started December 17, 2026 10:35 PM UTC We are aware that some customers are seeing",
-    "suggested_action": "",
-    "received_at": "Thu, 17 Dec 2026 22:35:10 +0000 (UTC)"
-  },
-  {
-    "id": "25",
-    "from": "\"Supabase (via incident.io)\"",
-    "subject": "Some users experiencing issues accessing the dashboard",
-    "snippet": "---------------- Incident updated ---------------- ****************************************************** Some users experiencing issues accessing the dashboard ****************************************************** Monitoring Started December 17, 2026 10:35 PM UTC We’ve identified the deployment th",
-    "suggested_action": "",
-    "received_at": "Thu, 17 Dec 2026 22:39:52 +0000 (UTC)"
-  },
-  {
-    "id": "26",
-    "from": "\"Supabase (via incident.io)\"",
-    "subject": "Some users experiencing issues accessing the dashboard",
-    "snippet": "---------------- Incident updated ---------------- ****************************************************** Some users experiencing issues accessing the dashboard ****************************************************** Monitoring Started December 17, 2026 10:35 PM UTC Upon further investigation, we’ve ",
-    "suggested_action": "",
-    "received_at": "Thu, 17 Dec 2026 23:04:12 +0000 (UTC)"
-  },
-  {
-    "id": "27",
-    "from": "\"Supabase (via incident.io)\"",
-    "subject": "Some users experiencing issues accessing the dashboard",
-    "snippet": "---------------- Incident updated ---------------- ****************************************************** Some users experiencing issues accessing the dashboard ****************************************************** Resolved Started December 17, 2026 10:35 PM UTC Our investigation confirmed that the",
-    "suggested_action": "",
-    "received_at": "Fri, 18 Dec 2026 00:07:39 +0000 (UTC)"
-  },
-  {
-    "id": "28",
-    "from": "Supabase",
-    "subject": "Supa Update December 2026",
-    "snippet": "Everything that happened in the last month at Supabase Supabase ******************************* Supabase Update — December 2026 ******************************* Hey there 👋, Launch Week 16 ( https://supabase.com/launch-week ) ran from December 7 to 11. Here's everything we launched, plus everything e",
-    "suggested_action": "",
-    "received_at": "Fri, 18 Dec 2026 03:09:44 +0000"
-  },
-  {
     "id": "29",
     "from": "Jia from Unstop",
     "subject": "Big brands like Genpact are hiring interns!",
@@ -318,5 +270,53 @@
     "snippet": "Email from Substack Fajr to Dhuhr is double negative sleep. 1 hour of sleep = -2 hours of sleep. You miss the early morning barakah. Anyone who's stayed up after Fajr knows this. By 12 PM it feels like you're entering… ͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­",
     "suggested_action": "",
     "received_at": "Sat, 19 Dec 2026 04:12:54 +0000"
+  },
+  {
+    "id": "66",
+    "from": "OpenRouter Team",
+    "subject": "30 seconds to your first response",
+    "snippet": "A complete request in Python, ready to paste. The curl and TypeScript versions are one click away. OpenRouter ( https://openrouter.ai?utm_campaign=onb-v6-track-a-to-first-token&utm_content=header-logo-121926&utm_medium=email&utm_source=customerio ) Hi Abdrezak, **************************************",
+    "suggested_action": "",
+    "received_at": "Sat, 19 Dec 2026 05:48:02 +0000"
+  },
+  {
+    "id": "67",
+    "from": "WakaTime",
+    "subject": "Reminder: What was your job title in 2026",
+    "snippet": "p, th, td { direction: ltr; } h1, h2, h3{ color: #444444; direction: ltr; } a { color: #0080ff; text-decoration: none; } .footer a { text-decoration:underline; color:#808080; } For your yearly code stats report, what kind of dev are you? Full-Time Part-Time Contractor Student Manager Founder Hobbyis",
+    "suggested_action": "",
+    "received_at": "Sat, 19 Dec 2026 06:10:57 +0000"
+  },
+  {
+    "id": "69",
+    "from": "Hello DIY",
+    "subject": "You have successfully registered on the website.",
+    "snippet": "[https://www.di4y.org/wp-content/plugins/masterstudy-lms-learning-management-system-pro//addons/email_manager/email_logo.png] You have successfully registered on the website. Hi Abdrezak, Welcome to DI4Y! Your registration was successful. You can now log in to your account using the following link: ",
+    "suggested_action": "",
+    "received_at": "Sat, 19 Dec 2026 07:14:19 +0000"
+  },
+  {
+    "id": "71",
+    "from": "GitHub",
+    "subject": "[GitHub] A fine-grained personal access token has been added to your account",
+    "snippet": "Hey real1editor! A fine-grained personal access token (life-command-telegram-webhook) was recently added to your account. Visit https://github.com/settings/personal-access-tokens/25200971 for more information. To see this and other security events for your account, visit https://github.com/settings/",
+    "suggested_action": "",
+    "received_at": "Sat, 19 Dec 2026 01:17:22 -0800"
+  },
+  {
+    "id": "72",
+    "from": "GitHub",
+    "subject": "[GitHub] A third-party OAuth application has been added to your account",
+    "snippet": "Hey real1editor! A third-party OAuth application (Cloudflare) with user:email scopes was recently authorized to access your account. Visit https://github.com/settings/connections/applications/Ov23liL24uoNpZpeuEsq for more information. To see this and other security events for your account, visit htt",
+    "suggested_action": "",
+    "received_at": "Sat, 19 Dec 2026 01:32:09 -0800"
+  },
+  {
+    "id": "73",
+    "from": "ChatGPT",
+    "subject": "Unlock GPT-6.3 Astra with Plus or Pro",
+    "snippet": "u + .generic .published-navy{background-image:linear-gradient(#011225,#011225)!important}u + .generic .published-navy-card{background-image:linear-gradient(#002248,#002248)!important}u + .generic .published-light-ink{background:#000;mix-blend-mode:screen}u + .generic .published-light-ink td{backgrou",
+    "suggested_action": "",
+    "received_at": "Sat, 19 Dec 2026 09:40:08 +0000 (UTC)"
   }
 ]

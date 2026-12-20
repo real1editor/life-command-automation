@@ -160,6 +160,70 @@ function statusLine(domain, action) {
   return map[`${domain}:${action}`] || "Action received.";
 }
 
+function getAudioAttachment(msg) {
+  const candidates = [msg && msg.voice, msg && msg.audio].filter(
+    (item) => item && typeof item === "object"
+  );
+  return candidates.find((item) => item.file_id) || candidates[0] || null;
+}
+
+function isGreetingOrHelp(text) {
+  const cleaned = String(text || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[!.?]+$/g, "")
+    .replace(/^\/+/, "");
+  if (!cleaned) return false;
+  if (cleaned === "start" || cleaned.startsWith("start@")) return true;
+  if (cleaned === "help" || cleaned.startsWith("help@")) return true;
+  return /^(hi|hello|hey|hiya|yo|salam|salaam|good (morning|afternoon|evening))(\s+there)?$/.test(cleaned);
+}
+
+const TEXT_HELP_REPLY =
+  "Hi! I can process voice notes and text commands. Send a voice note any time, or type a command like /status. For approvals, tap the buttons on a card.";
+
+async function handleTextMessage(env, msg, chatId, messageId, text) {
+  if (isGreetingOrHelp(text)) {
+    try {
+      await telegramApi(env, "sendMessage", {
+        chat_id: chatId,
+        text: TEXT_HELP_REPLY,
+        reply_to_message_id: msg.message_id,
+      });
+    } catch (e) { console.log("help reply failed", String(e)); }
+    return json({ ok: true, dispatched: false, mode: "text", handled: "greeting" }, 200);
+  }
+
+  try {
+    await telegramApi(env, "sendMessage", {
+      chat_id: chatId,
+      text: "✍️ Processing your command...",
+      reply_to_message_id: msg.message_id,
+    });
+  } catch (e) { console.log("ack send failed", String(e)); }
+
+  const inputs = {
+    chat_id: chatId,
+    message_id: messageId,
+    text: text.slice(0, 4000),
+  };
+
+  try {
+    await dispatchWorkflow(env, "telegram-text-handler.yml", inputs, env.GITHUB_REF || "master");
+  } catch (e) {
+    console.log("text workflow dispatch failed", String(e));
+    try {
+      await telegramApi(env, "sendMessage", {
+        chat_id: chatId,
+        text: "Could not queue the text request. Please try again.",
+        reply_to_message_id: msg.message_id,
+      });
+    } catch (e2) { console.log("text failure notify failed", String(e2)); }
+    return json({ ok: false, dispatched: false, mode: "text", error: "dispatch_failed" }, 200);
+  }
+  return json({ ok: true, dispatched: true, mode: "text" }, 200);
+}
+
 async function handleVoiceOrText(env, update) {
   const msg = update && update.message;
   if (!msg || !msg.chat) return json({ ok: true, ignored: "no_message" }, 200);
@@ -174,11 +238,9 @@ async function handleVoiceOrText(env, update) {
 
   const chatId = String(msg.chat.id);
   const messageId = String(msg.message_id || "");
-  const voice = msg.voice || null;
+  const voice = getAudioAttachment(msg);
   const text = String(msg.text || msg.caption || "").trim();
   const isVoice = Boolean(voice && voice.file_id);
-
-  if (!isVoice && !text) return json({ ok: true, ignored: "empty_message" }, 200);
 
   if (voice && !voice.file_id) {
     await telegramApi(env, "sendMessage", {
@@ -189,8 +251,14 @@ async function handleVoiceOrText(env, update) {
     return json({ ok: false, error: "missing_voice_file_id" }, 400);
   }
 
+  if (!isVoice && !text) return json({ ok: true, ignored: "empty_message" }, 200);
+
+  if (!isVoice) {
+    return await handleTextMessage(env, msg, chatId, messageId, text);
+  }
+
   const duration = Number(voice && voice.duration ? voice.duration : 0);
-  if (isVoice && duration > 120) {
+  if (duration > 120) {
     await telegramApi(env, "sendMessage", {
       chat_id: chatId,
       text: "Voice note is longer than 120 seconds. Please send a shorter note.",
@@ -199,11 +267,10 @@ async function handleVoiceOrText(env, update) {
     return json({ ok: false, error: "voice_too_long", duration }, 400);
   }
 
-  const ack = isVoice ? "🎙️ Processing your voice note..." : "✍️ Processing your command...";
   try {
     await telegramApi(env, "sendMessage", {
       chat_id: chatId,
-      text: ack,
+      text: "🎙️ Processing your voice note...",
       reply_to_message_id: msg.message_id,
     });
   } catch (e) { console.log("ack send failed", String(e)); }
@@ -211,7 +278,7 @@ async function handleVoiceOrText(env, update) {
   const inputs = {
     chat_id: chatId,
     message_id: messageId,
-    file_id: String(voice && voice.file_id ? voice.file_id : ""),
+    file_id: String(voice.file_id),
     duration: String(duration),
     text: text.slice(0, 4000),
   };
@@ -220,14 +287,16 @@ async function handleVoiceOrText(env, update) {
     await dispatchWorkflow(env, "telegram-voice-handler.yml", inputs, env.GITHUB_REF || "master");
   } catch (e) {
     console.log("voice workflow dispatch failed", String(e));
-    await telegramApi(env, "sendMessage", {
-      chat_id: chatId,
-      text: "Could not queue the voice request. Please try again.",
-      reply_to_message_id: msg.message_id,
-    });
-    return json({ ok: false, dispatched: false, mode: isVoice ? "voice" : "text", error: "dispatch_failed" }, 200);
+    try {
+      await telegramApi(env, "sendMessage", {
+        chat_id: chatId,
+        text: "Could not queue the voice request. Please try again.",
+        reply_to_message_id: msg.message_id,
+      });
+    } catch (e2) { console.log("voice failure notify failed", String(e2)); }
+    return json({ ok: false, dispatched: false, mode: "voice", error: "dispatch_failed" }, 200);
   }
-  return json({ ok: true, dispatched: true, mode: isVoice ? "voice" : "text" }, 200);
+  return json({ ok: true, dispatched: true, mode: "voice" }, 200);
 }
 
 async function handleMorningCron(env, event) {

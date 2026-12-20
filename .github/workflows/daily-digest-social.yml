@@ -91,18 +91,26 @@ jobs:
               tail -n 40 "$log_file" || true
               ok=1
               break
+            else
+              status=$?
             fi
-            status=$?
             echo "[cascade] failed with $m (exit=$status), trying next"
             tail -n 60 "$log_file" || true
+            if grep -q "free-models-per-day" "$log_file" 2>/dev/null; then
+              echo "[cascade] OpenRouter free daily quota exhausted; skipping remaining OpenRouter models"
+              break
+            fi
           done
-          if [ "$ok" -ne 1 ]; then
-            echo "[cascade] all models exhausted"
-            exit 1
+          if [ "$ok" -eq 1 ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          echo "[cascade] all models exhausted; continuing with deterministic fallback (non-fatal)"
+          echo "ok=false" >> "$GITHUB_OUTPUT"
+          exit 0
 
       - name: Fallback digest when LLM unavailable
-        if: steps.opencode_run.outcome != 'success'
+        if: steps.opencode_run.outputs.ok != 'true'
         run: |
           # digest mode is hash-deduped, so this is safe even if Layer A already sent it
           python scripts/send_telegram.py --mode digest || true

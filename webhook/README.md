@@ -5,10 +5,10 @@ This worker receives Telegram `callback_query` updates (inline button presses), 
 ## What it does
 
 1. Verifies `X-Telegram-Bot-Api-Secret-Token` matches `TELEGRAM_WEBHOOK_SECRET` (returns `401` on mismatch).
-2. Accepts only `callback_query` updates from `ALLOWED_TELEGRAM_USER_ID`.
-3. Calls `answerCallbackQuery` immediately (fast UX / avoids Telegram retries).
-4. Best-effort removes inline buttons / marks the message as acted on.
-5. Sends `repository_dispatch` (`event_type: telegram_callback`) to GitHub with the parsed callback payload.
+2. Accepts only updates from `ALLOWED_TELEGRAM_USER_ID`.
+3. For `callback_query` updates: calls `answerCallbackQuery` immediately (fast UX / avoids Telegram retries), best-effort removes inline buttons / marks the message as acted on, then sends `repository_dispatch` (`event_type: telegram_callback`).
+4. For voice/audio messages with a `file_id`: acknowledges and dispatches `telegram-voice-handler.yml` with the `file_id`, duration and optional caption. Messages without a `file_id` are rejected locally (never sent to `workflow_dispatch`, avoiding GitHub 422 responses).
+5. For plain text messages: greetings/`/start`/`/help` are answered directly in the Worker with no GitHub call; other text commands are routed to `telegram-text-handler.yml` (which has no `file_id` input).
 
 ## Cloudflare Worker env vars
 
@@ -47,14 +47,14 @@ Replace placeholders locally (do **not** commit real values). Run from a shell w
 curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook" \
   -d "url=${WORKER_URL}" \
   -d "secret_token=${TELEGRAM_WEBHOOK_SECRET}" \
-  -d 'allowed_updates=["callback_query"]' \
+  -d 'allowed_updates=["callback_query","message"]' \
   -d "drop_pending_updates=true"
 ```
 
 PowerShell equivalent (one line):
 
 ```powershell
-curl.exe -sS -X POST "https://api.telegram.org/bot$env:TELEGRAM_BOT_TOKEN/setWebhook" -d "url=$env:WORKER_URL" -d "secret_token=$env:TELEGRAM_WEBHOOK_SECRET" -d "allowed_updates=[\"callback_query\"]" -d "drop_pending_updates=true"
+curl.exe -sS -X POST "https://api.telegram.org/bot$env:TELEGRAM_BOT_TOKEN/setWebhook" -d "url=$env:WORKER_URL" -d "secret_token=$env:TELEGRAM_WEBHOOK_SECRET" -d "allowed_updates=[\"callback_query\",\"message\"]" -d "drop_pending_updates=true"
 ```
 
 ## Verify webhook
@@ -63,7 +63,7 @@ curl.exe -sS -X POST "https://api.telegram.org/bot$env:TELEGRAM_BOT_TOKEN/setWeb
 curl -sS "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getWebhookInfo"
 ```
 
-Expected: `url` points to your Worker and `allowed_updates` includes `callback_query`.
+Expected: `url` points to your Worker and `allowed_updates` includes `callback_query` and `message`.
 
 ## Notes / safety
 

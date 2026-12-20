@@ -2,7 +2,18 @@ import assert from "node:assert/strict";
 
 const calls = [];
 globalThis.fetch = async (url, init = {}) => {
-  calls.push({ url, init });
+  calls.push({ url: String(url), init });
+  // Mirror GitHub's workflow_dispatch validation: required voice input file_id must be non-empty.
+  if (String(url).includes("/actions/workflows/telegram-voice-handler.yml/dispatches")) {
+    const body = JSON.parse(init.body || "{}");
+    const fileId = body && body.inputs && body.inputs.file_id;
+    if (!fileId) {
+      return new Response(JSON.stringify({ message: "Required input 'file_id' not provided" }), {
+        status: 422,
+        headers: { "content-type": "application/json" },
+      });
+    }
+  }
   return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
 };
 
@@ -22,6 +33,19 @@ const makeRequest = (secret, update) => ({
   json: async () => update,
 });
 
+const makeMessage = (fields = {}, messageId = 20) => ({
+  update_id: messageId,
+  message: {
+    message_id: messageId,
+    chat: { id: -1005632504727 },
+    from: { id: 12345, username: "tester" },
+    ...fields,
+  },
+});
+
+const githubDispatchCalls = (workflowFile) =>
+  calls.filter((c) => c.url.includes(`/actions/workflows/${workflowFile}/dispatches`));
+
 const callbackUpdate = {
   update_id: 1,
   callback_query: {
@@ -32,9 +56,11 @@ const callbackUpdate = {
   },
 };
 
+// Wrong secret is rejected.
 let res = await worker.fetch(makeRequest("wrong-secret", callbackUpdate), env);
 assert.equal(res.status, 401);
 
+// Callback query is acknowledged and dispatched via repository_dispatch.
 calls.length = 0;
 res = await worker.fetch(makeRequest("mock-secret", callbackUpdate), env);
 assert.equal(res.status, 200);
@@ -46,12 +72,113 @@ assert.equal(payload.event_type, "telegram_callback");
 assert.equal(payload.client_payload.domain, "job");
 assert.equal(payload.client_payload.action, "apply");
 
+// Unauthorized callback user is rejected.
 calls.length = 0;
 const badUser = structuredClone(callbackUpdate);
 badUser.callback_query.from.id = 999;
 res = await worker.fetch(makeRequest("mock-secret", badUser), env);
 assert.equal(res.status, 403);
 assert.ok(!calls.some((c) => c.url.includes("/dispatches")));
+
+// Voice note with file_id -> dispatches telegram-voice-handler.yml with file_id.
+calls.length = 0;
+res = await worker.fetch(
+  makeRequest("mock-secret", makeMessage({ voice: { file_id: "VOICE_FILE_123", duration: 12 } }, 21)),
+  env
+);
+assert.equal(res.status, 200);
+let body = await res.json();
+assert.equal(body.ok, true);
+assert.equal(body.dispatched, true);
+assert.equal(body.mode, "voice");
+let voiceDispatch = githubDispatchCalls("telegram-voice-handler.yml");
+assert.equal(voiceDispatch.length, 1);
+let voicePayload = JSON.parse(voiceDispatch[0].init.body);
+assert.equal(voicePayload.inputs.file_id, "VOICE_FILE_123");
+assert.equal(voicePayload.inputs.duration, "12");
+assert.equal(voicePayload.inputs.chat_id, "-1005632504727");
+assert.equal(voicePayload.inputs.message_id, "21");
+assert.equal(githubDispatchCalls("telegram-text-handler.yml").length, 0);
+assert.ok(calls.some((c) => c.url.includes("sendMessage")));
+
+// Telegram audio attachment with file_id is also routed to the voice handler.
+calls.length = 0;
+res = await worker.fetch(
+  makeRequest("mock-secret", makeMessage({ audio: { file_id: "AUDIO_FILE_456", duration: 30 } }, 22)),
+  env
+);
+assert.equal(res.status, 200);
+body = await res.json();
+assert.equal(body.mode, "voice");
+voiceDispatch = githubDispatchCalls("telegram-voice-handler.yml");
+assert.equal(voiceDispatch.length, 1);
+voicePayload = JSON.parse(voiceDispatch[0].init.body);
+assert.equal(voicePayload.inputs.file_id, "AUDIO_FILE_456");
+
+// Voice payload without file_id is rejected locally (no workflow dispatch / no 422).
+calls.length = 0;
+res = await worker.fetch(
+  makeRequest("mock-secret", makeMessage({ voice: { duration: 5 } }, 23)),
+  env
+);
+assert.equal(res.status, 400);
+body = await res.json();
+assert.equal(body.error, "missing_voice_file_id");
+assert.equal(githubDispatchCalls("telegram-voice-handler.yml").length, 0);
+assert.ok(calls.some((c) => c.url.includes("sendMessage")));
+
+// Overlong voice notes are rejected locally.
+calls.length = 0;
+res = await worker.fetch(
+  makeRequest("mock-secret", makeMessage({ voice: { file_id: "VOICE_FILE_LONG", duration: 121 } }, 24)),
+  env
+);
+assert.equal(res.status, 400);
+body = await res.json();
+assert.equal(body.error, "voice_too_long");
+assert.equal(calls.filter((c) => c.url.includes("/dispatches")).length, 0);
+
+// Plain text greeting ("hi") is handled in the worker; no GitHub dispatch and no file_id requirement.
+calls.length = 0;
+res = await worker.fetch(makeRequest("mock-secret", makeMessage({ text: "hi" }, 30)), env);
+assert.equal(res.status, 200);
+body = await res.json();
+assert.equal(body.ok, true);
+assert.equal(body.dispatched, false);
+assert.equal(body.mode, "text");
+assert.equal(body.handled, "greeting");
+assert.equal(calls.filter((c) => c.url.includes("/dispatches")).length, 0);
+const helpCall = calls.find((c) => c.url.includes("sendMessage"));
+assert.ok(helpCall);
+assert.match(JSON.parse(helpCall.init.body).text, /voice notes and text commands/i);
+
+// Plain text commands route to the text handler (not the voice workflow, no file_id input).
+calls.length = 0;
+res = await worker.fetch(makeRequest("mock-secret", makeMessage({ text: "/status" }, 31)), env);
+assert.equal(res.status, 200);
+body = await res.json();
+assert.equal(body.ok, true);
+assert.equal(body.dispatched, true);
+assert.equal(body.mode, "text");
+assert.equal(githubDispatchCalls("telegram-voice-handler.yml").length, 0);
+const textDispatch = githubDispatchCalls("telegram-text-handler.yml");
+assert.equal(textDispatch.length, 1);
+const textPayload = JSON.parse(textDispatch[0].init.body);
+assert.deepEqual(textPayload.inputs, {
+  chat_id: "-1005632504727",
+  message_id: "31",
+  text: "/status",
+});
+assert.ok(!("file_id" in textPayload.inputs));
+assert.ok(!JSON.stringify(textPayload).includes("file_id"));
+
+// Empty non-audio messages are ignored without network calls.
+calls.length = 0;
+res = await worker.fetch(makeRequest("mock-secret", makeMessage({}, 32)), env);
+assert.equal(res.status, 200);
+body = await res.json();
+assert.equal(body.ignored, "empty_message");
+assert.equal(calls.length, 0);
 
 // Scheduled cron backup: dispatches morning workflow when no run exists today.
 calls.length = 0;

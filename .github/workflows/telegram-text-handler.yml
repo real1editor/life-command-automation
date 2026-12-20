@@ -1,0 +1,53 @@
+name: Telegram Text Handler
+
+on:
+  workflow_dispatch:
+    inputs:
+      chat_id:
+        description: "Telegram chat id"
+        required: true
+        type: string
+      message_id:
+        description: "Telegram message id"
+        required: false
+        type: string
+      text:
+        description: "Telegram text command"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: telegram-text-${{ inputs.chat_id || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  handle-text:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      VOICE_ENABLE_WRITES: ${{ vars.VOICE_ENABLE_WRITES || 'false' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Handle Telegram text command
+        env:
+          TEXT_CHAT_ID: ${{ inputs.chat_id }}
+          TEXT_MESSAGE_ID: ${{ inputs.message_id }}
+          TEXT_BODY: ${{ inputs.text }}
+        run: |
+          set -euo pipefail
+          python scripts/handle_telegram_voice.py \
+            --chat-id "$TEXT_CHAT_ID" \
+            --message-id "$TEXT_MESSAGE_ID" \
+            --text "$TEXT_BODY"

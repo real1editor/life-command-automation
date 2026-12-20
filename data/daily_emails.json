@@ -1,13 +1,5 @@
 [
   {
-    "id": "41",
-    "from": "HeyGen",
-    "subject": "Introducing Identity Vault. Your avatar is now protected.",
-    "snippet": "No one else can create an avatar of you on HeyGen without your permission. HeyGen ( https://app.heygen.com/?utm_campaign=%3CLaunch%3E+Identity+Vault+%C2%B7+Desktop+%C2%B7+7+All+other+users+%282026-12%29&utm_content=%3CLaunch%3E+Identity+Vault+%C2%B7+All+users+%282026-12%29&utm_medium=email_action&ut",
-    "suggested_action": "",
-    "received_at": "Fri, 18 Dec 2026 09:33:06 +0000"
-  },
-  {
     "id": "42",
     "from": "\"Sahil Bloom's Curiosity Chronicle\"",
     "subject": "I Think You Need to Carry the View",
@@ -318,5 +310,13 @@
     "snippet": "The most valuable part of pursuing a goal has nothing to do with achieving it. ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏",
     "suggested_action": "",
     "received_at": "Sun, 20 Dec 2026 10:38:10 +0000"
+  },
+  {
+    "id": "86",
+    "from": "Datanomics Technologies",
+    "subject": "[Datanomics Technologies] Weekly Progress Reminder",
+    "snippet": "@media screen and (max-width:480px) { .main-table { width: 300px !important; margin: 0 auto; } } Datanomics Technologies Hi ABDREZAK! It looks like you are making progress on your Datanomics Technologies courses! Keep going! Datanomics: Pre-Work is 0% complete. Resume this course. ‌ Login to your ac",
+    "suggested_action": "",
+    "received_at": "Sun, 20 Dec 2026 11:27:06 +0000"
   }
 ]

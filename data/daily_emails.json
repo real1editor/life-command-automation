@@ -1,13 +1,5 @@
 [
   {
-    "id": "37",
-    "from": "Google AI Studio",
-    "subject": "Think Positive !!!, your 2026 AI Studio Builder Passport is here",
-    "snippet": "Google AI Studio 2026 Your 2026 Builder Passport is here. Everything you built in Google AI Studio Build this year, bound into one little book. Here is a first look. Open your passport AI Studio Builder Passport cover on a green cutting mat, suggesting a creative journey with postcards and stickers.",
-    "suggested_action": "",
-    "received_at": "Thu, 17 Dec 2026 23:30:56 -0800"
-  },
-  {
     "id": "38",
     "from": "Google AI Studio",
     "subject": "Hi Sarfzm, welcome to Google AI Studio",
@@ -318,5 +310,13 @@
     "snippet": "Wondering how credible Alison courses are, [FIRSTNAME]? 🤔 Wonder no more! table, td, div, h1, h3, p {font-family: Roboto, sans-serif; color: #2d3941; line-height: 1.5; font-size: 14pt; } @media only screen and (max-width: 479px) { body { width: auto!important; } table[class=full] { width: 100%!impor",
     "suggested_action": "",
     "received_at": "Sat, 19 Dec 2026 23:20:24 +0000"
+  },
+  {
+    "id": "80",
+    "from": "Team Unstop",
+    "subject": "AdShift is hiring interns!",
+    "snippet": "Unstop .h_text_color:hover {color:#0073e6 !important;text-decoration:underline !important} @media (max-width: 600px) { .full { width: 100% !important } .pdng { padding: 30px 16px !important } .hedr { padding: 12px !important } .hedr .title { font-size: 20px !important } .footer_ui .footer_pdng { pad",
+    "suggested_action": "",
+    "received_at": "Sun, 20 Dec 2026 09:10:46 +0530"
   }
 ]

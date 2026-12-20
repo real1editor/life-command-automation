@@ -1,3 +1,4 @@
 # Minimal deps. Scripts use Python stdlib (urllib/imaplib/email/xml/json/csv).
 # Add optional packages here only if you extend scripts.
 python-dateutil>=2.9.0.post0
+google-genai>=1.0.0

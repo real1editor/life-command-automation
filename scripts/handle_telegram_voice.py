@@ -32,6 +32,10 @@ def warn(msg: str) -> None:
     print(f"[voice-handler][WARN] {msg}", file=sys.stderr, flush=True)
 
 
+def error(msg: str) -> None:
+    print(f"[voice-handler][ERROR] {msg}", file=sys.stderr, flush=True)
+
+
 def truthy(value: str | None) -> bool:
     return str(value or "").strip().lower() in {"1", "true", "yes", "on"}
 
@@ -98,6 +102,40 @@ CONTEXT:
 {context[:12000]}
 
 Return strict JSON matching the schema."""
+
+
+def transcribe_voice(prompt: str, audio_path: Path | None = None) -> dict[str, Any]:
+    """Run Gemini on a voice/text request and return the parsed JSON result.
+
+    Raises a descriptive exception on missing credentials, empty responses, or
+    malformed JSON so main() can log the failure with request context.
+    """
+    api_key = os.getenv('GEMINI_API_KEY') or ''
+    if not api_key:
+        raise RuntimeError('GEMINI_API_KEY is not configured')
+
+    from google import genai
+    from google.genai import types
+
+    client = genai.Client(api_key=api_key)
+    contents = [prompt]
+    if audio_path and audio_path.exists():
+        contents.append(types.Part.from_bytes(data=audio_path.read_bytes(), mime_type='audio/ogg'))
+    resp = client.models.generate_content(
+        model=os.getenv('GEMINI_MODEL', 'gemini-2.5-flash'),
+        contents=contents,
+        config=types.GenerateContentConfig(
+            response_mime_type='application/json',
+            response_schema=VOICE_RESULT_SCHEMA,
+        ),
+    )
+    text = str(getattr(resp, 'text', '') or '').strip()
+    if not text:
+        raise RuntimeError('Gemini returned an empty response')
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f'Gemini returned invalid JSON: {text[:300]}') from exc
 
 
 def telegram_get_file(file_id: str, dest: Path, max_bytes: int = 20 * 1024 * 1024) -> bool:
@@ -235,44 +273,52 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument('--dry-run', action='store_true')
     args = ap.parse_args(argv)
 
-    if not os.getenv('TELEGRAM_BOT_TOKEN'):
-        warn('TELEGRAM_BOT_TOKEN missing; exiting 0')
-        return 0
+    chat_id = str(args.chat_id or '').strip()
+    message_id = str(args.message_id or '').strip()
+    file_id = str(args.file_id or '').strip()
+    caption = str(args.text or '').strip()
+    ctx = (
+        f"chat_id={chat_id or '(missing)'} message_id={message_id or '(missing)'} "
+        f"file_id={file_id or '(none)'} text_len={len(caption)}"
+    )
 
-    caption = (args.text or '').strip()
+    if not chat_id:
+        error(f"missing required input --chat-id; {ctx}")
+        return 2
+    if not os.getenv('TELEGRAM_BOT_TOKEN'):
+        error(f"missing TELEGRAM_BOT_TOKEN; cannot download voice or send replies; {ctx}")
+        return 2
+    if not file_id and not caption:
+        error(f"missing input: provide --file-id (voice/audio) or --text (text command); {ctx}")
+        telegram_reply(chat_id, message_id, 'Send a voice note or a text command like /status.')
+        return 2
+
     audio_path = None
     transcript_fallback = caption
     try:
-        if args.file_id:
+        if file_id:
             fd, name = tempfile.mkstemp(prefix='tg-voice-', suffix='.ogg')
             os.close(fd)
             audio_path = Path(name)
-            if not telegram_get_file(args.file_id, audio_path):
-                telegram_reply(args.chat_id, args.message_id, 'I could not download that voice note. Please resend it.')
-                return 0
-        elif not caption:
-            telegram_reply(args.chat_id, args.message_id, 'Send a voice note or a text command like /status.')
-            return 0
+            if not telegram_get_file(file_id, audio_path):
+                error(f"voice download failed (check file_id validity/expiry, bot token, and 20MB limit); {ctx}")
+                telegram_reply(chat_id, message_id, 'I could not download that voice note. Please resend it.')
+                return 1
 
         context = grounding_context()
         prompt = build_prompt(caption, context)
         result = {"transcript": transcript_fallback, "intent": "unknown", "reply_text": "I could not process that request."}
 
         try:
-            from google import genai
-            from google.genai import types
-            client = genai.Client(api_key=os.getenv('GEMINI_API_KEY'))
-            contents = [prompt]
-            if audio_path and audio_path.exists():
-                contents.append(types.Part.from_bytes(data=audio_path.read_bytes(), mime_type='audio/ogg'))
-            resp = client.models.generate_content(model=os.getenv('GEMINI_MODEL', 'gemini-2.5-flash'),
-                contents=contents,
-                config=types.GenerateContentConfig(response_mime_type='application/json', response_schema=VOICE_RESULT_SCHEMA))
-            result = normalize_result(json.loads(resp.text), fallback_text=transcript_fallback)
+            result = normalize_result(transcribe_voice(prompt, audio_path), fallback_text=transcript_fallback)
         except Exception as e:
-            warn(f'Gemini failed: {type(e).__name__}: {str(e)[:200]}')
+            error(f"transcription failed ({type(e).__name__}: {str(e)[:300]}); {ctx}")
             if caption.lower().startswith('/status') or 'status' in caption.lower():
                 result = normalize_result({"transcript": caption, "intent": "read_status", "reply_text": "Status: read command center and latest activity in the repo for the current focus."}, fallback_text=caption)
+            elif audio_path:
+                result = normalize_result({"transcript": transcript_fallback, "intent": "unknown", "reply_text": "I couldn't transcribe that voice note. Please resend it or send a text command like /status."}, fallback_text=transcript_fallback)
+            else:
+                result = normalize_result({"transcript": transcript_fallback, "intent": "unknown", "reply_text": "I couldn't process that text command. Please try again."}, fallback_text=transcript_fallback)
 
         changed = []
         if truthy(os.getenv('VOICE_ENABLE_WRITES')):
@@ -290,7 +336,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.dry_run:
             print(reply)
         else:
-            telegram_reply(args.chat_id, args.message_id, reply)
+            telegram_reply(chat_id, message_id, reply)
             if truthy(os.getenv('ENABLE_AUDIO_BRIEFING')) and result.get('reply_text'):
                 try:
                     from eat_schedule import should_send_audio
@@ -298,13 +344,12 @@ def main(argv: list[str] | None = None) -> int:
                         warn('audio reply skipped: outside 05:00-06:00 EAT morning window')
                         raise RuntimeError('audio-window-gated')
                     from generate_audio_briefing import synthesize, edge_tts_available
-                    import tempfile
                     if edge_tts_available():
                         tts=os.path.join(tempfile.gettempdir(),'voice-reply.mp3')
                         ok,_=synthesize(str(result['reply_text'])[:900], Path(tts), os.getenv('EDGE_TTS_VOICE','en-US-AvaNeural'))
                         if ok:
                             from send_telegram import send_voice
-                            send_voice(tts, caption='Voice reply', chat_id=args.chat_id)
+                            send_voice(tts, caption='Voice reply', chat_id=chat_id)
                 except Exception as e:
                     warn(f'audio reply skipped: {type(e).__name__}: {str(e)[:120]}')
         append_audit({"ts": datetime.now(timezone.utc).isoformat(), "intent": result.get('intent'), "changed": changed})

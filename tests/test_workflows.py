@@ -58,6 +58,15 @@ class WorkflowTests(unittest.TestCase):
         ci = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
         self.assertRegex(ci, r"node\s+webhook/worker\.test\.mjs")
 
+    def test_voice_workflows_install_gemini_sdk(self):
+        requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8")
+        self.assertIn("google-genai", requirements)
+        for name in ("telegram-voice-handler.yml", "telegram-text-handler.yml"):
+            text = (WORKFLOWS / name).read_text(encoding="utf-8")
+            with self.subTest(workflow=name):
+                self.assertIn("pip install -r requirements.txt", text)
+                self.assertIn("scripts/handle_telegram_voice.py", text)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -15,6 +15,13 @@ import sys
 from pathlib import Path
 
 from llm_cascade import generate_text, CascadeExhausted
+import fetch_inputs as fi
+
+# Shared helpers so Telegram t.me/s/<channel> rows parsed by fetch_inputs keep
+# identical canonical keys, noise filtering, and dedupe behavior here.
+parse_telegram_preview = fi.parse_telegram_preview
+normalize_url = fi.normalize_url
+dedupe_key = fi.dedupe_key
 
 ROOT = Path(__file__).resolve().parents[1]
 JOB_TRACKER = ROOT / os.getenv("JOB_TRACKER", "data/job-tracker.csv")
@@ -46,6 +53,24 @@ def write_rows(rows: list[dict[str, str]]) -> None:
         w.writeheader()
         for r in rows:
             w.writerow({h: (r.get(h) or "") for h in HEADERS})
+
+
+def dedupe_rows(rows: list[dict[str, str]]) -> tuple[list[dict[str, str]], int]:
+    """Drop duplicate rows across runs using canonical URL/title+source keys."""
+    seen: set[str] = set()
+    out: list[dict[str, str]] = []
+    removed = 0
+    for r in rows:
+        url = r.get("Job URL") or ""
+        title = r.get("Job Title") or ""
+        source = r.get("Platform") or ""
+        key = dedupe_key(url, title, source)
+        if key in seen:
+            removed += 1
+            continue
+        seen.add(key)
+        out.append(r)
+    return out, removed
 
 
 def profile_text(track: str) -> str:
@@ -164,8 +189,13 @@ def main() -> int:
     if not rows:
         log("No job tracker found.")
         return 0
+    rows, deduped = dedupe_rows(rows)
+    if deduped:
+        log(f"Removed {deduped} duplicate row(s) before scoring.")
     pending = [r for r in rows if (r.get("Status") or "").strip() == "New"]
     if not pending:
+        if deduped:
+            write_rows(rows)
         log("No New rows to score.")
         return 0
 
@@ -173,6 +203,13 @@ def main() -> int:
     scored = 0
     for row in rows:
         if (row.get("Status") or "").strip() != "New":
+            continue
+        reason = fi.non_job_reason(row)
+        if reason:
+            row["Match Score"] = "1"
+            row["Missing Requirements"] = f"Non-job/low-signal ({reason})"
+            row["Status"] = "IgnoredNonJob"
+            log(f"prefilter ignored non-job ({reason}): {(row.get('Job Title') or '')[:70]}")
             continue
         try:
             if args.heuristic:
@@ -182,6 +219,7 @@ def main() -> int:
             scored += 1
         except CascadeExhausted as e:
             warn(str(e))
+            # Keep non-job/prefilter updates and dedupe result even on exhaustion.
             write_rows(rows)
             warn(f"Scored {scored} row(s) before exhaustion; remaining New rows left for next run.")
             return 2

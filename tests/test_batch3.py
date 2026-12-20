@@ -4,12 +4,16 @@ import os
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import eat_schedule as eat
+import fetch_inputs as fi
 import handle_telegram_callback as cb
+import morning_command as mc
 import publish_buffer as pb
 import send_telegram as st
 import social_draft_studio as sds
@@ -356,6 +360,199 @@ class Batch3Tests(unittest.TestCase):
                         os.environ.pop(k, None)
                     else:
                         os.environ[k] = v
+
+
+class Batch3MorningFlashTests(unittest.TestCase):
+    def test_eat_window_routing_morning_flash_night_mute(self):
+        # 05:30 EAT = 02:30 UTC -> morning
+        self.assertEqual(eat.eat_window(datetime(2026, 12, 20, 2, 30, tzinfo=timezone.utc)), "morning")
+        # 13:30 EAT = 10:30 UTC -> flash
+        self.assertEqual(eat.eat_window(datetime(2026, 12, 20, 10, 30, tzinfo=timezone.utc)), "flash")
+        # 21:30 EAT = 18:30 UTC -> night_mute
+        self.assertEqual(eat.eat_window(datetime(2026, 12, 20, 18, 30, tzinfo=timezone.utc)), "night_mute")
+        # 04:55 EAT (01:55 UTC cron) is still night mute, with a 300s pre-window wait.
+        early = datetime(2026, 12, 20, 1, 55, tzinfo=timezone.utc)
+        self.assertEqual(eat.eat_window(early), "night_mute")
+        self.assertEqual(eat.morning_pre_window_wait(early), 300)
+        self.assertTrue(eat.quiet_hours_blocked(early))
+        self.assertFalse(eat.quiet_hours_blocked(datetime(2026, 12, 20, 2, 30, tzinfo=timezone.utc)))
+
+    def test_audio_allowed_only_in_morning_window_first_run(self):
+        morning = datetime(2026, 12, 20, 2, 15, tzinfo=timezone.utc)
+        flash = datetime(2026, 12, 20, 10, 15, tzinfo=timezone.utc)
+        self.assertTrue(eat.should_send_audio("morning", morning, enabled=True))
+        self.assertFalse(eat.should_send_audio("morning", morning, enabled=False))
+        self.assertFalse(eat.should_send_audio("morning", morning, enabled=True, is_retry=True))
+        self.assertFalse(eat.should_send_audio("flash", flash, enabled=True))
+        self.assertFalse(eat.should_send_audio("morning", flash, enabled=True))
+
+    def test_idempotent_same_day_morning_guard(self):
+        with tempfile.TemporaryDirectory() as td:
+            marker = Path(td) / ".last-morning-run"
+            state = {}
+            self.assertFalse(mc.morning_already_sent("2026-12-20", marker, state))
+            mc.mark_morning_sent("2026-12-20", marker, state)
+            self.assertTrue(mc.morning_already_sent("2026-12-20", marker, state))
+            self.assertFalse(mc.morning_already_sent("2026-12-21", marker, {}))
+
+
+    def test_telegram_preview_parser_uses_data_post_and_links(self):
+        html = (
+            '<div class="tgme_widget_message" data-post="one_jobs/101">'
+            '<div class="tgme_widget_message_text js-message_text">Hiring: Python developer<br/>Apply: '
+            '<a href="https://example.com/apply/101">link</a></div></div>'
+            '<div class="tgme_widget_message" data-post="one_jobs/102">'
+            '<div class="tgme_widget_message_text">Need Next.js dev <a href="https://example.com/j/102">apply</a></div></div>'
+        )
+        items = fi.parse_telegram_preview("https://t.me/s/one_jobs", html)
+        self.assertEqual(len(items), 2)
+        self.assertEqual(items[0]["url"], "https://t.me/one_jobs/101")
+        self.assertEqual(items[1]["url"], "https://t.me/one_jobs/102")
+        self.assertIn("Python developer", items[0]["desc"])
+        self.assertIn("https://example.com/apply/101", items[0]["desc"])
+
+    def test_telegram_channels_deduped_and_rotating_cursor_cap(self):
+        cfg = json.loads((ROOT / "data/job-sources.example.json").read_text(encoding="utf-8"))
+        raw = cfg["telegram_channels"]["channels"]
+        with_dupes = list(raw) + [raw[0], {"handle": "@" + raw[1]["handle"]}]
+        unique = fi.dedupe_telegram_channels(with_dupes)
+        self.assertEqual(len(unique), 42)
+        self.assertGreaterEqual(len(unique), 41)
+        handles = [c["handle"].lower() for c in unique]
+        self.assertEqual(len(handles), len(set(handles)))
+        cap = int(cfg["telegram_channels"]["max_channels_per_run"])
+        self.assertEqual(cap, 12)
+        cursor = 0
+        seen = set()
+        for _ in range(4):
+            batch, cursor = fi.select_rotating_telegram_channels(unique, cursor, cap)
+            self.assertLessEqual(len(batch), cap)
+            for ch in batch:
+                seen.add(ch["handle"].lower())
+        self.assertEqual(len(seen), len(unique))
+
+    def test_low_roi_optional_separation_in_platform_radar(self):
+        cfg = json.loads((ROOT / "data/job-sources.example.json").read_text(encoding="utf-8"))
+        split = mc.split_platform_radar(cfg)
+        low_ids = {str(p.get("id")) for p in split["low_roi_optional"]}
+        self.assertEqual(low_ids, {"paidwork", "cpx-research", "surveoo"})
+        high_ids = {str(p.get("id")) for g in split["groups"] for p in g["platforms"]}
+        self.assertTrue(high_ids.isdisjoint(low_ids))
+        self.assertIn("telega-io", high_ids)
+        self.assertIn("utest", high_ids)
+        for g in split["groups"]:
+            for p in g["platforms"]:
+                self.assertNotIn("low_roi_optional", p.get("tags") or [])
+
+
+    def test_gmail_four_bucket_classifier_strict(self):
+        cases = [
+            ({"from": "Telega.io", "subject": "New order for @sarfzmp", "snippet": "Channel order"}, "MONEY_CLIENT"),
+            ({"from": "EDGE Program", "subject": "New task assigned", "snippet": "R&D Group task"}, "MONEY_CLIENT"),
+            ({"from": "Upwork", "subject": "Interview invitation: Next.js", "snippet": "Assessment due tomorrow"}, "INTERVIEW_INVITE"),
+            ({"from": "Coursera", "subject": "Your certification scholarship", "snippet": "Fellowship"}, "LEARNING_GRANT"),
+            ({"from": "Bank", "subject": "Payment receipt", "snippet": "Receipt for payment"}, "NOISE_DROP"),
+            ({"from": "LinkedIn", "subject": "Verify your new device", "snippet": "security alert 2FA"}, "NOISE_DROP"),
+            ({"from": "News", "subject": "Weekly newsletter sale", "snippet": "unsubscribe"}, "NOISE_DROP"),
+            ({"from": "X", "subject": "Random note", "snippet": "nothing relevant"}, "NOISE_DROP"),
+        ]
+        for item, expected in cases:
+            self.assertEqual(fi.classify_gmail_item(item), expected, item["subject"])
+
+
+    def test_flash_trigger_threshold_score8_or_urgent_gmail_only(self):
+        now_flash = datetime(2026, 12, 20, 10, 30, tzinfo=timezone.utc)
+        now_night = datetime(2026, 12, 20, 18, 30, tzinfo=timezone.utc)
+        rows = [
+            {"Job Title": "Score 8 role", "Job URL": "https://example.com/j/8", "Platform": "Upwork", "Match Score": "8", "Status": "Drafted", "Skill Track": "fullstack-web"},
+            {"Job Title": "Score 7 role", "Job URL": "https://example.com/j/7", "Platform": "Upwork", "Match Score": "7", "Status": "Drafted", "Skill Track": "fullstack-web"},
+        ]
+        noise = [{"from": "Bank", "subject": "Payment receipt", "snippet": "receipt"}]
+        trig = mc.evaluate_flash_triggers(rows, noise, {}, now=now_flash)
+        self.assertTrue(trig["alert"])
+        self.assertEqual([j["title"] for j in trig["jobs"]], ["Score 8 role"])
+        self.assertEqual(trig["gmails"], [])
+        # Night mute: no alert even with score 8.
+        self.assertFalse(mc.evaluate_flash_triggers(rows, noise, {}, now=now_night)["alert"])
+        # Only score 7 + noise => silent.
+        self.assertFalse(mc.evaluate_flash_triggers(rows[1:], noise, {}, now=now_flash)["alert"])
+        # Urgent Gmail alone triggers.
+        urgent = [{"from": "Telega.io", "subject": "New order for @sarfzmp", "snippet": "order"}]
+        self.assertTrue(mc.evaluate_flash_triggers([], urgent, {}, now=now_flash)["alert"])
+
+
+    def test_flash_run_sends_silent_cards_and_dedupes(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "data").mkdir()
+            tracker = root / "data/job-tracker.csv"
+            tracker.write_text(
+                "Date,Skill Track,Platform,Job Title,Job URL,Description,Match Score,Missing Requirements,Tailored Cover Letter,Status\n"
+                "2026-12-20,fullstack-web,Upwork,High score role,https://example.com/j/8,desc,8,None,Draft, Drafted\n",
+                encoding="utf-8",
+            )
+            emails = root / "data/daily_emails.json"
+            emails.write_text(json.dumps([
+                {"from": "Telega.io", "subject": "New order for @sarfzmp", "snippet": "order"},
+                {"from": "Bank", "subject": "Payment receipt", "snippet": "receipt"},
+            ]), encoding="utf-8")
+            old = (mc.JOB_TRACKER, mc.DAILY_EMAILS, st.STATE_FILE)
+            mc.JOB_TRACKER, mc.DAILY_EMAILS = tracker, emails
+            st.STATE_FILE = root / "data/.telegram_state.json"
+            calls = []
+            def fake_send(text, **kw):
+                calls.append((text, kw))
+                return True
+            try:
+                mc.run_flash(now=datetime(2026, 12, 20, 10, 30, tzinfo=timezone.utc), send_fn=fake_send)
+                self.assertTrue(calls)
+                self.assertTrue(all(kw.get("disable_notification") is True for _, kw in calls))
+                joined = "\n".join(t for t, _ in calls)
+                self.assertIn("High score role", joined)
+                self.assertIn("New order for @sarfzmp", joined)
+                self.assertNotIn("Payment receipt", joined)
+                calls.clear()
+                mc.run_flash(now=datetime(2026, 12, 20, 10, 30, tzinfo=timezone.utc), send_fn=fake_send)
+                self.assertEqual(calls, [])
+            finally:
+                mc.JOB_TRACKER, mc.DAILY_EMAILS, st.STATE_FILE = old
+
+
+    def test_run_morning_duplicate_same_eat_date_never_double_sends(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "data").mkdir()
+            marker = root / "data/.last-morning-run"
+            empty_jobs, empty_emails, empty_content = root / "data/jobs.csv", root / "data/emails.json", root / "data/content.csv"
+            empty_jobs.write_text("Job Title,Status,Match Score\n", encoding="utf-8")
+            empty_emails.write_text("[]", encoding="utf-8")
+            empty_content.write_text("Topic or Certificate,Status\n", encoding="utf-8")
+            old = (mc.MORNING_MARKER, st.STATE_FILE, mc.JOB_TRACKER, mc.DAILY_EMAILS, mc.CONTENT_QUEUE)
+            mc.MORNING_MARKER, st.STATE_FILE = marker, root / "data/.telegram_state.json"
+            mc.JOB_TRACKER, mc.DAILY_EMAILS, mc.CONTENT_QUEUE = empty_jobs, empty_emails, empty_content
+            calls = []
+            def fake_send(text, **kw):
+                calls.append(text)
+                return True
+            try:
+                now = datetime(2026, 12, 20, 2, 30, tzinfo=timezone.utc)  # 05:30 EAT
+                mc.run_morning(now=now, wait=False, send_fn=fake_send, send_content_fn=lambda **kw: 0)
+                self.assertEqual(len(calls), 1)
+                self.assertTrue(marker.exists())
+                mc.run_morning(now=now, wait=False, send_fn=fake_send, send_content_fn=lambda **kw: 0)
+                self.assertEqual(len(calls), 1)  # duplicate suppressed
+            finally:
+                mc.MORNING_MARKER, st.STATE_FILE, mc.JOB_TRACKER, mc.DAILY_EMAILS, mc.CONTENT_QUEUE = old
+
+
+    def test_run_morning_refuses_flash_and_night_windows(self):
+        calls = []
+        def fake_send(text, **kw):
+            calls.append(text)
+            return True
+        mc.run_morning(now=datetime(2026, 12, 20, 10, 30, tzinfo=timezone.utc), wait=False, send_fn=fake_send, send_content_fn=lambda **kw: 0)
+        mc.run_morning(now=datetime(2026, 12, 20, 18, 30, tzinfo=timezone.utc), wait=False, send_fn=fake_send, send_content_fn=lambda **kw: 0)
+        self.assertEqual(calls, [])
 
 
 if __name__ == "__main__":

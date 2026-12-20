@@ -354,8 +354,11 @@ def handle_social(action: str, item_id: str) -> bool:
     row = rows[target_idx]
     status = (row.get("Status") or "").strip().lower()
     if action == "approve":
-        if status in {"approved", "queued", "posted"}:
-            log(f"Social row already {row.get('Status')} (id={item_id}).")
+        existing_bs = (row.get("Buffer Status") or "").strip()
+        if status in {"approved", "queued", "posted", "draftedinbuffer"} or existing_bs.startswith(
+            ("Drafted:", "Queued:", "PartialQueueError:")
+        ):
+            log(f"Social row already sent to Buffer ({row.get('Status') or existing_bs}); approve ignored (id={item_id}).")
             return False
         row["Status"] = "Approved"
         bs = (row.get("Buffer Status") or "").strip()

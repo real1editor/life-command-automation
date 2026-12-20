@@ -28,6 +28,7 @@ Env (all optional; missing values cause a graceful warning + skip):
 """
 from __future__ import annotations
 
+import copy
 import csv
 import email
 import hashlib
@@ -36,6 +37,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -45,6 +47,11 @@ from html import unescape
 from pathlib import Path
 from typing import Iterable
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+try:
+    import eat_schedule as eat
+except Exception:  # pragma: no cover - defensive fallback if imported oddly
+    eat = None
 
 ROOT = Path(__file__).resolve().parents[1]
 JOB_TRACKER = ROOT / os.getenv("JOB_TRACKER", "data/job-tracker.csv")
@@ -67,6 +74,23 @@ def log(msg: str) -> None:
 
 def warn(msg: str) -> None:
     print(f"[fetch_inputs][WARN] {msg}", file=sys.stderr, flush=True)
+
+
+_LAST_PREVIEW_SEND_MONO = 0.0
+PREVIEW_SEND_SPACING_SECONDS = 1.0
+
+
+def _pace_preview_send() -> None:
+    """Light ~1s spacing between outbound Telegram preview requests."""
+    global _LAST_PREVIEW_SEND_MONO
+    if PREVIEW_SEND_SPACING_SECONDS <= 0:
+        return
+    now = time.monotonic()
+    if _LAST_PREVIEW_SEND_MONO:
+        wait = PREVIEW_SEND_SPACING_SECONDS - (now - _LAST_PREVIEW_SEND_MONO)
+        if wait > 0:
+            time.sleep(wait)
+    _LAST_PREVIEW_SEND_MONO = time.monotonic()
 
 
 def now_date() -> str:
@@ -99,8 +123,11 @@ def existing_job_urls(rows: Iterable[dict[str, str]]) -> set[str]:
 
 
 JOB_SOURCES_FILE = ROOT / os.getenv("JOB_SOURCES_FILE", "data/job-sources.json")
+JOB_SOURCES_EXAMPLE_FILE = JOB_SOURCES_FILE.with_name("job-sources.example.json")
 PROFILE_FACTS_FILE = ROOT / os.getenv("PROFILE_FACTS_FILE", "scripts/profile_facts.json")
 MIN_SCORE_FOR_DRAFT = int(os.getenv("MIN_SCORE_FOR_DRAFT", "7"))
+TELEGRAM_CHANNEL_CURSOR_DEFAULT = "data/.telegram_channel_cursor.json"
+GMAIL_BUCKETS = ("MONEY_CLIENT", "INTERVIEW_INVITE", "LEARNING_GRANT", "NOISE_DROP")
 
 BATCH2_TRACKS = ["fullstack-web", "ai-ml-data", "qa-testing", "python-automation", "video-editing"]
 TRACK_LABELS = {
@@ -144,18 +171,36 @@ DEFAULT_JOB_SOURCES = {
 }
 
 
+def resolve_job_sources_path() -> Path | None:
+    """Prefer local gitignored config; fall back to example schema in CI."""
+    for path in (JOB_SOURCES_FILE, JOB_SOURCES_EXAMPLE_FILE):
+        try:
+            if path.exists():
+                return path
+        except Exception:
+            continue
+    return None
+
+
 def load_job_sources_config() -> dict:
-    if not JOB_SOURCES_FILE.exists():
-        return dict(DEFAULT_JOB_SOURCES)
+    path = resolve_job_sources_path()
+    if path is None:
+        return copy.deepcopy(DEFAULT_JOB_SOURCES)
     try:
-        data = json.loads(JOB_SOURCES_FILE.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
         if isinstance(data, dict):
-            merged = dict(DEFAULT_JOB_SOURCES)
+            merged = copy.deepcopy(DEFAULT_JOB_SOURCES)
             merged.update(data)
+            # Keep nested fallbacks when a config omits optional sub-keys.
+            for key in ("defaults", "prefilter", "scoring"):
+                if isinstance(data.get(key), dict):
+                    base = copy.deepcopy(DEFAULT_JOB_SOURCES.get(key) or {})
+                    base.update(data[key])
+                    merged[key] = base
             return merged
     except Exception as e:
-        warn(f"Could not read {JOB_SOURCES_FILE}: {e}. Using defaults/feeds.txt fallback.")
-    return dict(DEFAULT_JOB_SOURCES)
+        warn(f"Could not read {path}: {e}. Using defaults/feeds.txt fallback.")
+    return copy.deepcopy(DEFAULT_JOB_SOURCES)
 
 
 def normalize_track(track: str) -> str:
@@ -323,6 +368,112 @@ def non_job_reason(row: dict[str, str], config: dict | None = None) -> str | Non
     return None
 
 
+GMAIL_NOISE_RE = re.compile(
+    r"(?i)\b("
+    r"receipt|invoice|payment confirmation|order confirmation|shipping confirmation|payout statement|"
+    r"transaction confirmation|verify your (new )?device|security alert|one[- ]time (code|password)|"
+    r"password reset|2fa|two[- ]step verification|verification code|sign[- ]in attempt|new login|"
+    r"suspicious sign[- ]?in|newsletter|unsubscribe|view in browser|manage preferences|webinar|"
+    r"giveaway|discount|promo code|sale ends|limited time offer|daily digest|weekly digest"
+    r")\b"
+)
+GMAIL_MONEY_STRONG_RE = re.compile(
+    r"(?i)("
+    r"telega\.io|@sarfzmp|\bsarfzmp\b|\bcontract\b|\bproposal\b|\bclient\b|\bquote\b|"
+    r"\bnew order\b|\border received\b|\bproject brief\b|\bedge ?program\b|edgeprogram|"
+    r"randd-group|\br&d group\b|\bprotrack\b|\bpaid task\b|\bscope of work\b|\bnew assignment\b"
+    r")"
+)
+GMAIL_MONEY_RE = re.compile(
+    r"(?i)("
+    r"telega\.io|@sarfzmp|\bsarfzmp\b|\bcontract\b|\bfreelance\b|\bproposal\b|\bclient\b|"
+    r"\bquote\b|\bnew order\b|\border received\b|\bproject brief\b|\bupwork\b|\bfiverr\b|"
+    r"\bfreelancer\b|\bedge ?program\b|edgeprogram|randd-group|\br&d group\b|\bprotrack\b|"
+    r"\bpaid task\b|\bscope of work\b|\bnew assignment\b"
+    r")"
+)
+GMAIL_INTERVIEW_RE = re.compile(
+    r"(?i)\b("
+    r"interview|assessment|coding (test|challenge)|take[- ]home|hackerrank|codility|"
+    r"technical screen|schedule (a )?(call|interview)|interview invitation|"
+    r"invitation to interview|next steps?|candidate (portal|profile)|offer letter|job invite"
+    r")\b"
+)
+GMAIL_LEARNING_RE = re.compile(
+    r"(?i)\b("
+    r"certification|certificate|scholarship|\bgrant\b|fellowship|ambassador|mentorship|"
+    r"bootcamp|training program|course|learning|workshop|free class"
+    r")\b"
+)
+GMAIL_URGENT_RE = re.compile(
+    r"(?i)\b(urgent|asap|deadline|expires? (today|tomorrow|within 24)|within 24 hours|"
+    r"today|tomorrow|final reminder|action required)\b"
+)
+
+
+def _gmail_text(item: dict | str) -> str:
+    if isinstance(item, str):
+        return item
+    if not isinstance(item, dict):
+        return str(item or "")
+    parts = [
+        item.get("from"), item.get("sender"), item.get("subject"), item.get("snippet"),
+        item.get("body"), item.get("text"),
+    ]
+    return "\n".join(str(p) for p in parts if p)
+
+
+def classify_gmail_item(item: dict | str) -> str:
+    """Strictly bucket a Gmail/priority item into one of the four buckets."""
+    text = _gmail_text(item)
+    subject = str(item.get("subject") or "") if isinstance(item, dict) else text[:200]
+    # Receipts / security / newsletters / promos are dropped before alerting,
+    # except an explicit new-order/client-request message that merely contains
+    # a noisy word (e.g. "New order on Telega.io for @sarfzmp").
+    if GMAIL_NOISE_RE.search(text):
+        strong_scope = subject + "\n" + (str(item.get("from") or "") if isinstance(item, dict) else "")
+        if GMAIL_MONEY_STRONG_RE.search(strong_scope):
+            return "MONEY_CLIENT"
+        return "NOISE_DROP"
+    if GMAIL_MONEY_STRONG_RE.search(text):
+        return "MONEY_CLIENT"
+    if GMAIL_INTERVIEW_RE.search(text):
+        return "INTERVIEW_INVITE"
+    if GMAIL_MONEY_RE.search(text):
+        return "MONEY_CLIENT"
+    if GMAIL_LEARNING_RE.search(text):
+        return "LEARNING_GRANT"
+    # Unknown priority items are treated as noise so they never ping the user.
+    return "NOISE_DROP"
+
+
+def gmail_is_urgent(item: dict, bucket: str | None = None) -> bool:
+    """Urgent Gmail triggers for flash alerts: money/client or interview items."""
+    b = bucket or item.get("bucket") or classify_gmail_item(item)
+    if b in {"MONEY_CLIENT", "INTERVIEW_INVITE"}:
+        return True
+    return False
+
+
+def enrich_gmail_item(item: dict) -> dict:
+    out = dict(item) if isinstance(item, dict) else {"subject": str(item)}
+    bucket = classify_gmail_item(out)
+    out["bucket"] = bucket
+    out["urgent"] = gmail_is_urgent(out, bucket)
+    return out
+
+
+def triage_gmail_items(items: Iterable[dict]) -> dict[str, list[dict]]:
+    """Bucket all Gmail items; NOISE_DROP is separated and never alerted."""
+    buckets: dict[str, list[dict]] = {b: [] for b in GMAIL_BUCKETS}
+    for raw in items or []:
+        if not isinstance(raw, dict):
+            continue
+        item = enrich_gmail_item(raw)
+        buckets[item["bucket"]].append(item)
+    return buckets
+
+
 def load_profile_facts() -> dict[str, list[str]]:
     facts: dict[str, list[str]] = {}
     # Prefer explicit facts file if present.
@@ -465,7 +616,17 @@ def build_grounded_proposal(row: dict[str, str], profile_facts: dict[str, list[s
     return proposal.strip()
 
 
-def send_job_preview(row: dict[str, str], item_id: str) -> bool:
+def send_job_preview(
+    row: dict[str, str],
+    item_id: str,
+    *,
+    disable_notification: bool = False,
+    now=None,
+) -> bool:
+    # Hard night mute: never ping Telegram 20:00-05:00 EAT.
+    if eat is not None and eat.quiet_hours_blocked(now):
+        log("Job preview suppressed during night mute (20:00-05:00 EAT); queued for morning package.")
+        return False
     token = os.getenv("TELEGRAM_BOT_TOKEN")
     chat_id = os.getenv("TELEGRAM_HQ_CHAT_ID") or os.getenv("TELEGRAM_CHAT_ID")
     if not token or not chat_id:
@@ -499,9 +660,13 @@ def send_job_preview(row: dict[str, str], item_id: str) -> bool:
             {"text": "⏭ Skip", "callback_data": f"job:skip:{item_id}"},
         ]]}, ensure_ascii=False),
     }
+    if disable_notification:
+        payload["disable_notification"] = "true"
     data = urllib.parse.urlencode(payload).encode("utf-8")
     req = urllib.request.Request(f"https://api.telegram.org/bot{token}/sendMessage", data=data, headers={"Content-Type": "application/x-www-form-urlencoded"})
     try:
+        # Pace Telegram sends (~1s) to avoid hitting API burst limits.
+        _pace_preview_send()
         with urllib.request.urlopen(req, timeout=20) as resp:
             ok = 200 <= resp.status < 300
             if not ok:
@@ -576,14 +741,19 @@ def fetch_imap_jobs_and_priority() -> tuple[list[dict[str, str]], list[dict[str,
                             "Status": "New",
                         })
                     else:
-                        priority.append({
+                        item = {
                             "id": msg_id.decode(errors="ignore"),
                             "from": clean_text(sender, 120),
                             "subject": clean_text(subject, 180),
                             "snippet": clean_text(body or subject, 300),
                             "suggested_action": "",
                             "received_at": decode_mime(msg.get("Date")),
-                        })
+                        }
+                        enriched = enrich_gmail_item(item)
+                        if enriched["bucket"] == "NOISE_DROP":
+                            log(f"NOISE_DROP gmail item dropped before alerting: {item['subject'][:80]}")
+                            continue
+                        priority.append(enriched)
             except Exception as e:
                 warn(f"Error scanning '{label}': {e}")
 
@@ -602,6 +772,8 @@ def parse_feed(url: str, timeout: int = 20, user_agent: str = "Mozilla/5.0 (life
         data = resp.read()
         ctype = (resp.headers.get("content-type") or "").lower()
     text = data.decode("utf-8", errors="replace")
+    if re.search(r"(?i)https?://(?:www\.)?t\.me/(?:s/)?[A-Za-z0-9_]+", url or "") or "tgme_widget_message" in text:
+        return parse_telegram_preview(url, text)
     if "xml" not in ctype and not text.lstrip().startswith("<?xml") and "<rss" not in text[:500].lower() and "<feed" not in text[:500].lower():
         return parse_telegram_preview(url, text)
     root = ET.fromstring(data)
@@ -661,23 +833,176 @@ def parse_json_feed(url: str, field_map: dict | None = None, timeout: int = 20, 
     return out
 
 
-def parse_telegram_preview(channel_url: str, html: str) -> list[dict[str, str]]:
-    # lightweight extraction of message text + links from t.me/s/<channel>
-    items = []
-    # messages appear as <div class="tgme_widget_message_text ..."> ... </div>
-    blocks = re.findall(r'<div class="tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>', html, flags=re.S|re.I)
-    # also capture message links
-    msg_links = re.findall(r'data-post="[^"]+"|href="(https://t\.me/[^"/]+/\d+)"', html)
-    # Build rough items from blocks
-    link_iter = iter([m for m in re.findall(r'href="(https://t\.me/[^"/]+/\d+)"', html)])
-    for block in blocks[:MAX_ITEMS]:
-        text = clean_text(block, 400)
+TELEGRAM_HANDLE_RE = re.compile(r"^[A-Za-z0-9_]{3,64}$")
+
+
+def extract_telegram_handle(value: str) -> str:
+    """Normalize '@handle', 'handle', or t.me/s/<handle> URL to a handle."""
+    raw = (value or "").strip()
+    if not raw:
+        return ""
+    m = re.search(r"(?i)(?:https?://)?(?:www\.)?t\.me/(?:s/)?([A-Za-z0-9_]+)", raw)
+    if m:
+        return m.group(1)
+    raw = raw.lstrip("@").strip("/")
+    return raw if TELEGRAM_HANDLE_RE.fullmatch(raw) else ""
+
+
+def telegram_channel_url(handle: str) -> str:
+    h = extract_telegram_handle(handle)
+    return f"https://t.me/s/{h}" if h else ""
+
+
+def _html_to_text(fragment: str) -> str:
+    s = re.sub(r"(?i)<br\s*/?>", "\n", fragment or "")
+    s = re.sub(r"(?i)</(p|div|li|tr|h[1-6])>", "\n", s)
+    s = re.sub(r"<[^>]+>", " ", s)
+    s = unescape(s)
+    lines = [re.sub(r"[ \t\r\f\v]+", " ", ln).strip() for ln in s.splitlines()]
+    return "\n".join(ln for ln in lines if ln).strip()
+
+
+def parse_telegram_preview(channel_url: str, html: str, max_items: int | None = None) -> list[dict[str, str]]:
+    """Parse public https://t.me/s/<channel> preview HTML into job-like items.
+
+    Uses message containers keyed by data-post="<channel>/<id>" so each message
+    gets its stable permalink (safe cross-run dedupe) and its own text block.
+    """
+    html = html or ""
+    limit = int(max_items or MAX_ITEMS or 40)
+    channel_handle = extract_telegram_handle(channel_url) or ""
+    matches = list(re.finditer(r'data-post="([A-Za-z0-9_]+)/(\d+)"', html))
+    items: list[dict[str, str]] = []
+    seen_ids: set[str] = set()
+    if matches:
+        for idx, m in enumerate(matches):
+            if len(items) >= limit:
+                break
+            post_channel = m.group(1)
+            msg_id = m.group(2)
+            key = f"{post_channel.lower()}/{msg_id}"
+            if key in seen_ids:
+                continue
+            seen_ids.add(key)
+            start = m.start()
+            end = matches[idx + 1].start() if idx + 1 < len(matches) else len(html)
+            segment = html[start:end]
+            block_m = re.search(
+                r'<div[^>]+class="[^"]*tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>',
+                segment,
+                flags=re.S | re.I,
+            )
+            text = _html_to_text(block_m.group(1)) if block_m else ""
+            # Some posts put text in a span or have nested anchors after a <br>.
+            if not text:
+                continue
+            ext_links = []
+            for href in re.findall(r'href="(https?://[^"]+)"', segment):
+                h = unescape(href).strip()
+                if "t.me/" in h or "telegram.me/" in h or "telegram.org/" in h:
+                    continue
+                if h not in text and h not in ext_links:
+                    ext_links.append(h)
+            desc = text[:600]
+            if ext_links:
+                desc = (desc + "\nLinks: " + " ".join(ext_links[:3]))[:800]
+            first_line = next((ln.strip() for ln in text.splitlines() if ln.strip()), text)
+            title = clean_text(first_line, 140)
+            handle = post_channel or channel_handle
+            url = f"https://t.me/{handle}/{msg_id}" if handle else channel_url
+            items.append({"title": title, "url": url, "desc": clean_text(desc, 600)})
+    if items:
+        return items
+    # Fallback for minimal/legacy fixtures without data-post markers.
+    blocks = re.findall(r'<div[^>]+class="[^"]*tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>', html, flags=re.S | re.I)
+    links = re.findall(r'href="(https://t\.me/[^"/]+/\d+)"', html)
+    base = f"https://t.me/{channel_handle}" if channel_handle else (channel_url or "").rstrip("/")
+    for idx, block in enumerate(blocks[:limit]):
+        text = _html_to_text(block)
         if not text:
             continue
-        url = next(link_iter, channel_url)
-        title = text[:100]
-        items.append({"title": title, "url": url, "desc": text})
+        url = links[idx] if idx < len(links) else (f"{base}/{idx + 1}" if base else channel_url)
+        first_line = next((ln.strip() for ln in text.splitlines() if ln.strip()), text)
+        items.append({
+            "title": clean_text(first_line, 140),
+            "url": url,
+            "desc": clean_text(text, 600),
+        })
     return items
+
+
+def dedupe_telegram_channels(channels: Iterable) -> list[dict]:
+    """Normalize and dedupe Tier-1 public channels by handle (case-insensitive)."""
+    out: list[dict] = []
+    seen: set[str] = set()
+    for raw in channels or []:
+        if isinstance(raw, str):
+            handle = extract_telegram_handle(raw)
+            entry = {"handle": handle} if handle else {}
+        elif isinstance(raw, dict):
+            entry = dict(raw)
+            handle = extract_telegram_handle(
+                raw.get("handle") or raw.get("channel") or raw.get("url") or raw.get("id") or ""
+            )
+        else:
+            continue
+        if not handle:
+            continue
+        if entry.get("enabled") is False:
+            continue
+        key = handle.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        entry["handle"] = handle
+        entry["id"] = str(entry.get("id") or f"tg-{handle}")
+        entry["url"] = str(entry.get("url") or telegram_channel_url(handle))
+        entry.setdefault("platform", "Telegram")
+        out.append(entry)
+    return out
+
+
+def select_rotating_telegram_channels(
+    channels: Iterable,
+    cursor: int = 0,
+    max_channels_per_run: int = 12,
+) -> tuple[list[dict], int]:
+    """Return a bounded rotating batch and the next cursor index."""
+    unique = dedupe_telegram_channels(channels)
+    if not unique:
+        return [], 0
+    try:
+        cursor_i = int(cursor or 0)
+    except Exception:
+        cursor_i = 0
+    try:
+        cap = int(max_channels_per_run or 12)
+    except Exception:
+        cap = 12
+    cap = max(1, min(cap, len(unique)))
+    start = cursor_i % len(unique)
+    batch = [unique[(start + i) % len(unique)] for i in range(cap)]
+    next_cursor = (start + cap) % len(unique)
+    return batch, next_cursor
+
+
+def load_telegram_cursor(path: Path) -> dict:
+    try:
+        if path.exists():
+            obj = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(obj, dict):
+                return obj
+    except Exception as e:
+        warn(f"Could not read telegram cursor {path}: {e}")
+    return {}
+
+
+def save_telegram_cursor(path: Path, state: dict) -> None:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except Exception as e:
+        warn(f"Could not write telegram cursor {path}: {e}")
 
 
 def source_to_rows(source: dict, defaults: dict) -> list[dict[str, str]]:
@@ -706,6 +1031,10 @@ def source_to_rows(source: dict, defaults: dict) -> list[dict[str, str]]:
         return []
 
     url = (source.get("url") or "").strip()
+    if stype in {"telegram_public", "telegram"}:
+        handle = extract_telegram_handle(source.get("handle") or source.get("channel") or url)
+        if handle and not re.search(r"(?i)t\.me/s/", url or ""):
+            url = telegram_channel_url(handle)
     try:
         if stype in {"rss", "atom"}:
             items = parse_feed(url, timeout=timeout, user_agent=ua)
@@ -743,17 +1072,79 @@ def source_to_rows(source: dict, defaults: dict) -> list[dict[str, str]]:
     return rows
 
 
+def fetch_telegram_channel_batch(
+    config: dict | None = None,
+    defaults: dict | None = None,
+    *,
+    cursor_path: Path | None = None,
+    sleep_fn=None,
+) -> tuple[list[dict[str, str]], list[str]]:
+    """Fetch a bounded rotating batch of Tier-1 public Telegram channels."""
+    cfg = config if isinstance(config, dict) else load_job_sources_config()
+    defaults = defaults if isinstance(defaults, dict) else DEFAULT_JOB_SOURCES["defaults"]
+    tc = cfg.get("telegram_channels") if isinstance(cfg.get("telegram_channels"), dict) else {}
+    if not tc or not tc.get("enabled", True):
+        return [], []
+    channels = tc.get("channels") if isinstance(tc.get("channels"), list) else []
+    max_per_run = int(tc.get("max_channels_per_run") or 12)
+    path = cursor_path or (ROOT / str(tc.get("cursor_file") or TELEGRAM_CHANNEL_CURSOR_DEFAULT))
+    cursor_state = load_telegram_cursor(path)
+    batch, next_cursor = select_rotating_telegram_channels(
+        channels, cursor=cursor_state.get("index", 0), max_channels_per_run=max_per_run
+    )
+    if not batch:
+        return [], []
+    try:
+        delay = float(tc.get("request_delay_seconds") or 0)
+    except Exception:
+        delay = 0.0
+    jobs: list[dict[str, str]] = []
+    handles: list[str] = []
+    for idx, ch in enumerate(batch):
+        handle = ch["handle"]
+        handles.append(handle)
+        src = {
+            "id": ch.get("id") or f"tg-{handle}",
+            "type": "telegram_public",
+            "enabled": True,
+            "url": ch.get("url") or telegram_channel_url(handle),
+            "handle": handle,
+            "platform": ch.get("platform") or "Telegram",
+            "track_hint": ch.get("track_hint") or "auto",
+            "max_items": ch.get("max_items"),
+            "timeout_seconds": ch.get("timeout_seconds"),
+        }
+        try:
+            jobs.extend(source_to_rows(src, defaults))
+        except Exception as e:
+            warn(f"Telegram channel failed {handle}: {e}")
+        if delay > 0 and idx < len(batch) - 1:
+            (sleep_fn or time.sleep)(delay)
+    save_telegram_cursor(path, {
+        "index": next_cursor,
+        "last_run_at": datetime.now(timezone.utc).isoformat(),
+        "last_handles": handles,
+        "total_unique_channels": len(dedupe_telegram_channels(channels)),
+        "max_channels_per_run": max_per_run,
+    })
+    log(f"Telegram Tier-1 batch: {len(handles)}/{len(dedupe_telegram_channels(channels))} channels (next cursor {next_cursor})")
+    return jobs, handles
+
+
 def fetch_feed_jobs() -> list[dict[str, str]]:
-    """Load from data/job-sources.json when present; fallback to feeds.txt."""
+    """Load from local/example job-sources config; fallback to feeds.txt."""
     config = load_job_sources_config()
     defaults = config.get("defaults") if isinstance(config.get("defaults"), dict) else DEFAULT_JOB_SOURCES["defaults"]
     sources = config.get("sources") if isinstance(config.get("sources"), list) else None
+    config_path = resolve_job_sources_path()
 
     jobs: list[dict[str, str]] = []
-    if sources is not None and JOB_SOURCES_FILE.exists():
+    if sources is not None and config_path is not None:
         for src in sources:
             if isinstance(src, dict):
                 jobs.extend(source_to_rows(src, defaults))
+        tg_jobs, _handles = fetch_telegram_channel_batch(config, defaults)
+        jobs.extend(tg_jobs)
         return jobs
 
     # legacy fallback
@@ -873,7 +1264,13 @@ def main() -> int:
             state = {}
     job_action_map = state.get("job_action_map") if isinstance(state.get("job_action_map"), dict) else {}
     alerted = set(state.get("alerted_jobs", [])) if isinstance(state.get("alerted_jobs"), list) else set()
+    overnight_jobs = state.get("overnight_jobs") if isinstance(state.get("overnight_jobs"), list) else []
+    overnight_keys = {str(x.get("key") or "") for x in overnight_jobs if isinstance(x, dict)}
     previews_sent = 0
+    run_mode = (os.getenv("RUN_MODE") or "").strip().lower()
+    quiet_blocked = bool(eat and eat.is_night_mute())
+    allow_immediate = os.getenv("ALLOW_IMMEDIATE_JOB_PREVIEWS", "false").strip().lower() in {"1", "true", "yes"}
+    defer_previews = (not allow_immediate) or bool(run_mode) or quiet_blocked
     min_score = int(((config.get("scoring") or {}).get("min_score_for_draft")) or MIN_SCORE_FOR_DRAFT)
     for r in merged:
         status = (r.get("Status") or "").strip().lower()
@@ -912,6 +1309,20 @@ def main() -> int:
             }
             if key in alerted or legacy_key in alerted:
                 continue
+            if defer_previews:
+                # Morning/flash pipeline sends its own gated cards; night mute queues for 05:00 EAT.
+                if quiet_blocked and key not in overnight_keys:
+                    overnight_jobs.append({
+                        "key": key,
+                        "item_id": item_id,
+                        "title": (r.get("Job Title") or "").strip()[:140],
+                        "url": (r.get("Job URL") or "").strip(),
+                        "platform": (r.get("Platform") or "").strip()[:60],
+                        "score": score,
+                        "queued_at": datetime.now(timezone.utc).isoformat(),
+                    })
+                    overnight_keys.add(key)
+                continue
             if send_job_preview(r, item_id):
                 previews_sent += 1
                 alerted.add(key)
@@ -929,6 +1340,7 @@ def main() -> int:
     # persist job action map for callback handler (approve/skip) and dedupe keys
     state["job_action_map"] = {k: v for k, v in list(job_action_map.items())[-500:]}
     state["alerted_jobs"] = sorted([a for a in alerted if a])[-500:]
+    state["overnight_jobs"] = overnight_jobs[-100:]
     try:
         state_path.parent.mkdir(parents=True, exist_ok=True)
         state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -940,15 +1352,23 @@ def main() -> int:
     # dedupe by subject+from+snippet
     seen = {((e.get('from',''), e.get('subject',''), e.get('snippet',''))) for e in existing_emails}
     new_priority = []
+    dropped_noise = 0
+    bucket_counts = {b: 0 for b in GMAIL_BUCKETS}
     for p in priority:
-        key = (p.get('from',''), p.get('subject',''), p.get('snippet',''))
+        enriched = enrich_gmail_item(p)
+        bucket = enriched["bucket"]
+        bucket_counts[bucket] = bucket_counts.get(bucket, 0) + 1
+        if bucket == "NOISE_DROP":
+            dropped_noise += 1
+            continue
+        key = (enriched.get('from',''), enriched.get('subject',''), enriched.get('snippet',''))
         if key in seen:
             continue
         seen.add(key)
-        new_priority.append(p)
+        new_priority.append(enriched)
     combined = (existing_emails + new_priority)[-MAX_ITEMS:]
     save_daily_emails(combined)
-    log(f"Daily emails updated: +{len(new_priority)} (total {len(combined)})")
+    log(f"Daily emails updated: +{len(new_priority)} (total {len(combined)}) | buckets={bucket_counts} noise_dropped={dropped_noise}")
 
     log("Done")
     return 0

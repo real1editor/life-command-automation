@@ -293,6 +293,10 @@ def main(argv: list[str] | None = None) -> int:
             telegram_reply(args.chat_id, args.message_id, reply)
             if truthy(os.getenv('ENABLE_AUDIO_BRIEFING')) and result.get('reply_text'):
                 try:
+                    from eat_schedule import should_send_audio
+                    if not should_send_audio(os.getenv('RUN_MODE') or 'morning', enabled=True):
+                        warn('audio reply skipped: outside 05:00-06:00 EAT morning window')
+                        raise RuntimeError('audio-window-gated')
                     from generate_audio_briefing import synthesize, edge_tts_available
                     import tempfile
                     if edge_tts_available():

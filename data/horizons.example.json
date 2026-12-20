@@ -1,0 +1,188 @@
+{
+  "version": 1,
+  "updated": "2026-12-20",
+  "timezone": "Africa/Addis_Ababa (EAT, UTC+3)",
+  "note": "Public-safe life/work horizons. Edit tasks freely; never store secrets or private client data.",
+  "schedule_eat": {
+    "morning_window": "05:00-06:00",
+    "flash_window": "06:00-20:00",
+    "night_mute": "20:00-05:00",
+    "morning_cron_utc": "55 1 * * *",
+    "flash_cron_utc": "30 4,6,8,10,12,14,16 * * *"
+  },
+  "tracks": [
+    {
+      "id": "fullstack-web",
+      "name": "Full-Stack / Next.js / Supabase",
+      "profile": "fullstack-web",
+      "focus": "Ship small, provable Next.js + TypeScript + Supabase features and document each one.",
+      "keywords": ["Next.js", "React", "TypeScript", "Supabase", "Postgres"]
+    },
+    {
+      "id": "ai-rag-automation",
+      "name": "AI / RAG / Automation",
+      "profile": "ai-ml-data",
+      "focus": "Build reliable LLM/RAG/automation workflows with evaluation and fail-fast fallbacks.",
+      "keywords": ["LLM", "RAG", "AI agents", "prompt evaluation", "automation"]
+    },
+    {
+      "id": "python-fastapi",
+      "name": "Python / FastAPI",
+      "profile": "python-automation",
+      "focus": "Deliver clean FastAPI/automation scripts with tests and simple deployment docs.",
+      "keywords": ["Python", "FastAPI", "scrapers", "ETL", "cron"]
+    },
+    {
+      "id": "qa-utest",
+      "name": "QA / uTest",
+      "profile": "qa-testing",
+      "focus": "Grow QA reputation with clear bug reports, test cases, and mobile/usability testing.",
+      "keywords": ["manual testing", "test cases", "mobile testing", "bug reports", "uTest"]
+    },
+    {
+      "id": "video-creative",
+      "name": "Video / Creative Studio (@sarfzmp)",
+      "profile": "video-editing",
+      "focus": "Produce short-form edits and creative packages that can be monetized through @sarfzmp.",
+      "keywords": ["video editing", "shorts/reels", "captions", "creative studio", "@sarfzmp"]
+    },
+    {
+      "id": "ece-exit-2027",
+      "name": "ECE 5th-Year / Exit Exam 2027",
+      "profile": "general-gigs",
+      "focus": "Steady weekly ECE review blocks so the 5th-year / 2027 exit exam stays on track.",
+      "keywords": ["ECE", "exit exam", "2027", "5th year", "study block"]
+    }
+  ],
+  "yearly": {
+    "id": "2027",
+    "summary": "Build a paid proof-of-work portfolio, consistent freelance/remote income, finish ECE 5th-year + exit exam 2027, and grow @sarfzmp creative monetization.",
+    "goals": [
+      {
+        "id": "y-income",
+        "track": "fullstack-web",
+        "goal": "Land consistent remote/freelance income from 2+ repeatable service offers (web + AI automation + QA)."
+      },
+      {
+        "id": "y-ece",
+        "track": "ece-exit-2027",
+        "goal": "Complete ECE 5th-year requirements and pass the 2027 exit exam with steady weekly study blocks."
+      },
+      {
+        "id": "y-creative",
+        "track": "video-creative",
+        "goal": "Turn @sarfzmp into a small monetized creative studio (editing packages + digital products)."
+      }
+    ]
+  },
+  "quarterly": {
+    "id": "Q1-2027",
+    "summary": "Convert skills into visible proof and first paying clients; lock an ECE study rhythm.",
+    "goals": [
+      {
+        "id": "q-proof",
+        "track": "fullstack-web",
+        "goal": "Publish 3 proof-of-work case studies (Next.js/Supabase, AI/RAG, Python/FastAPI)."
+      },
+      {
+        "id": "q-clients",
+        "track": "ai-rag-automation",
+        "goal": "Send 10 tailored proposals/month and close the first paid AI automation or web contract."
+      },
+      {
+        "id": "q-ece",
+        "track": "ece-exit-2027",
+        "goal": "Cover 40% of the ECE exit-exam study plan and track weak topics."
+      },
+      {
+        "id": "q-creative",
+        "track": "video-creative",
+        "goal": "Package 2 clear @sarfzmp offers (short-form editing + creative asset bundles)."
+      }
+    ]
+  },
+  "monthly": {
+    "id": "2026-12",
+    "summary": "Ship small, finish the month with real applications/proposals and an ECE baseline.",
+    "goals": [
+      {
+        "id": "m-money",
+        "track": "python-fastapi",
+        "goal": "Ship 1 small paid-ready automation/FastAPI deliverable and send 8 tailored proposals."
+      },
+      {
+        "id": "m-qa",
+        "track": "qa-utest",
+        "goal": "Complete 2 QA/uTest practice cycles or paid test cycles with clean bug reports."
+      },
+      {
+        "id": "m-ece",
+        "track": "ece-exit-2027",
+        "goal": "Build a 2027 exit-exam topic checklist and complete 4 study blocks."
+      },
+      {
+        "id": "m-creative",
+        "track": "video-creative",
+        "goal": "Publish 4 @sarfzmp proof clips and set up 1 monetization channel (Telega.io / digital product)."
+      }
+    ]
+  },
+  "weekly": {
+    "id": "this-week",
+    "summary": "One money move per day, steady ECE/skill block, and one creative/monetization output.",
+    "goals": [
+      {
+        "id": "w-money",
+        "track": "fullstack-web",
+        "goal": "Apply to 5 high-fit (>=7) roles or send 3 tailored client proposals."
+      },
+      {
+        "id": "w-skill",
+        "track": "ai-rag-automation",
+        "goal": "Ship 1 small AI/Python/FastAPI proof commit with a short README note."
+      },
+      {
+        "id": "w-ece",
+        "track": "ece-exit-2027",
+        "goal": "Complete 3 ECE exit-exam study blocks (25-50 min each)."
+      },
+      {
+        "id": "w-creative",
+        "track": "video-creative",
+        "goal": "Produce 1 short-form edit or @sarfzmp/Telega.io offer update."
+      }
+    ]
+  },
+  "today": {
+    "date": "rolling",
+    "battle_plan": [
+      {
+        "kind": "money",
+        "label": "Money / Contract move",
+        "track": "fullstack-web",
+        "timebox_min": 25,
+        "task": "Pick ONE score>=7 lead or client follow-up and send/complete the tailored step manually.",
+        "weekly_goal": "Apply to 5 high-fit (>=7) roles or send 3 tailored client proposals.",
+        "monthly_goal": "Ship 1 small paid-ready automation/FastAPI deliverable and send 8 tailored proposals."
+      },
+      {
+        "kind": "ece_skill",
+        "label": "ECE / Skill block",
+        "track": "ece-exit-2027",
+        "timebox_min": 25,
+        "task": "Do one focused ECE 2027 exit-exam topic block (notes + 3 practice questions).",
+        "weekly_goal": "Complete 3 ECE exit-exam study blocks (25-50 min each).",
+        "monthly_goal": "Build a 2027 exit-exam topic checklist and complete 4 study blocks."
+      },
+      {
+        "kind": "creative",
+        "label": "Creative / Monetization task",
+        "track": "video-creative",
+        "timebox_min": 25,
+        "task": "Ship one small @sarfzmp output: edit clip, caption pack, or Telega.io offer check.",
+        "weekly_goal": "Produce 1 short-form edit or @sarfzmp/Telega.io offer update.",
+        "monthly_goal": "Publish 4 @sarfzmp proof clips and set up 1 monetization channel (Telega.io / digital product)."
+      }
+    ]
+  }
+}

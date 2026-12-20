@@ -2,7 +2,8 @@ name: Life Focus Coach
 
 on:
   schedule:
-    - cron: '7 5,11,17 * * *'
+    # Daytime only (08:07, 14:07, 19:07 EAT); night mute 20:00-05:00 EAT has zero pings.
+    - cron: '7 5,11,16 * * *'
   workflow_dispatch:
 
 permissions:
@@ -18,6 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
+      RUN_MODE: focus
+      ENABLE_AUDIO_BRIEFING: 'false'
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GOOGLE_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -104,23 +107,7 @@ jobs:
         continue-on-error: true
         run: python scripts/generate_command_center.py
 
-      - name: Audio briefing (optional, non-blocking)
-        if: ${{ vars.ENABLE_AUDIO_BRIEFING == 'true' }}
-        continue-on-error: true
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          AUDIO_BRIEFING_OUTPUT: ${{ runner.temp }}/focus-briefing.mp3
-        run: |
-          set -euo pipefail
-          python -m pip install --quiet edge-tts || true
-          python scripts/generate_audio_briefing.py --output "$AUDIO_BRIEFING_OUTPUT"
-          if [ -s "$AUDIO_BRIEFING_OUTPUT" ]; then
-            python scripts/send_telegram.py --mode voice --audio-path "$AUDIO_BRIEFING_OUTPUT" --caption "Morning audio briefing"
-          else
-            echo "No audio generated; skipping sendVoice."
-          fi
+      # Audio briefing moved to morning-command.yml ONLY (05:00-06:00 EAT, first run only).
 
       - name: Commit and push state/report updates
         run: |

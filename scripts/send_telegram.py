@@ -25,6 +25,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -34,6 +35,7 @@ from pathlib import Path
 # Canonical job keys are shared with fetch_inputs so alert dedupe/callback ids
 # stay consistent across the fetch and alert senders.
 import fetch_inputs as fi
+import eat_schedule as eat
 
 ROOT = Path(__file__).resolve().parents[1]
 JOB_TRACKER = ROOT / os.getenv("JOB_TRACKER", "data/job-tracker.csv")
@@ -41,6 +43,22 @@ CONTENT_QUEUE = ROOT / os.getenv("CONTENT_QUEUE", "data/content-queue.csv")
 DAILY_EMAILS_JSON = ROOT / os.getenv("DAILY_EMAILS_JSON", "data/daily_emails.json")
 REPORTS_DIR = ROOT / os.getenv("REPORTS_DIR", "reports")
 STATE_FILE = ROOT / "data/.telegram_state.json"
+
+SEND_SPACING_SECONDS = 1.0
+_LAST_SEND_MONO = 0.0
+
+
+def pace_telegram_send() -> None:
+    """Light ~1s spacing between Telegram API requests to avoid burst limits."""
+    global _LAST_SEND_MONO
+    if SEND_SPACING_SECONDS <= 0:
+        return
+    now = time.monotonic()
+    if _LAST_SEND_MONO:
+        wait = SEND_SPACING_SECONDS - (now - _LAST_SEND_MONO)
+        if wait > 0:
+            time.sleep(wait)
+    _LAST_SEND_MONO = time.monotonic()
 
 
 def log(msg: str) -> None:
@@ -142,8 +160,23 @@ def social_keyboard(item_id: str) -> dict:
     ]]}
 
 
-def send_message(text: str, chat_id: str | None = None, reply_markup: dict | None = None) -> bool:
-    """Send a Telegram message. reply_markup (InlineKeyboardMarkup dict) is attached to the last chunk only."""
+def send_message(
+    text: str,
+    chat_id: str | None = None,
+    reply_markup: dict | None = None,
+    *,
+    disable_notification: bool = False,
+    respect_quiet_hours: bool = True,
+    now=None,
+) -> bool:
+    """Send a Telegram message. reply_markup (InlineKeyboardMarkup dict) is attached to the last chunk only.
+
+    Hard night mute (20:00-05:00 EAT): scheduled sends return False without calling
+    the Telegram API unless respect_quiet_hours=False is passed explicitly.
+    """
+    if respect_quiet_hours and eat.quiet_hours_blocked(now):
+        log("Suppressed Telegram send during night mute (20:00-05:00 EAT); queued for morning package.")
+        return False
     token = os.getenv("TELEGRAM_BOT_TOKEN")
     chat_id = chat_id or os.getenv("TELEGRAM_CHAT_ID")
     if not token or not chat_id:
@@ -169,12 +202,15 @@ def send_message(text: str, chat_id: str | None = None, reply_markup: dict | Non
             "text": part,
             "disable_web_page_preview": "true",
         }
+        if disable_notification:
+            payload["disable_notification"] = "true"
         # attach buttons only to the final chunk so the action is unambiguous
         if reply_markup and idx == len(parts) - 1:
             payload["reply_markup"] = json.dumps(reply_markup, ensure_ascii=False)
         data = urllib.parse.urlencode(payload).encode("utf-8")
         req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/x-www-form-urlencoded"})
         try:
+            pace_telegram_send()
             with urllib.request.urlopen(req, timeout=20) as resp:
                 body = resp.read().decode("utf-8", errors="replace")
                 if resp.status >= 200 and resp.status < 300:
@@ -195,12 +231,23 @@ def send_message(text: str, chat_id: str | None = None, reply_markup: dict | Non
     return ok_any
 
 
-def send_voice(audio_path: str | Path, caption: str | None = None, chat_id: str | None = None) -> bool:
+def send_voice(
+    audio_path: str | Path,
+    caption: str | None = None,
+    chat_id: str | None = None,
+    *,
+    disable_notification: bool = False,
+    respect_quiet_hours: bool = True,
+    now=None,
+) -> bool:
     """Send a Telegram voice note via sendVoice using multipart/form-data (stdlib only).
 
     Returns False on missing token/chat/file or API error; never raises for network issues.
     chat_id defaults to TELEGRAM_CHANNEL_ID then TELEGRAM_CHAT_ID (AI SPACE channel use).
     """
+    if respect_quiet_hours and eat.quiet_hours_blocked(now):
+        log("Suppressed voice send during night mute (20:00-05:00 EAT).")
+        return False
     token = os.getenv("TELEGRAM_BOT_TOKEN")
     chat_id = chat_id or os.getenv("TELEGRAM_CHANNEL_ID") or os.getenv("TELEGRAM_CHAT_ID")
     path = Path(audio_path)
@@ -213,6 +260,8 @@ def send_voice(audio_path: str | Path, caption: str | None = None, chat_id: str 
 
     boundary = f"----LifeAgentVoice{uuid.uuid4().hex}"
     fields: list[tuple[str, str]] = [("chat_id", str(chat_id))]
+    if disable_notification:
+        fields.append(("disable_notification", "true"))
     if caption:
         fields.append(("caption", caption[:1024]))
     body = bytearray()
@@ -236,6 +285,7 @@ def send_voice(audio_path: str | Path, caption: str | None = None, chat_id: str 
         method="POST",
     )
     try:
+        pace_telegram_send()
         with urllib.request.urlopen(req, timeout=30) as resp:
             resp_body = resp.read().decode("utf-8", errors="replace")
             if 200 <= resp.status < 300:
@@ -285,7 +335,18 @@ def send_focus(message: str | None = None) -> int:
     return 0
 
 
-def send_jobs() -> int:
+def send_jobs(
+    *,
+    min_score: float | None = None,
+    disable_notification: bool | None = None,
+    now=None,
+    respect_quiet_hours: bool = True,
+) -> int:
+    run_mode = (os.getenv("RUN_MODE") or "").strip().lower()
+    if min_score is None:
+        min_score = 8.0 if run_mode == "flash" else 7.0
+    if disable_notification is None:
+        disable_notification = run_mode == "flash"
     rows = read_csv(JOB_TRACKER)
     if not rows:
         warn("No job tracker found.")
@@ -302,7 +363,7 @@ def send_jobs() -> int:
             score = float(score_raw)
         except Exception:
             continue
-        if score < 7 or status.lower() not in {"drafted", "ready", "scored"}:
+        if score < min_score or status.lower() not in {"drafted", "ready", "scored"}:
             continue
         title = (r.get("Job Title") or "").strip()
         platform = (r.get("Platform") or "").strip()
@@ -327,7 +388,13 @@ def send_jobs() -> int:
             f"Draft cover letter (review before sending):\n{(r.get('Tailored Cover Letter') or '(no draft)').strip()}\n\n"
             f"Manual action only: review/edit and submit yourself. No auto-apply."
         )
-        if send_message(msg, reply_markup=job_keyboard(jid)):
+        if send_message(
+            msg,
+            reply_markup=job_keyboard(jid),
+            disable_notification=bool(disable_notification),
+            respect_quiet_hours=respect_quiet_hours,
+            now=now,
+        ):
             alerted.add(key)
             alerted.add(legacy_key)
             changed = True
@@ -377,23 +444,33 @@ def send_digest(force: bool = False) -> int:
     if not isinstance(items, list):
         items = []
     state = load_state()
-    digest_hash = _digest_hash(items)
+    try:
+        buckets = fi.triage_gmail_items(items)
+        visible = buckets["MONEY_CLIENT"] + buckets["INTERVIEW_INVITE"] + buckets["LEARNING_GRANT"]
+        noise_count = len(buckets["NOISE_DROP"])
+    except Exception:
+        visible = [it for it in items if isinstance(it, dict)]
+        noise_count = 0
+    digest_hash = _digest_hash(visible)
     if not force and state.get("last_digest_hash") == digest_hash:
         log(f"Digest unchanged (hash {digest_hash[:12]}). Skipping duplicate send.")
         return 0
-    if not items:
-        text = "Priority digest: no new priority emails found. Pick your #1 focus and do a 25-minute block."
+    if not visible:
+        text = "Priority digest: no actionable priority emails (noise dropped). Pick your #1 focus and do a 25-minute block."
     else:
         lines = ["ADHD-Friendly Priority Email Digest", "", "Top items (act small):"]
-        for i, it in enumerate(items[:8], 1):
+        for i, it in enumerate(visible[:8], 1):
             subj = (it.get("subject") or "(no subject)").strip()
             frm = (it.get("from") or "").strip()
             snippet = (it.get("snippet") or "").strip()
+            bucket = (it.get("bucket") or "PRIORITY").strip()
             action = (it.get("suggested_action") or "Decide: reply / archive / schedule (2 min).").strip()
-            lines.append(f"{i}. {subj} - {frm}")
+            lines.append(f"{i}. [{bucket}] {subj} - {frm}")
             if snippet:
                 lines.append(f"   - {snippet[:160]}")
             lines.append(f"   - Next: {action}")
+        if noise_count:
+            lines.append(f"\n({noise_count} noise item(s) dropped: receipts/2FA/newsletters/promos)")
         lines += ["", "Rule: handle #1 now (<=25 min), then stop. No inbox rabbit hole."]
         text = "\n".join(lines)
     if send_message(text):
@@ -435,7 +512,12 @@ def _social_hook_notes(row: dict[str, str]) -> tuple[str, str]:
     return hook, visual
 
 
-def send_content() -> int:
+def send_content(
+    *,
+    disable_notification: bool = False,
+    now=None,
+    respect_quiet_hours: bool = True,
+) -> int:
     """Send HQ preview cards only (never auto-publish to the public channel).
 
     Preview goes to TELEGRAM_HQ_CHAT_ID (fallback TELEGRAM_CHAT_ID). Publishing to
@@ -481,7 +563,14 @@ def send_content() -> int:
             f"{hook}\n{visual}\n\n"
             "Approve = mark ready for manual publish. Skip = drop this draft. Rewrite = request changes."
         )
-        if send_message(preview, chat_id=hq_chat, reply_markup=social_keyboard(sid)):
+        send_kwargs = {"chat_id": hq_chat, "reply_markup": social_keyboard(sid)}
+        if disable_notification:
+            send_kwargs["disable_notification"] = True
+        if now is not None:
+            send_kwargs["now"] = now
+        if not respect_quiet_hours:
+            send_kwargs["respect_quiet_hours"] = False
+        if send_message(preview, **send_kwargs):
             posted.add(key)
             # Do not change Status here: Buffer still needs this row to remain queue-eligible.
             # Duplicate previews are prevented by posted_content state, not by Status.
@@ -500,7 +589,11 @@ def send_content() -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=["focus", "jobs", "digest", "content", "test", "voice"], required=True)
+    ap.add_argument(
+        "--mode",
+        choices=["focus", "jobs", "digest", "content", "test", "voice", "morning", "flash"],
+        required=True,
+    )
     ap.add_argument("--message", help="Optional message for focus/test mode")
     ap.add_argument("--force", action="store_true", help="Force send even if dedupe/hash says already sent")
     ap.add_argument("--audio-path", default="", help="Audio file for --mode voice")
@@ -522,8 +615,22 @@ def main() -> int:
         if not args.audio_path:
             warn("--audio-path required for --mode voice")
             return 0
+        run_mode = (os.getenv("RUN_MODE") or "").strip().lower()
+        if run_mode and run_mode != "morning":
+            warn(f"Audio briefing skipped: RUN_MODE={run_mode} (audio is morning-window only).")
+            return 0
+        is_retry = (os.getenv("MORNING_AUDIO_RETRY") or "").strip().lower() in {"1", "true", "yes"}
+        if not eat.should_send_audio(run_mode or "morning", enabled=True, is_retry=is_retry):
+            warn("Audio briefing skipped: outside 05:00-06:00 EAT morning window or retry.")
+            return 0
         send_voice(args.audio_path, caption=args.caption or None)
         return 0
+    if args.mode == "morning":
+        from morning_command import run_morning
+        return run_morning()
+    if args.mode == "flash":
+        from morning_command import run_flash
+        return run_flash()
     return 1
 
 

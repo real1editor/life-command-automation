@@ -232,12 +232,13 @@ def create_post(api_key: str, channel_id: str, text: str, *, draft_only: bool = 
 def main() -> int:
     api_key = os.getenv("BUFFER_API_KEY")
     targets = resolve_buffer_targets()
-    draft_only = os.getenv("BUFFER_DRAFT_ONLY", "true").strip().lower() != "false"
+    # Hard guardrail: Buffer writes are ALWAYS draft-only. No env opt-out to auto-queue/publish.
+    draft_only = True
+    if os.getenv("BUFFER_DRAFT_ONLY", "true").strip().lower() == "false":
+        warn("BUFFER_DRAFT_ONLY=false ignored: draft-only is enforced (never auto-publish).")
     if not api_key or not targets:
         warn("BUFFER_API_KEY or Buffer channel IDs not set. Skipping Buffer draft queue (drafts remain in CSV).")
         return 0
-    if not draft_only:
-        warn("BUFFER_DRAFT_ONLY=false set; this may publish/queue. Batch 2 default is draft-only.")
 
     rows = read_csv(CONTENT_QUEUE)
     if not rows:
@@ -259,6 +260,8 @@ def main() -> int:
         status = (r.get("Status") or "").strip().lower()
         if status not in {"ready", "approved", "drafted"}:
             continue
+        if (r.get("Buffer Status") or "").strip().startswith(("Drafted:", "Queued:", "PartialQueueError:")):
+            continue  # already sent to Buffer; never duplicate on a fresh runner
         key = (r.get("Date","") + "|" + r.get("Topic or Certificate","") + "|" + (r.get("LinkedIn Draft","") or "")[:60]).strip()
         if key in queued:
             continue

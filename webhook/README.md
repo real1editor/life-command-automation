@@ -20,6 +20,9 @@ Set these as Worker **Secrets/Variables** (never commit them):
 - `ALLOWED_TELEGRAM_USER_ID` — your numeric Telegram user id (only this user can trigger actions).
 - `GITHUB_REPO` — optional, default `real1editor/life-command-automation`.
 - `GITHUB_EVENT_TYPE` — optional, default `telegram_callback`.
+- `GITHUB_TOKEN` (or `GH_DISPATCH_TOKEN` / existing `GITHUB_PAT`) — optional for the **exact-05:00-EAT cron backup** (`0 2 * * *` UTC in `wrangler.toml`). The scheduled handler checks whether `morning-command.yml` already ran today (EAT) and dispatches it only if missing. It never sends Telegram messages. Leave unset to disable the backup.
+- `MORNING_WORKFLOW_FILE` — optional, default `morning-command.yml`.
+- `GITHUB_REF` — optional branch for dispatch, default `master`.
 
 ## Deploy (Cloudflare Dashboard, no local secrets)
 
@@ -27,6 +30,14 @@ Set these as Worker **Secrets/Variables** (never commit them):
 2. Paste `webhook/cloudflare-worker.js` as the worker script.
 3. Add the env vars/secrets above.
 4. Deploy and copy the worker URL (example: `https://life-agent-telegram.<subdomain>.workers.dev`).
+
+## Deploy with Wrangler (includes 05:00 EAT cron backup)
+
+```bash
+cd webhook
+npx wrangler deploy                 # uses wrangler.toml (triggers.crons = ["0 2 * * *"])
+npx wrangler secret put GITHUB_TOKEN   # or GH_DISPATCH_TOKEN; Actions:write on the repo
+```
 
 ## Set Telegram webhook (one-line curl)
 

@@ -19,6 +19,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+import eat_schedule as eat
+
 ROOT = Path(__file__).resolve().parents[1]
 REPORTS_DIR = ROOT / "reports"
 MEMORY_FILE = ROOT / "memory/lessons-learned.md"
@@ -199,16 +201,32 @@ def synthesize(text: str, output: Path, voice: str) -> tuple[bool, str]:
         return False, str(e)[:500]
 
 
+def audio_gate_allowed(now=None, run_mode: str | None = None, is_retry: bool = False) -> bool:
+    """Audio briefings: morning window only; never on retries or flash runs."""
+    enabled = os.getenv("ENABLE_AUDIO_BRIEFING", "true").strip().lower() not in {"0", "false", "no", "off"}
+    return eat.should_send_audio(
+        run_mode if run_mode is not None else os.getenv("RUN_MODE"),
+        now=now, enabled=enabled, is_retry=is_retry,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true", help="Print briefing and TTS availability; no files/network")
     ap.add_argument("--text-only", action="store_true", help="Print briefing text and exit 0")
+    ap.add_argument("--morning-gated", action="store_true", help="Generate only inside 05:00-06:00 EAT first morning run")
     ap.add_argument("--output", default=os.getenv("AUDIO_BRIEFING_OUTPUT", str(DEFAULT_OUTPUT)))
     ap.add_argument("--voice", default=os.getenv("EDGE_TTS_VOICE", "en-US-AvaNeural"))
     ap.add_argument("--max-chars", type=int, default=MAX_CHARS)
     args = ap.parse_args(argv)
 
     try:
+        if args.morning_gated:
+            is_retry = os.getenv("MORNING_AUDIO_RETRY", "").strip().lower() in {"1", "true", "yes"}
+            if not audio_gate_allowed(is_retry=is_retry):
+                reasons = f"RUN_MODE={os.getenv('RUN_MODE','')} window={eat.eat_window()} retry={is_retry}"
+                warn(f"Audio briefing gated off ({reasons}); only 05:00-06:00 EAT first morning run. Skipping.")
+                return 0
         text = build_script(max_chars=max(200, args.max_chars))
         log(f"script_chars={len(text)}")
         if args.dry_run:

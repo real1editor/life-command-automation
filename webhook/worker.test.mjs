@@ -53,4 +53,22 @@ res = await worker.fetch(makeRequest("mock-secret", badUser), env);
 assert.equal(res.status, 403);
 assert.ok(!calls.some((c) => c.url.includes("/dispatches")));
 
+// Scheduled cron backup: dispatches morning workflow when no run exists today.
+calls.length = 0;
+const cronEnv = { ...env, GITHUB_TOKEN: "mock-dispatch-token" };
+let cronRes = await worker.scheduled({ scheduledTime: Date.parse("2026-12-20T02:00:00Z") }, cronEnv, {});
+assert.equal(cronRes.dispatched, true);
+const cronDispatch = calls.find((c) => c.url.includes("/actions/workflows/morning-command.yml/dispatches"));
+assert.ok(cronDispatch);
+const cronPayload = JSON.parse(cronDispatch.init.body);
+assert.equal(cronPayload.inputs.trigger, "cloudflare_cron");
+assert.ok(!calls.some((c) => c.url.includes("api.telegram.org")));
+
+// No token: safe no-op (no network calls).
+calls.length = 0;
+const noTokenEnv = { ...env, GITHUB_PAT: "", GITHUB_TOKEN: "", GH_DISPATCH_TOKEN: "" };
+cronRes = await worker.scheduled({ scheduledTime: Date.parse("2026-12-20T02:00:00Z") }, noTokenEnv, {});
+assert.equal(cronRes.dispatched, false);
+assert.equal(calls.length, 0);
+
 console.log("WORKER MOCK TEST OK");

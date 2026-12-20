@@ -1,0 +1,9 @@
+name = "life-command-webhook"
+main = "cloudflare-worker.js"
+compatibility_date = "2026-12-16"
+
+# Optional exact-05:00-EAT trigger backup: 02:00 UTC = 05:00 EAT.
+# Dispatches morning-command.yml via GITHUB_TOKEN/GH_DISPATCH_TOKEN/GITHUB_PAT
+# only if today's morning workflow has not already run.
+[triggers]
+crons = ["0 2 * * *"]

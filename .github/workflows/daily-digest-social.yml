@@ -2,7 +2,8 @@ name: Daily Digest & Social
 
 on:
   schedule:
-    - cron: '23 6,18 * * *'
+    # Daytime only (09:23 and 18:23 EAT); respects night mute 20:00-05:00 EAT.
+    - cron: '23 6,15 * * *'
   workflow_dispatch:
 
 permissions:
@@ -18,6 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
+      RUN_MODE: digest
+      ENABLE_AUDIO_BRIEFING: 'false'
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GOOGLE_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

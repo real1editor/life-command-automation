@@ -100,6 +100,41 @@ async function dispatchWorkflow(env, workflowFile, inputs, ref = "master") {
   return { ok: true, status: res.status };
 }
 
+function dispatchToken(env) {
+  return String((env && (env.GITHUB_TOKEN || env.GH_DISPATCH_TOKEN || env.GITHUB_PAT)) || "").trim();
+}
+
+function eatDateFromMs(ms) {
+  const d = new Date(Number(ms || Date.now()) + 3 * 3600 * 1000);
+  return d.toISOString().slice(0, 10);
+}
+
+async function morningRunAlreadyExists(env, pat, workflowFile, nowMs) {
+  const repo = env.GITHUB_REPO || "real1editor/life-command-automation";
+  const url = `${GITHUB_API}/repos/${repo}/actions/workflows/${workflowFile}/runs?per_page=10`;
+  try {
+    const res = await fetch(url, { method: "GET", headers: githubAuthHeaders(pat) });
+    if (!res.ok) return false;
+    const data = await res.json();
+    const runs = Array.isArray(data && data.workflow_runs) ? data.workflow_runs : [];
+    const today = eatDateFromMs(nowMs);
+    return runs.some((r) => r && r.created_at && eatDateFromMs(Date.parse(r.created_at)) === today);
+  } catch (e) {
+    console.log("morning run check failed", String(e));
+    return false;
+  }
+}
+
+function githubAuthHeaders(pat) {
+  return {
+    "authorization": `Bearer ${pat}`,
+    "accept": "application/vnd.github+json",
+    "content-type": "application/json",
+    "user-agent": "life-agent-telegram-webhook",
+    "x-github-api-version": "2022-11-28",
+  };
+}
+
 function parseCallbackData(data) {
   // format: <domain>:<action>:<short_id>
   const parts = String(data || "").split(":");
@@ -195,7 +230,48 @@ async function handleVoiceOrText(env, update) {
   return json({ ok: true, dispatched: true, mode: isVoice ? "voice" : "text" }, 200);
 }
 
+async function handleMorningCron(env, event) {
+  const nowMs = (event && event.scheduledTime) || Date.now();
+  const workflowFile = String((env && env.MORNING_WORKFLOW_FILE) || "morning-command.yml").trim();
+  if (!/^[A-Za-z0-9._-]+\.ya?ml$/.test(workflowFile)) {
+    return { dispatched: false, reason: "invalid_workflow" };
+  }
+  const pat = dispatchToken(env);
+  if (!pat) {
+    console.log("morning cron: no GITHUB_TOKEN/GH_DISPATCH_TOKEN/GITHUB_PAT configured; skipping dispatch");
+    return { dispatched: false, reason: "no_token" };
+  }
+  if (await morningRunAlreadyExists(env, pat, workflowFile, nowMs)) {
+    console.log("morning cron: workflow already ran today (EAT); skipping dispatch");
+    return { dispatched: false, reason: "already_ran_today" };
+  }
+  const repo = (env && env.GITHUB_REPO) || "real1editor/life-command-automation";
+  const ref = (env && env.GITHUB_REF) || "master";
+  const url = `${GITHUB_API}/repos/${repo}/actions/workflows/${workflowFile}/dispatches`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: githubAuthHeaders(pat),
+    body: JSON.stringify({ ref, inputs: { trigger: "cloudflare_cron" } }),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    console.log("morning workflow dispatch failed", res.status, text.slice(0, 300));
+    return { dispatched: false, reason: "dispatch_failed", status: res.status };
+  }
+  console.log("morning cron: dispatched", workflowFile, "on", ref);
+  return { dispatched: true, status: res.status, workflow: workflowFile };
+}
+
 export default {
+  async scheduled(event, env, ctx) {
+    try {
+      return await handleMorningCron(env, event);
+    } catch (e) {
+      console.log("morning cron fatal", String(e));
+      return { dispatched: false, reason: "worker_error" };
+    }
+  },
+
   async fetch(request, env) {
     try {
     if (request.method !== "POST") {

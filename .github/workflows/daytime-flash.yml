@@ -1,0 +1,75 @@
+name: Daytime Flash Radar
+
+on:
+  schedule:
+    # 04:30, 06:30 ... 16:30 UTC = 07:30 .. 19:30 EAT (06:00-20:00 flash window).
+    - cron: '30 4,6,8,10,12,14,16 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: repo-state-writer
+  cancel-in-progress: false
+
+jobs:
+  flash-radar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      RUN_MODE: flash
+      ENABLE_AUDIO_BRIEFING: 'false'
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      TELEGRAM_HQ_CHAT_ID: ${{ secrets.TELEGRAM_HQ_CHAT_ID }}
+      IMAP_HOST: ${{ secrets.IMAP_HOST }}
+      IMAP_USER: ${{ secrets.IMAP_USER }}
+      IMAP_PASS: ${{ secrets.IMAP_PASS }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Python deps
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+
+      - name: Fetch inputs (quiet-aware; defers previews)
+        run: python scripts/fetch_inputs.py
+
+      - name: Silent flash radar (score>=8 or urgent Gmail only; disable_notification)
+        run: python scripts/morning_command.py --mode flash
+
+      - name: Commit and push flash state updates
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data reports || true
+          if git diff --staged --quiet; then echo "No changes to commit."; exit 0; fi
+          git commit -m "chore: daytime flash radar [skip ci]"
+          bash scripts/git_push_with_rebase.sh origin "$GITHUB_REF_NAME" 4
+      - name: Failure watchdog (Telegram, quiet-hours aware)
+        if: failure()
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_WATCHDOG_CHAT_ID: ${{ secrets.TELEGRAM_WATCHDOG_CHAT_ID }}
+          TELEGRAM_DM_CHAT_ID: ${{ secrets.TELEGRAM_DM_CHAT_ID }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python scripts/failure_watchdog.py \
+            --workflow "${{ github.workflow }}" --job "flash-radar" \
+            --ref "${{ github.ref_name }}" --sha "${{ github.sha }}" \
+            --run-id "${{ github.run_id }}" \
+            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --event-name "${{ github.event_name }}" \
+            --failing-step "flash-radar (see run log)" \
+            --hint "Open the run URL and inspect the first red step logs."
+
+

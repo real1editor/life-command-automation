@@ -26,8 +26,11 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
+import eat_schedule as eat
+
 ROOT = Path(__file__).resolve().parents[1]
 STATE_FILE = ROOT / "data/.watchdog_state.json"
+TELEGRAM_STATE_FILE = ROOT / "data/.telegram_state.json"
 
 SECRET_PATTERNS = [
     re.compile(r"(bot\d+:[A-Za-z0-9_-]{20,})"),  # telegram bot token
@@ -108,6 +111,29 @@ def resolve_chat_id() -> tuple[str | None, str]:
         if val:
             return val, "TELEGRAM_CHAT_ID(fallback-enabled)"
     return None, "none"
+
+
+def queue_overnight_alert(workflow: str, message: str, key: str) -> None:
+    """Queue failure alerts during night mute (20:00-05:00 EAT) for the 05:00 package."""
+    try:
+        state = {}
+        if TELEGRAM_STATE_FILE.exists():
+            state = json.loads(TELEGRAM_STATE_FILE.read_text(encoding="utf-8") or "{}")
+        if not isinstance(state, dict):
+            state = {}
+        queue = state.get("overnight_alerts") if isinstance(state.get("overnight_alerts"), list) else []
+        if not any(isinstance(x, dict) and x.get("key") == key for x in queue):
+            queue.append({
+                "key": key,
+                "workflow": redact(workflow, 120),
+                "message": redact(message, 400),
+                "queued_at": datetime.now(timezone.utc).isoformat(),
+            })
+        state["overnight_alerts"] = queue[-50:]
+        TELEGRAM_STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        TELEGRAM_STATE_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except Exception as e:
+        warn(f"Could not queue overnight alert (non-fatal): {redact(str(e), 200)}")
 
 
 def build_run_url(args: argparse.Namespace) -> str:
@@ -249,6 +275,15 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.dry_run:
             log(f"dry-run: would send via chat source={source} (chat id redacted)")
+            print(message)
+            return 0
+
+        if eat.quiet_hours_blocked():
+            queue_overnight_alert(
+                args.workflow or os.getenv("GITHUB_WORKFLOW") or "unknown-workflow",
+                message, key,
+            )
+            log("Night mute active (20:00-05:00 EAT); failure alert queued for 05:00 Morning Command Package.")
             print(message)
             return 0
 

@@ -2,7 +2,8 @@ name: Weekly Retro
 
 on:
   schedule:
-    - cron: '17 18 * * 0'
+    # Sunday 18:17 EAT (15:17 UTC); outside night mute 20:00-05:00 EAT.
+    - cron: '17 15 * * 0'
   workflow_dispatch:
 
 permissions:

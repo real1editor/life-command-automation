@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "defaults": {
     "enabled": true,
     "max_items": 40,
@@ -25,6 +25,7 @@
     "allow_job_hints": [
       "hiring",
       "job",
+      "vacancy",
       "role",
       "contract",
       "freelance",
@@ -35,7 +36,13 @@
       "designer",
       "tester",
       "qa",
-      "editor"
+      "editor",
+      "python",
+      "react",
+      "internship",
+      "ስራ",
+      "ቅጥር",
+      "ክፍት"
     ]
   },
   "scoring": {
@@ -81,7 +88,7 @@
       "url": "https://t.me/s/some_public_job_channel",
       "platform": "Telegram",
       "track_hint": "auto",
-      "notes": "Public web preview only (https://t.me/s/<channel>)."
+      "notes": "Public web preview only (https://t.me/s/<channel>). Tier 1 channels below are fetched in a bounded rotating batch."
     },
     {
       "id": "telegram-mtproto-example",
@@ -92,5 +99,369 @@
       "track_hint": "auto",
       "notes": "GATED. Requires ENABLE_TG_CHANNEL_SCRAPER=true and local Telethon/MTProto session. ToS/account-ban risk. NEVER run in bot webhook/Cloudflare Worker. Default off."
     }
-  ]
+  ],
+  "telegram_channels": {
+    "enabled": true,
+    "type": "telegram_public",
+    "max_channels_per_run": 12,
+    "cursor_file": "data/.telegram_channel_cursor.json",
+    "request_delay_seconds": 0.4,
+    "notes": "Tier 1 auto-fetchable PUBLIC previews only (https://t.me/s/<handle>). Bounded rotating batch with state cursor covers every unique channel without rate-limiting.",
+    "channels": [
+      {"handle": "one_jobs", "url": "https://t.me/s/one_jobs"},
+      {"handle": "ethio_job_vacancy1", "url": "https://t.me/s/ethio_job_vacancy1"},
+      {"handle": "effoyjobs", "url": "https://t.me/s/effoyjobs"},
+      {"handle": "arifjobs", "url": "https://t.me/s/arifjobs"},
+      {"handle": "HalalJobsEth", "url": "https://t.me/s/HalalJobsEth"},
+      {"handle": "tech_revolution_world", "url": "https://t.me/s/tech_revolution_world"},
+      {"handle": "ethiourgentjob", "url": "https://t.me/s/ethiourgentjob"},
+      {"handle": "afriworkamharic", "url": "https://t.me/s/afriworkamharic"},
+      {"handle": "freelance_ethio", "url": "https://t.me/s/freelance_ethio"},
+      {"handle": "josad_software", "url": "https://t.me/s/josad_software"},
+      {"handle": "CareerBridgeEthiopiaJobs", "url": "https://t.me/s/CareerBridgeEthiopiaJobs"},
+      {"handle": "informationnegari", "url": "https://t.me/s/informationnegari"},
+      {"handle": "Ethiojobshubs", "url": "https://t.me/s/Ethiojobshubs"},
+      {"handle": "mikijobsmj", "url": "https://t.me/s/mikijobsmj"},
+      {"handle": "careerbridgeethiopiacommunity", "url": "https://t.me/s/careerbridgeethiopiacommunity"},
+      {"handle": "hahujobs", "url": "https://t.me/s/hahujobs"},
+      {"handle": "hahujobsforfreshgraduates", "url": "https://t.me/s/hahujobsforfreshgraduates"},
+      {"handle": "findmyremote_fullstack", "url": "https://t.me/s/findmyremote_fullstack"},
+      {"handle": "melaman1388138", "url": "https://t.me/s/melaman1388138"},
+      {"handle": "geezjobs_ethiopia", "url": "https://t.me/s/geezjobs_ethiopia"},
+      {"handle": "bellanawit", "url": "https://t.me/s/bellanawit"},
+      {"handle": "fanajobs", "url": "https://t.me/s/fanajobs"},
+      {"handle": "Ethojobvacancy", "url": "https://t.me/s/Ethojobvacancy"},
+      {"handle": "vacancy3", "url": "https://t.me/s/vacancy3"},
+      {"handle": "WeDrream", "url": "https://t.me/s/WeDrream"},
+      {"handle": "gwejobs", "url": "https://t.me/s/gwejobs"},
+      {"handle": "Kall_Amen", "url": "https://t.me/s/Kall_Amen"},
+      {"handle": "Lominfree", "url": "https://t.me/s/Lominfree"},
+      {"handle": "remotejobshg", "url": "https://t.me/s/remotejobshg"},
+      {"handle": "HalalDigitalNetwork", "url": "https://t.me/s/HalalDigitalNetwork"},
+      {"handle": "tikusjobs", "url": "https://t.me/s/tikusjobs"},
+      {"handle": "infopluscallcenter", "url": "https://t.me/s/infopluscallcenter"},
+      {"handle": "stableonlinejob22", "url": "https://t.me/s/stableonlinejob22"},
+      {"handle": "opportunityspotter", "url": "https://t.me/s/opportunityspotter"},
+      {"handle": "ethioo_link", "url": "https://t.me/s/ethioo_link"},
+      {"handle": "etubersjobs", "url": "https://t.me/s/etubersjobs"},
+      {"handle": "BeleqetJobsAmaharic", "url": "https://t.me/s/BeleqetJobsAmaharic"},
+      {"handle": "Maroset", "url": "https://t.me/s/Maroset"},
+      {"handle": "abrenjobs", "url": "https://t.me/s/abrenjobs"},
+      {"handle": "enatjobs21", "url": "https://t.me/s/enatjobs21"},
+      {"handle": "jobhealet", "url": "https://t.me/s/jobhealet"},
+      {"handle": "RiseRecruits", "url": "https://t.me/s/RiseRecruits"}
+    ]
+  },
+  "platform_radar": {
+    "enabled": true,
+    "mode": "manual_assisted",
+    "notes": "Tier 2 login/anti-bot platforms: NEVER scrape behind logins. Morning Command Package emits curated direct-check links + skill-angle prompts only.",
+    "groups": [
+      {
+        "id": "engineering-ai-remote",
+        "label": "Engineering / AI / Remote",
+        "platforms": [
+          {
+            "id": "linkedin",
+            "name": "LinkedIn",
+            "url": "https://www.linkedin.com/jobs/",
+            "skill_angle": "Filter Full-Stack/Next.js/Supabase + AI automation roles; save 1 high-fit post for manual tailoriing.",
+            "tracks": ["fullstack-web", "ai-rag-automation"]
+          },
+          {
+            "id": "upwork",
+            "name": "Upwork",
+            "url": "https://www.upwork.com/nx/search/jobs/?q=ai%20automation",
+            "skill_angle": "Search 'Next.js Supabase', 'Python automation', 'RAG chatbot'; send 1 tailored proposal.",
+            "tracks": ["fullstack-web", "python-automation", "ai-ml-data"]
+          },
+          {
+            "id": "fiverr",
+            "name": "Fiverr",
+            "url": "https://www.fiverr.com/",
+            "skill_angle": "Check buyer requests / edit your gigs around AI automation, Next.js fixes, and short-form video.",
+            "tracks": ["fullstack-web", "video-editing"]
+          },
+          {
+            "id": "freelancer",
+            "name": "Freelancer",
+            "url": "https://www.freelancer.com/jobs/",
+            "skill_angle": "Bid on 1 Python/FastAPI or Next.js job with a concrete proof link (manual only).",
+            "tracks": ["python-automation", "fullstack-web"]
+          },
+          {
+            "id": "wellfound",
+            "name": "Wellfound",
+            "url": "https://wellfound.com/jobs",
+            "skill_angle": "Look for early-stage full-stack/AI generalist roles; note 1 founder message angle.",
+            "tracks": ["fullstack-web", "ai-rag-automation"]
+          },
+          {
+            "id": "remoteok",
+            "name": "RemoteOK (AI jobs)",
+            "url": "https://remoteok.com/remote-ai-jobs",
+            "skill_angle": "Scan remote AI/LLM automation roles; pick 1 match for manual application.",
+            "tracks": ["ai-ml-data", "python-automation"]
+          },
+          {
+            "id": "weworkremotely",
+            "name": "WeWorkRemotely",
+            "url": "https://weworkremotely.com/",
+            "skill_angle": "Check programming + full-stack categories; log 1 role with salary/stack fit.",
+            "tracks": ["fullstack-web", "python-automation"]
+          },
+          {
+            "id": "himalayas",
+            "name": "Himalayas",
+            "url": "https://himalayas.app/jobs",
+            "skill_angle": "Search remote AI automation / full-stack; bookmark 1 strong fit.",
+            "tracks": ["fullstack-web", "ai-rag-automation"]
+          },
+          {
+            "id": "djinni",
+            "name": "Djinni",
+            "url": "https://djinni.co/jobs/",
+            "skill_angle": "Check Python/FastAPI and AI roles; note rate range and missing skills.",
+            "tracks": ["python-automation", "ai-ml-data"]
+          },
+          {
+            "id": "indeed",
+            "name": "Indeed",
+            "url": "https://www.indeed.com/jobs?q=python+automation+remote",
+            "skill_angle": "Scan remote Python automation / QA postings; save 1 for manual apply.",
+            "tracks": ["python-automation", "qa-testing"]
+          },
+          {
+            "id": "fuzu",
+            "name": "Fuzu",
+            "url": "https://www.fuzu.com/jobs",
+            "skill_angle": "Check regional (East Africa) tech/QA/remote roles; log deadlines.",
+            "tracks": ["qa-testing", "python-automation"]
+          },
+          {
+            "id": "unstop",
+            "name": "Unstop",
+            "url": "https://unstop.com/jobs",
+            "skill_angle": "Look for hackathons/assessments that double as hiring funnels; pick 1.",
+            "tracks": ["fullstack-web", "ai-rag-automation"]
+          },
+          {
+            "id": "github-issues-bounties",
+            "name": "GitHub Issues / Bounties",
+            "url": "https://github.com/issues?q=is%3Aissue+is%3Aopen+label%3Abounty",
+            "skill_angle": "Find 1 small Python/Next.js bounty you can finish in <=2 hours; draft approach before claiming.",
+            "tracks": ["python-automation", "fullstack-web"]
+          },
+          {
+            "id": "huggingface",
+            "name": "Hugging Face",
+            "url": "https://huggingface.co/jobs",
+            "skill_angle": "Check AI/ML roles or open-source contribution threads; pick 1 relevant to RAG/agents.",
+            "tracks": ["ai-ml-data"]
+          },
+          {
+            "id": "kaggle",
+            "name": "Kaggle",
+            "url": "https://www.kaggle.com/competitions",
+            "skill_angle": "Scan active competitions for a small CV/NLP task to add proof-of-work.",
+            "tracks": ["ai-ml-data"]
+          },
+          {
+            "id": "yc-work-at-a-startup",
+            "name": "YC Work at a Startup",
+            "url": "https://www.workatastartup.com/jobs",
+            "skill_angle": "Find 1 startup role matching full-stack/AI automation; check founding-engineer fit.",
+            "tracks": ["fullstack-web", "ai-rag-automation"]
+          }
+        ]
+      },
+      {
+        "id": "ai-data-qa-localization",
+        "label": "AI Data / QA / Annotation / Localization",
+        "platforms": [
+          {
+            "id": "utest",
+            "name": "uTest",
+            "url": "https://www.utest.com/",
+            "skill_angle": "Check available test cycles; apply with QA/mobile testing profile and clean bug-report sample.",
+            "tracks": ["qa-testing"]
+          },
+          {
+            "id": "mindrift",
+            "name": "Mindrift (Toloka)",
+            "url": "https://mindrift.ai/",
+            "alt_url": "https://mindrift.toloka.ai/",
+            "skill_angle": "Check AI trainer/annotation projects; apply only if pay/task fits engineering or QA time.",
+            "tracks": ["ai-ml-data", "qa-testing"]
+          },
+          {
+            "id": "toloka",
+            "name": "Toloka",
+            "url": "https://toloka.ai/",
+            "skill_angle": "Review open data/annotation tasks; prioritize coding/QA/AI evaluation tasks over micro-taps.",
+            "tracks": ["ai-ml-data"]
+          },
+          {
+            "id": "sigma-ai",
+            "name": "Sigma AI",
+            "url": "https://careers.sigma.ai/",
+            "skill_angle": "Check AI data/annotation/language roles; note remote eligibility and pay.",
+            "tracks": ["ai-ml-data"]
+          },
+          {
+            "id": "appen",
+            "name": "Appen",
+            "url": "https://connect.appen.com/",
+            "skill_angle": "Check AI evaluation / localization projects; skip low-pay bulk tasks.",
+            "tracks": ["ai-ml-data"]
+          },
+          {
+            "id": "clickworker",
+            "name": "Clickworker",
+            "url": "https://www.clickworker.com/",
+            "skill_angle": "Only check text/QA/AI evaluation tasks that build a portfolio; skip low-ROI microtasks.",
+            "tracks": ["ai-ml-data", "qa-testing"]
+          },
+          {
+            "id": "proz",
+            "name": "ProZ",
+            "url": "https://www.proz.com/",
+            "skill_angle": "Check English <-> Amharic/localization or technical translation pairs; manual quotes only.",
+            "tracks": ["general-gigs"]
+          },
+          {
+            "id": "italki",
+            "name": "italki",
+            "url": "https://www.italki.com/",
+            "skill_angle": "Explore language tutoring/community opportunities if it fits a 25-min weekly slot.",
+            "tracks": ["general-gigs"]
+          },
+          {
+            "id": "gotranscript",
+            "name": "GoTranscript",
+            "url": "https://gotranscript.com/",
+            "skill_angle": "Check transcription/QA test; only pursue if hourly rate beats skill work.",
+            "tracks": ["general-gigs"]
+          },
+          {
+            "id": "edge-program",
+            "name": "EDGE Program (proTrack)",
+            "url": "https://edgeprogram.protrack.et/",
+            "skill_angle": "Check EDGE/R&D group tasks and deadlines; treat as MONEY_CLIENT when assigned.",
+            "tracks": ["ai-ml-data", "python-automation"]
+          },
+          {
+            "id": "randd-group",
+            "name": "R&D Group",
+            "url": "https://randd-group.com/",
+            "skill_angle": "Check R&D project/task boards; respond to any EDGE assignment manually.",
+            "tracks": ["ai-ml-data", "python-automation"]
+          }
+        ]
+      },
+      {
+        "id": "local-regional-creator",
+        "label": "Local / Regional / Creator & Monetization",
+        "platforms": [
+          {
+            "id": "arifget",
+            "name": "Arifget",
+            "url": "https://arifget.com/",
+            "skill_angle": "Check local freelance/remote requests; pitch a small fixed-scope web/automation fix.",
+            "tracks": ["fullstack-web", "python-automation"]
+          },
+          {
+            "id": "share-com-et",
+            "name": "Share.com.et",
+            "url": "https://share.com.et/",
+            "skill_angle": "Scan local gigs/collabs; pick one that matches your public portfolio.",
+            "tracks": ["general-gigs", "video-editing"]
+          },
+          {
+            "id": "fetroader",
+            "name": "Fetroader",
+            "url": "https://fetroader.com/",
+            "skill_angle": "Check regional opportunities; note 1 lead or deadline worth a manual follow-up.",
+            "tracks": ["general-gigs"]
+          },
+          {
+            "id": "teftef",
+            "name": "Teftef",
+            "url": "https://teftef.space/",
+            "skill_angle": "Check tech/creative opportunities or collaborations; pick 1 concrete next step.",
+            "tracks": ["general-gigs", "video-editing"]
+          },
+          {
+            "id": "timeticket",
+            "name": "Timeticket",
+            "url": "https://timeticket.et/",
+            "skill_angle": "Check local event/ticketing/creative opportunities; only pursue if it supports monetization.",
+            "tracks": ["general-gigs", "video-editing"]
+          },
+          {
+            "id": "telega-io",
+            "name": "Telega.io (@sarfzmp orders)",
+            "url": "https://telega.io/order_channels",
+            "skill_angle": "Check orders/requirements for @sarfzmp creative/video channel; reply/quote manually only.",
+            "tracks": ["video-creative"]
+          },
+          {
+            "id": "draft2digital",
+            "name": "Draft2Digital",
+            "url": "https://www.draft2digital.com/",
+            "skill_angle": "Check publishing/digital-product distribution for @sarfzmp creative workbooks or guides.",
+            "tracks": ["video-creative"]
+          },
+          {
+            "id": "ideogram",
+            "name": "Ideogram",
+            "url": "https://ideogram.ai/",
+            "skill_angle": "Generate 1-2 thumbnail/brand visuals for @sarfzmp content; keep usage rights in mind.",
+            "tracks": ["video-creative"]
+          },
+          {
+            "id": "silencio",
+            "name": "Silencio",
+            "url": "https://silencio.network/",
+            "alt_url": "https://ai.silencio.store/",
+            "skill_angle": "Check creator/AI store opportunities; only pursue if it fits @sarfzmp offer.",
+            "tracks": ["video-creative"]
+          },
+          {
+            "id": "terac",
+            "name": "Terac",
+            "url": "https://terac.com/",
+            "skill_angle": "Check creator/UGC/video opportunities; apply only to briefs matching your editing niche.",
+            "tracks": ["video-creative"]
+          }
+        ]
+      }
+    ],
+    "low_roi_optional": [
+      {
+        "id": "paidwork",
+        "name": "Paidwork",
+        "url": "https://paidwork.com/",
+        "tags": ["low_roi_optional"],
+        "priority": "low",
+        "skill_angle": "Optional micro-earn only if spare time; never crowd out engineering/AI/video leads."
+      },
+      {
+        "id": "cpx-research",
+        "name": "CPX Research",
+        "url": "https://cpx-research.com/",
+        "tags": ["low_roi_optional"],
+        "priority": "low",
+        "skill_angle": "Optional surveys only; stop if hourly ROI is low."
+      },
+      {
+        "id": "surveoo",
+        "name": "Surveoo",
+        "url": "https://surveoo.com/",
+        "tags": ["low_roi_optional"],
+        "priority": "low",
+        "skill_angle": "Optional surveys only; never interrupt deep work or high-skill applications."
+      }
+    ]
+  }
 }

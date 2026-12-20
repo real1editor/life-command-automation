@@ -58,11 +58,17 @@ Each track has its own profile and is handled separately (no cross-track claim l
 - `.opencode/agents/qa-reviewer.md` (subagent, read-only) - blocks hallucinations, checks word limits.
 
 ## What runs automatically (when configured)
-| Workflow | Schedule (UTC) | What it does |
-|---|---|---|
-| `life-focus-coach.yml` | `07 5,11,17 * * *` | Fetch inputs, build focus report, LLM check-in, Telegram checklist, commit `data/` + `reports/` |
-| `job-scout.yml` | `17 */3 * * *` | Fetch feeds/emails, score New jobs, draft >=7, QA, Telegram alerts, commit |
-| `daily-digest-social.yml` | `23 6,18 * * *` | Email digest + process Pending content, QA, Telegram post, Buffer queue, commit |
+| Workflow | Schedule (UTC) | EAT local | What it does |
+|---|---|---|---|
+| `morning-command.yml` | `55 1 * * *` | 04:55 -> 05:00-06:00 | Morning Command Package: battle plan, carryover, overnight job/Gmail triage, approval cards, platform radar, idempotent per EAT date |
+| `daytime-flash.yml` | `30 4,6,8,10,12,14,16 * * *` | 07:30-19:30 | Silent Flash Radar: only score>=8 job or urgent Gmail, `disable_notification: true` |
+| `life-focus-coach.yml` | `7 5,11,16 * * *` | 08:07-19:07 | Fetch inputs, build focus report, LLM check-in, Telegram checklist, commit `data/` + `reports/` |
+| `job-scout.yml` | `17 4,7,10,13,16 * * *` | 07:17-19:17 | Fetch feeds/emails, score New jobs, draft >=7, silent flash alerts, commit |
+| `daily-digest-social.yml` | `23 6,15 * * *` | 09:23, 18:23 | Email digest + process Pending content, QA, HQ preview, Buffer draft-only, commit |
+
+**Hard quiet hours (EAT):** Morning window `05:00-06:00`, Flash window `06:00-20:00`, Night mute `20:00-05:00` (zero outbound Telegram pings; overnight items queue into the 05:00 package). Audio briefings only run in the morning window on the first morning run (`ENABLE_AUDIO_BRIEFING=true`).
+**Configs:** `data/job-sources.example.json` & `data/social-channels.example.json` are public schemas; local `data/job-sources.json` / `data/social-channels.json` stay gitignored with example fallback in CI. `data/horizons.json` is the public-safe life-goal brain.
+**Batch 3 safety:** Tier-1 public Telegram channels fetch in bounded rotating batches (12/run). Tier-2 platforms (logins/anti-bot) are manual-check links only. Gmail triage buckets `MONEY_CLIENT`, `INTERVIEW_INVITE`, `LEARNING_GRANT`, `NOISE_DROP` (noise dropped before alerting). `low_roi_optional` sites never crowd out high-skill leads. Never auto-apply, never auto-send email, never auto-publish social.
 
 You can also run any workflow manually via **Actions -> workflow -> Run workflow** (`workflow_dispatch`).
 

@@ -4,6 +4,8 @@
     "draft_only": true,
     "require_hq_preview": true,
     "never_auto_publish": true,
+    "direct_publish_on_approve_env": "TELEGRAM_DIRECT_PUBLISH_ON_APPROVE",
+    "direct_publish_hq_only": true,
     "max_posts_per_run": 1
   },
   "niche": {

@@ -555,5 +555,161 @@ class Batch3MorningFlashTests(unittest.TestCase):
         self.assertEqual(calls, [])
 
 
+    def test_direct_telegram_publish_default_off_keeps_draft_approved(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "data").mkdir()
+            queue = root / "data/content-queue.csv"
+            queue.write_text(CONTENT_HEADER + "2026-12-20,ai-ml-data,Direct publish topic,,li,ig,TG direct text,NotQueued,Drafted\n", encoding="utf-8")
+            row = {"Date": "2026-12-20", "Topic or Certificate": "Direct publish topic", "Telegram Text": "TG direct text"}
+            sid = cb.short_id(cb._content_key(row))
+            state = root / "data/.telegram_state.json"
+            state.write_text(json.dumps({"social_action_map": {sid: {"key": cb._content_key(row)}}}), encoding="utf-8")
+            calls = []
+            old_q, old_s, old_open = cb.CONTENT_QUEUE, cb.STATE_FILE, cb.urllib.request.urlopen
+            cb.CONTENT_QUEUE, cb.STATE_FILE = queue, state
+            cb.urllib.request.urlopen = lambda *a, **k: calls.append(a)
+            keys = ("TELEGRAM_DIRECT_PUBLISH_ON_APPROVE", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHANNEL_ID", "TELEGRAM_HQ_CHAT_ID")
+            old_env = {k: os.environ.get(k) for k in keys}
+            os.environ.pop("TELEGRAM_DIRECT_PUBLISH_ON_APPROVE", None)
+            os.environ.update({"TELEGRAM_BOT_TOKEN": "tok", "TELEGRAM_CHANNEL_ID": "@as_hakimo", "TELEGRAM_HQ_CHAT_ID": "hq-chat"})
+            try:
+                self.assertTrue(cb.handle_social("approve", sid, "hq-chat"))
+                rows = cb.read_csv(queue)
+                self.assertEqual(rows[0]["Status"], "Approved")
+                self.assertEqual(rows[0]["Buffer Status"], "ApprovedByTelegram")
+                self.assertEqual(calls, [])
+            finally:
+                cb.CONTENT_QUEUE, cb.STATE_FILE, cb.urllib.request.urlopen = old_q, old_s, old_open
+                for k, v in old_env.items():
+                    if v is None: os.environ.pop(k, None)
+                    else: os.environ[k] = v
+
+
+    def test_direct_telegram_publish_only_from_hq_when_opt_in(self):
+        class Resp:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return b'{"ok":true}'
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "data").mkdir()
+            queue = root / "data/content-queue.csv"
+            queue.write_text(CONTENT_HEADER + "2026-12-20,ai-ml-data,HQ publish topic,,li,ig,HQ direct text,NotQueued,Drafted\n", encoding="utf-8")
+            row = {"Date": "2026-12-20", "Topic or Certificate": "HQ publish topic", "Telegram Text": "HQ direct text"}
+            sid = cb.short_id(cb._content_key(row))
+            state = root / "data/.telegram_state.json"
+            state.write_text(json.dumps({"social_action_map": {sid: {"key": cb._content_key(row)}}}), encoding="utf-8")
+            calls = []
+            old_q, old_s, old_open = cb.CONTENT_QUEUE, cb.STATE_FILE, cb.urllib.request.urlopen
+            cb.CONTENT_QUEUE, cb.STATE_FILE = queue, state
+            cb.urllib.request.urlopen = lambda req, timeout=20: (calls.append(req), Resp())[1]
+            keys = ("TELEGRAM_DIRECT_PUBLISH_ON_APPROVE", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHANNEL_ID", "TELEGRAM_HQ_CHAT_ID")
+            old_env = {k: os.environ.get(k) for k in keys}
+            os.environ.update({"TELEGRAM_DIRECT_PUBLISH_ON_APPROVE": "true", "TELEGRAM_BOT_TOKEN": "tok", "TELEGRAM_CHANNEL_ID": "@as_hakimo", "TELEGRAM_HQ_CHAT_ID": "hq-chat"})
+            try:
+                self.assertTrue(cb.handle_social("approve", sid, "hq-chat"))
+                rows = cb.read_csv(queue)
+                self.assertEqual(rows[0]["Status"], "Posted")
+                self.assertEqual(rows[0]["Buffer Status"], "TelegramDirectPublished")
+                self.assertEqual(len(calls), 1)
+                body = calls[0].data.decode()
+                self.assertIn("sendMessage", calls[0].full_url)
+                self.assertIn("as_hakimo", body)
+                self.assertIn("HQ+direct+text", body)
+                self.assertNotIn("LinkedIn", body)
+            finally:
+                cb.CONTENT_QUEUE, cb.STATE_FILE, cb.urllib.request.urlopen = old_q, old_s, old_open
+                for k, v in old_env.items():
+                    if v is None: os.environ.pop(k, None)
+                    else: os.environ[k] = v
+
+
+    def test_direct_telegram_publish_ignores_non_hq_approval(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "data").mkdir()
+            queue = root / "data/content-queue.csv"
+            queue.write_text(CONTENT_HEADER + "2026-12-20,ai-ml-data,Non HQ topic,,li,ig,Non HQ text,NotQueued,Drafted\n", encoding="utf-8")
+            row = {"Date": "2026-12-20", "Topic or Certificate": "Non HQ topic", "Telegram Text": "Non HQ text"}
+            sid = cb.short_id(cb._content_key(row))
+            state = root / "data/.telegram_state.json"
+            state.write_text(json.dumps({"social_action_map": {sid: {"key": cb._content_key(row)}}}), encoding="utf-8")
+            calls = []
+            old_q, old_s, old_open = cb.CONTENT_QUEUE, cb.STATE_FILE, cb.urllib.request.urlopen
+            cb.CONTENT_QUEUE, cb.STATE_FILE = queue, state
+            cb.urllib.request.urlopen = lambda *a, **k: calls.append(a)
+            keys = ("TELEGRAM_DIRECT_PUBLISH_ON_APPROVE", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHANNEL_ID", "TELEGRAM_HQ_CHAT_ID")
+            old_env = {k: os.environ.get(k) for k in keys}
+            os.environ.update({"TELEGRAM_DIRECT_PUBLISH_ON_APPROVE": "true", "TELEGRAM_BOT_TOKEN": "tok", "TELEGRAM_CHANNEL_ID": "@as_hakimo", "TELEGRAM_HQ_CHAT_ID": "hq-chat"})
+            try:
+                self.assertTrue(cb.handle_social("approve", sid, "other-chat"))
+                self.assertEqual(cb.read_csv(queue)[0]["Status"], "Approved")
+                self.assertEqual(calls, [])
+            finally:
+                cb.CONTENT_QUEUE, cb.STATE_FILE, cb.urllib.request.urlopen = old_q, old_s, old_open
+                for k, v in old_env.items():
+                    if v is None: os.environ.pop(k, None)
+                    else: os.environ[k] = v
+
+
+    def test_callback_main_wires_hq_chat_for_repository_dispatch(self):
+        class Resp:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return b'{"ok":true}'
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td); (root / "data").mkdir()
+            queue = root / "data/content-queue.csv"
+            queue.write_text(CONTENT_HEADER + "2026-12-20,ai-ml-data,Main topic,,li,ig,Main TG text,NotQueued,Drafted\n", encoding="utf-8")
+            row = {"Date": "2026-12-20", "Topic or Certificate": "Main topic", "Telegram Text": "Main TG text"}
+            sid = cb.short_id(cb._content_key(row))
+            state = root / "data/.telegram_state.json"
+            state.write_text(json.dumps({"social_action_map": {sid: {"key": cb._content_key(row)}}}), encoding="utf-8")
+            old = (cb.CONTENT_QUEUE, cb.STATE_FILE, cb.urllib.request.urlopen)
+            cb.CONTENT_QUEUE, cb.STATE_FILE = queue, state
+            cb.urllib.request.urlopen = lambda req, timeout=20: Resp()
+            keys = ("CALLBACK_PAYLOAD_JSON", "CALLBACK_EVENT_NAME", "TELEGRAM_DIRECT_PUBLISH_ON_APPROVE", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHANNEL_ID", "TELEGRAM_HQ_CHAT_ID")
+            old_env = {k: os.environ.get(k) for k in keys}
+            os.environ.update({"CALLBACK_PAYLOAD_JSON": json.dumps({"domain": "social", "action": "approve", "id": sid, "telegram": {"chat_id": "hq-chat"}}), "CALLBACK_EVENT_NAME": "repository_dispatch", "TELEGRAM_DIRECT_PUBLISH_ON_APPROVE": "true", "TELEGRAM_BOT_TOKEN": "tok", "TELEGRAM_CHANNEL_ID": "@as_hakimo", "TELEGRAM_HQ_CHAT_ID": "hq-chat"})
+            try:
+                self.assertEqual(cb.main(), 0)
+                self.assertEqual(cb.read_csv(queue)[0]["Status"], "Posted")
+            finally:
+                cb.CONTENT_QUEUE, cb.STATE_FILE, cb.urllib.request.urlopen = old
+                for k, v in old_env.items():
+                    if v is None: os.environ.pop(k, None)
+                    else: os.environ[k] = v
+
+
+    def test_callback_main_blocks_direct_publish_on_workflow_dispatch(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td); (root / "data").mkdir()
+            queue = root / "data/content-queue.csv"
+            queue.write_text(CONTENT_HEADER + "2026-12-20,ai-ml-data,Forge topic,,li,ig,Forge TG text,NotQueued,Drafted\n", encoding="utf-8")
+            row = {"Date": "2026-12-20", "Topic or Certificate": "Forge topic", "Telegram Text": "Forge TG text"}
+            sid = cb.short_id(cb._content_key(row))
+            state = root / "data/.telegram_state.json"
+            state.write_text(json.dumps({"social_action_map": {sid: {"key": cb._content_key(row)}}}), encoding="utf-8")
+            calls = []
+            old = (cb.CONTENT_QUEUE, cb.STATE_FILE, cb.urllib.request.urlopen)
+            cb.CONTENT_QUEUE, cb.STATE_FILE = queue, state
+            cb.urllib.request.urlopen = lambda *a, **k: calls.append(a)
+            keys = ("CALLBACK_PAYLOAD_JSON", "CALLBACK_EVENT_NAME", "TELEGRAM_DIRECT_PUBLISH_ON_APPROVE", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHANNEL_ID", "TELEGRAM_HQ_CHAT_ID")
+            old_env = {k: os.environ.get(k) for k in keys}
+            os.environ.update({"CALLBACK_PAYLOAD_JSON": json.dumps({"domain": "social", "action": "approve", "id": sid, "telegram": {"chat_id": "hq-chat"}}), "CALLBACK_EVENT_NAME": "workflow_dispatch", "TELEGRAM_DIRECT_PUBLISH_ON_APPROVE": "true", "TELEGRAM_BOT_TOKEN": "tok", "TELEGRAM_CHANNEL_ID": "@as_hakimo", "TELEGRAM_HQ_CHAT_ID": "hq-chat"})
+            try:
+                self.assertEqual(cb.main(), 0)
+                self.assertEqual(cb.read_csv(queue)[0]["Status"], "Approved")
+                self.assertEqual(calls, [])
+            finally:
+                cb.CONTENT_QUEUE, cb.STATE_FILE, cb.urllib.request.urlopen = old
+                for k, v in old_env.items():
+                    if v is None: os.environ.pop(k, None)
+                    else: os.environ[k] = v
+
+
 if __name__ == "__main__":
     unittest.main()

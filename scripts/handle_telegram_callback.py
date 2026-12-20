@@ -19,6 +19,9 @@ import json
 import os
 import re
 import sys
+import urllib.error
+import urllib.parse
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -329,7 +332,52 @@ def _content_key(row: dict[str, str]) -> str:
     return ((row.get("Date") or "") + "|" + (row.get("Topic or Certificate") or "") + "|" + ((row.get("Telegram Text") or "")[:60])).strip()
 
 
-def handle_social(action: str, item_id: str) -> bool:
+def direct_publish_enabled() -> bool:
+    return os.getenv("TELEGRAM_DIRECT_PUBLISH_ON_APPROVE", "false").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def approval_from_hq(source_chat_id: str | None) -> bool:
+    # Match send_telegram HQ preview target (TELEGRAM_HQ_CHAT_ID, fallback TELEGRAM_CHAT_ID),
+    # but never accept the public channel id or a missing target.
+    hq = (os.getenv("TELEGRAM_HQ_CHAT_ID") or "").strip() or (os.getenv("TELEGRAM_CHAT_ID") or "").strip()
+    public = (os.getenv("TELEGRAM_CHANNEL_ID") or "").strip()
+    src = str(source_chat_id or "").strip()
+    if not hq or not src or (public and hq == public):
+        return False
+    return hq == src
+
+
+def publish_social_to_telegram(row: dict[str, str]) -> tuple[bool, str]:
+    """Publish one approved social draft to TELEGRAM_CHANNEL_ID. Never Buffer."""
+    token = (os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
+    channel = (os.getenv("TELEGRAM_CHANNEL_ID") or "").strip()
+    text = (row.get("Telegram Text") or "").strip()
+    if not token or not channel:
+        warn("Direct publish skipped: TELEGRAM_BOT_TOKEN or TELEGRAM_CHANNEL_ID missing.")
+        return False, "missing_env"
+    if not text:
+        warn("Direct publish skipped: empty Telegram Text.")
+        return False, "empty_text"
+    payload = urllib.parse.urlencode({
+        "chat_id": channel,
+        "text": text[:4000],
+        "disable_web_page_preview": "true",
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        f"https://api.telegram.org/bot{token}/sendMessage",
+        data=payload,
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            if 200 <= resp.status < 300:
+                return True, "ok"
+            return False, f"http_{resp.status}"
+    except Exception as e:
+        return False, str(e)[:200]
+
+
+def handle_social(action: str, item_id: str, source_chat_id: str | None = None, allow_direct_publish: bool = True) -> bool:
     state = load_json(STATE_FILE)
     smap = state.get("social_action_map", {}) if isinstance(state.get("social_action_map"), dict) else {}
     meta = smap.get(item_id, {}) if isinstance(smap.get(item_id), dict) else {}
@@ -364,6 +412,19 @@ def handle_social(action: str, item_id: str) -> bool:
         bs = (row.get("Buffer Status") or "").strip()
         if not bs or bs.lower() == "notqueued":
             row["Buffer Status"] = "ApprovedByTelegram"
+        if direct_publish_enabled():
+            if not allow_direct_publish:
+                log("Direct publish ignored: only repository_dispatch (verified Telegram callback) may publish; draft stays Approved.")
+            elif not approval_from_hq(source_chat_id):
+                log("Direct publish opt-in ignored: approve did not originate in TELEGRAM_HQ_CHAT_ID; draft stays Approved.")
+            else:
+                ok, info = publish_social_to_telegram(row)
+                if ok:
+                    row["Status"] = "Posted"
+                    row["Buffer Status"] = "TelegramDirectPublished"
+                    log(f"Approved draft published directly to Telegram channel (id={item_id}).")
+                else:
+                    warn(f"Direct Telegram publish failed ({info}); draft stays Approved, not retried automatically.")
     elif action == "skip":
         bs = (row.get("Buffer Status") or "").strip()
         if status in {"skipped", "posted", "queued", "draftedinbuffer"} or bs.startswith(
@@ -426,7 +487,10 @@ def main() -> int:
     elif domain == "job":
         changed = handle_job(action, item_id)
     elif domain == "social":
-        changed = handle_social(action, item_id)
+        tg_meta = payload.get("telegram") if isinstance(payload.get("telegram"), dict) else {}
+        event_name = (os.getenv("CALLBACK_EVENT_NAME") or "repository_dispatch").strip().lower()
+        allow_direct = event_name == "repository_dispatch"
+        changed = handle_social(action, item_id, str(tg_meta.get("chat_id") or ""), allow_direct)
     else:
         warn(f"Unknown callback domain: {domain}")
         # still mark processed to avoid loops on bad payloads

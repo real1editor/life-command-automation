@@ -23,6 +23,11 @@ jobs:
     timeout-minutes: 10
     env:
       CALLBACK_PAYLOAD_JSON: ${{ github.event_name == 'repository_dispatch' && toJson(github.event.client_payload) || inputs.payload_json }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+      TELEGRAM_HQ_CHAT_ID: ${{ secrets.TELEGRAM_HQ_CHAT_ID }}
+      TELEGRAM_DIRECT_PUBLISH_ON_APPROVE: ${{ vars.TELEGRAM_DIRECT_PUBLISH_ON_APPROVE || 'false' }}
+      CALLBACK_EVENT_NAME: ${{ github.event_name }}
 
     steps:
       - name: Checkout

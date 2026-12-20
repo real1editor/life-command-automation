@@ -22,6 +22,7 @@ import csv
 import hashlib
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.parse
@@ -77,8 +78,16 @@ def write_csv(path: Path, rows: list[dict[str, str]]) -> None:
             w.writerow({h: (r.get(h) or "") for h in headers})
 
 
+def sanitize_telegram_text(text: str) -> str:
+    """Remove raw Markdown markers that render poorly in plain Telegram text."""
+    s = (text or "").replace("\r\n", "\n")
+    s = re.sub(r"^\s{0,3}#{1,6}\s+", "", s, flags=re.MULTILINE)
+    s = s.replace("**", "").replace("__", "")
+    return s.strip()
+
+
 def chunk(text: str, limit: int = 3800) -> list[str]:
-    text = (text or "").strip()
+    text = sanitize_telegram_text(text)
     if not text:
         return []
     parts = []
@@ -108,22 +117,22 @@ def short_id(value: str, length: int = 16) -> str:
 
 def focus_keyboard(item_id: str) -> dict:
     return {"inline_keyboard": [[
-        {"text": "? Done", "callback_data": _cb("focus", "done", item_id)},
-        {"text": "? Snooze 2h", "callback_data": _cb("focus", "snooze", item_id)},
+        {"text": "✅ Done", "callback_data": _cb("focus", "done", item_id)},
+        {"text": "⏰ Snooze 2h", "callback_data": _cb("focus", "snooze", item_id)},
     ]]}
 
 
 def job_keyboard(item_id: str) -> dict:
     return {"inline_keyboard": [[
-        {"text": "?? Apply / Draft", "callback_data": _cb("job", "apply", item_id)},
-        {"text": "??? Ignore", "callback_data": _cb("job", "ignore", item_id)},
+        {"text": "🚀 Apply / Draft", "callback_data": _cb("job", "apply", item_id)},
+        {"text": "🗑️ Ignore", "callback_data": _cb("job", "ignore", item_id)},
     ]]}
 
 
 def social_keyboard(item_id: str) -> dict:
     return {"inline_keyboard": [[
-        {"text": "? Approve & Queue", "callback_data": _cb("social", "approve", item_id)},
-        {"text": "?? Rewrite", "callback_data": _cb("social", "rewrite", item_id)},
+        {"text": "✅ Approve & Queue", "callback_data": _cb("social", "approve", item_id)},
+        {"text": "✍️ Rewrite", "callback_data": _cb("social", "rewrite", item_id)},
     ]]}
 
 

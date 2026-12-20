@@ -1,0 +1,315 @@
+#!/usr/bin/env python3
+"""Handle Telegram voice-note commands via Gemini + GitHub state."""
+from __future__ import annotations
+
+import csv
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+ACTIVITY = ROOT / "data/activity-log.csv"
+GOALS = ROOT / "LIFE_GOALS.md"
+COMMAND = ROOT / "reports/command-center.md"
+AUDIT = ROOT / "memory/voice-actions.jsonl"
+ACT_HEADERS = ["Date", "Area_or_Track", "Planned_Task", "Actual_Outcome", "Status (Done/Partial/Dropped/Missed)", "Energy_or_Focus_Note", "Next_Step"]
+ALLOWED_INTENTS = {"read_status", "log_activity", "update_goal", "unknown"}
+
+
+def log(msg: str) -> None:
+    print(f"[voice-handler] {msg}", flush=True)
+
+
+def warn(msg: str) -> None:
+    print(f"[voice-handler][WARN] {msg}", file=sys.stderr, flush=True)
+
+
+def truthy(value: str | None) -> bool:
+    return str(value or "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def read_csv(path: Path) -> list[dict[str, str]]:
+    if not path.exists():
+        return []
+    with path.open("r", encoding="utf-8-sig", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def write_csv(path: Path, rows: list[dict[str, str]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=ACT_HEADERS, extrasaction="ignore")
+        w.writeheader()
+        for r in rows:
+            w.writerow({h: (r.get(h) or "") for h in ACT_HEADERS})
+
+
+def grounding_context() -> str:
+    parts = []
+    for path, label in [(COMMAND, "COMMAND CENTER"), (GOALS, "LIFE GOALS")]:
+        if path.exists():
+            text = path.read_text(encoding="utf-8", errors="replace")
+            parts.append(f"--- {label} ---\n{text[:6000]}")
+    if ACTIVITY.exists():
+        lines = ACTIVITY.read_text(encoding="utf-8", errors="replace").splitlines()
+        parts.append("--- ACTIVITY LOG (last 15 lines) ---\n" + "\n".join(lines[-15:]))
+    return "\n\n".join(parts) or "(no local context available)"
+
+
+VOICE_RESULT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "transcript": {"type": "string"},
+        "intent": {"type": "string", "enum": sorted(ALLOWED_INTENTS)},
+        "reply_text": {"type": "string"},
+        "activity_row": {
+            "type": "object",
+            "properties": {
+                "date": {"type": "string"},
+                "track": {"type": "string"},
+                "task": {"type": "string"},
+                "status": {"type": "string", "enum": ["Done", "Partial", "Dropped", "Missed"]},
+                "notes": {"type": "string"},
+            },
+            "required": ["date", "track", "task", "status", "notes"],
+        },
+        "goal_line_12": {"type": "string"},
+    },
+    "required": ["transcript", "intent", "reply_text"],
+}
+
+
+def build_prompt(caption_or_text: str, context: str) -> str:
+    extra = f" User also typed: {caption_or_text[:1000]}" if caption_or_text else ""
+    return f"""You process one Telegram voice note for an ADHD-friendly life automation system.
+Transcribe the audio. Choose exactly one intent: read_status, log_activity, update_goal, unknown.
+For read_status, answer only from the context below. Be concise, plain text, no Markdown headings, no ##, no **.
+For log_activity, include activity_row with valid fields. For update_goal, include goal_line_12 with the replacement priority line.{extra}
+
+CONTEXT:
+{context[:12000]}
+
+Return strict JSON matching the schema."""
+
+
+def telegram_get_file(file_id: str, dest: Path, max_bytes: int = 20 * 1024 * 1024) -> bool:
+    """Download Telegram file to dest via getFile; enforce <=20MB."""
+    token = os.getenv("TELEGRAM_BOT_TOKEN") or ""
+    if not token or not file_id:
+        warn("TELEGRAM_BOT_TOKEN or file_id missing")
+        return False
+    url = f"https://api.telegram.org/bot{token}/getFile?" + urllib.parse.urlencode({"file_id": file_id})
+    try:
+        with urllib.request.urlopen(url, timeout=20) as resp:
+            meta = json.loads(resp.read().decode("utf-8", errors="replace"))
+        result = meta.get("result") or {}
+        path = result.get("file_path")
+        file_size = int(result.get("file_size") or 0)
+        if not path:
+            warn("Telegram getFile returned no file_path")
+            return False
+        if file_size > max_bytes:
+            warn(f"Telegram voice too large: {file_size} bytes")
+            return False
+        file_url = f"https://api.telegram.org/file/bot{token}/{path}"
+        with urllib.request.urlopen(file_url, timeout=30) as resp:
+            data = resp.read(max_bytes + 1)
+        if len(data) > max_bytes:
+            warn("Downloaded voice exceeds 20MB limit")
+            return False
+        dest.write_bytes(data)
+        return dest.exists() and dest.stat().st_size > 0
+    except Exception as e:
+        warn(f"Telegram download failed: {type(e).__name__}: {str(e)[:200]}")
+        return False
+
+
+def normalize_result(obj: dict[str, Any], fallback_text: str = "") -> dict[str, Any]:
+    if not isinstance(obj, dict): obj = {}
+    intent = str(obj.get("intent") or "unknown").strip().lower()
+    if intent not in ALLOWED_INTENTS: intent = "unknown"
+    transcript = str(obj.get("transcript") or fallback_text or "").strip()[:4000]
+    reply = re.sub(r"#+\s*", "", str(obj.get("reply_text") or "")).replace("**", "").replace("__", "")
+    reply = re.sub(r"\n{3,}", "\n\n", reply).strip()[:3500] or "Processed. I could not produce a concise summary."
+    out = {"transcript": transcript, "intent": intent, "reply_text": reply}
+    row = obj.get("activity_row")
+    if isinstance(row, dict):
+        status = str(row.get("status") or "Missed").capitalize()
+        if status not in {"Done","Partial","Dropped","Missed"}: status = "Missed"
+        out["activity_row"] = {
+            "date": str(row.get("date") or datetime.now(timezone.utc).strftime("%Y-%m-%d"))[:10],
+            "track": str(row.get("track") or "general")[:60],
+            "task": str(row.get("task") or "(unspecified task)")[:200],
+            "status": status,
+            "notes": str(row.get("notes") or "")[:200],
+        }
+    goal = obj.get("goal_line_12")
+    if goal is not None: out["goal_line_12"] = str(goal)[:500]
+    return out
+
+
+
+def append_activity(row: dict) -> bool:
+    rows = read_csv(ACTIVITY)
+    record = {"Date": str(row.get("date") or datetime.now(timezone.utc).strftime("%Y-%m-%d")),
+              "Area_or_Track": str(row.get("track") or "general"),
+              "Planned_Task": str(row.get("task") or "(unspecified task)"),
+              "Actual_Outcome": str(row.get("notes") or ""),
+              "Status (Done/Partial/Dropped/Missed)": str(row.get("status") or "Missed"),
+              "Energy_or_Focus_Note": f"[voice-command] {str(row.get('notes') or '')[:160]}".strip(),
+              "Next_Step": "Follow up in next focus block."}
+    marker = f"{record['Date']}|{record['Planned_Task']}|{record['Status (Done/Partial/Dropped/Missed)']}"
+    for existing in rows[-50:]:
+        if f"{existing.get('Date','')}|{existing.get('Planned_Task','')}|{existing.get('Status (Done/Partial/Dropped/Missed)','')}" == marker and '[voice-command]' in (existing.get('Energy_or_Focus_Note') or ''):
+            log('duplicate activity row detected; skipping append'); return False
+    rows.append(record); write_csv(ACTIVITY, rows); return True
+
+
+def update_goal_line12(goal_text: str) -> bool:
+    if not goal_text or not GOALS.exists(): return False
+    text = GOALS.read_text(encoding='utf-8', errors='replace')
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        if line.startswith('- [ ] Priority 1 (Main):'):
+            if line.strip() == goal_text.strip(): log('goal line 12 unchanged'); return False
+            lines[i] = goal_text.strip()[:500]
+            GOALS.write_text('\n'.join(lines) + ('\n' if text.endswith('\n') else ''), encoding='utf-8')
+            return True
+    warn('goal line 12 target not found'); return False
+
+
+def git_commit_push(changed: list[str]) -> bool:
+    if not changed: return False
+    try:
+        subprocess.run(['git', 'config', 'user.name', 'github-actions[bot]'], cwd=ROOT, check=False)
+        subprocess.run(['git', 'config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com'], cwd=ROOT, check=False)
+        subprocess.run(['git', 'add', *changed], cwd=ROOT, check=False)
+        diff = subprocess.run(['git', 'diff', '--staged', '--quiet'], cwd=ROOT)
+        if diff.returncode == 0:
+            log('no staged changes'); return False
+        subprocess.run(['git', 'commit', '-m', 'chore: telegram voice command update [skip ci]'], cwd=ROOT, check=False)
+        rc = subprocess.run(['bash', 'scripts/git_push_with_rebase.sh', 'origin', os.getenv('GITHUB_REF_NAME', 'master'), '4'], cwd=ROOT)
+        return rc.returncode == 0
+    except Exception as e:
+        warn(f'git commit/push failed: {type(e).__name__}: {str(e)[:200]}'); return False
+
+
+def telegram_reply(chat_id: str, reply_to_message_id: str, text: str) -> None:
+    token = os.getenv('TELEGRAM_BOT_TOKEN') or ''
+    if not token or not chat_id: warn('missing token/chat_id for reply'); return
+    payload = {'chat_id': chat_id, 'text': text[:4000], 'disable_web_page_preview': 'true'}
+    if reply_to_message_id: payload['reply_to_message_id'] = reply_to_message_id
+    data = urllib.parse.urlencode(payload).encode('utf-8')
+    req = urllib.request.Request(f'https://api.telegram.org/bot{token}/sendMessage', data=data)
+    try:
+        urllib.request.urlopen(req, timeout=20).read()
+    except Exception as e:
+        warn(f'telegram reply failed: {type(e).__name__}: {str(e)[:200]}')
+
+
+def append_audit(entry: dict) -> None:
+    try:
+        AUDIT.parent.mkdir(parents=True, exist_ok=True)
+        with AUDIT.open('a', encoding='utf-8') as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + '\n')
+    except Exception:
+        pass
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--chat-id', default='')
+    ap.add_argument('--message-id', default='')
+    ap.add_argument('--file-id', default='')
+    ap.add_argument('--duration', default='0')
+    ap.add_argument('--text', default='')
+    ap.add_argument('--dry-run', action='store_true')
+    args = ap.parse_args(argv)
+
+    if not os.getenv('TELEGRAM_BOT_TOKEN'):
+        warn('TELEGRAM_BOT_TOKEN missing; exiting 0')
+        return 0
+
+    caption = (args.text or '').strip()
+    audio_path = None
+    transcript_fallback = caption
+    try:
+        if args.file_id:
+            fd, name = tempfile.mkstemp(prefix='tg-voice-', suffix='.ogg')
+            os.close(fd)
+            audio_path = Path(name)
+            if not telegram_get_file(args.file_id, audio_path):
+                telegram_reply(args.chat_id, args.message_id, 'I could not download that voice note. Please resend it.')
+                return 0
+        elif not caption:
+            telegram_reply(args.chat_id, args.message_id, 'Send a voice note or a text command like /status.')
+            return 0
+
+        context = grounding_context()
+        prompt = build_prompt(caption, context)
+        result = {"transcript": transcript_fallback, "intent": "unknown", "reply_text": "I could not process that request."}
+
+        try:
+            from google import genai
+            from google.genai import types
+            client = genai.Client(api_key=os.getenv('GEMINI_API_KEY'))
+            contents = [prompt]
+            if audio_path and audio_path.exists():
+                contents.append(types.Part.from_bytes(data=audio_path.read_bytes(), mime_type='audio/ogg'))
+            resp = client.models.generate_content(model=os.getenv('GEMINI_MODEL', 'gemini-2.5-flash'),
+                contents=contents,
+                config=types.GenerateContentConfig(response_mime_type='application/json', response_schema=VOICE_RESULT_SCHEMA))
+            result = normalize_result(json.loads(resp.text), fallback_text=transcript_fallback)
+        except Exception as e:
+            warn(f'Gemini failed: {type(e).__name__}: {str(e)[:200]}')
+            if caption.lower().startswith('/status') or 'status' in caption.lower():
+                result = normalize_result({"transcript": caption, "intent": "read_status", "reply_text": "Status: read command center and latest activity in the repo for the current focus."}, fallback_text=caption)
+
+        changed = []
+        if truthy(os.getenv('VOICE_ENABLE_WRITES')):
+            if result.get('intent') == 'log_activity' and isinstance(result.get('activity_row'), dict):
+                if append_activity(result['activity_row']): changed.append('data/activity-log.csv')
+            if result.get('intent') == 'update_goal' and result.get('goal_line_12'):
+                if update_goal_line12(str(result['goal_line_12'])): changed.append('LIFE_GOALS.md')
+            if changed and not args.dry_run:
+                git_commit_push(changed)
+        else:
+            if result.get('intent') in {'log_activity','update_goal'}:
+                result['reply_text'] += '\n(Write disabled: set VOICE_ENABLE_WRITES=true to apply this change.)'
+
+        reply = f"Transcript: {result.get('transcript','(none)')}\nIntent: {result.get('intent','unknown')}\n\n{result.get('reply_text','')}"
+        if args.dry_run:
+            print(reply)
+        else:
+            telegram_reply(args.chat_id, args.message_id, reply)
+            if truthy(os.getenv('ENABLE_AUDIO_BRIEFING')) and result.get('reply_text'):
+                try:
+                    from generate_audio_briefing import synthesize, edge_tts_available
+                    import tempfile
+                    if edge_tts_available():
+                        tts=os.path.join(tempfile.gettempdir(),'voice-reply.mp3')
+                        ok,_=synthesize(str(result['reply_text'])[:900], Path(tts), os.getenv('EDGE_TTS_VOICE','en-US-AvaNeural'))
+                        if ok:
+                            from send_telegram import send_voice
+                            send_voice(tts, caption='Voice reply', chat_id=args.chat_id)
+                except Exception as e:
+                    warn(f'audio reply skipped: {type(e).__name__}: {str(e)[:120]}')
+        append_audit({"ts": datetime.now(timezone.utc).isoformat(), "intent": result.get('intent'), "changed": changed})
+        return 0
+    finally:
+        if audio_path and audio_path.exists():
+            try: audio_path.unlink()
+            except Exception: pass
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

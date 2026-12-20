@@ -73,6 +73,33 @@ async function dispatchGithub(env, callbackPayload) {
   return { ok: true, status: res.status };
 }
 
+async function dispatchWorkflow(env, workflowFile, inputs, ref = "master") {
+  const repo = env.GITHUB_REPO || "real1editor/life-command-automation";
+  const pat = env.GITHUB_PAT;
+  if (!pat) throw new Error("GITHUB_PAT not configured");
+  if (!/^[A-Za-z0-9._-]+\.ya?ml$/.test(String(workflowFile || ""))) {
+    throw new Error("invalid workflow file");
+  }
+  const url = `${GITHUB_API}/repos/${repo}/actions/workflows/${workflowFile}/dispatches`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "authorization": `Bearer ${pat}`,
+      "accept": "application/vnd.github+json",
+      "content-type": "application/json",
+      "user-agent": "life-agent-telegram-webhook",
+      "x-github-api-version": "2022-11-28",
+    },
+    body: JSON.stringify({ ref: ref || "master", inputs: inputs || {} }),
+  });
+  const text = await res.text();
+  if (!res.ok) {
+    console.log("workflow_dispatch failed", res.status, text.slice(0, 500));
+    throw new Error(`workflow_dispatch failed: ${res.status}`);
+  }
+  return { ok: true, status: res.status };
+}
+
 function parseCallbackData(data) {
   // format: <domain>:<action>:<short_id>
   const parts = String(data || "").split(":");
@@ -95,8 +122,79 @@ function statusLine(domain, action) {
   return map[`${domain}:${action}`] || "Action received.";
 }
 
+async function handleVoiceOrText(env, update) {
+  const msg = update && update.message;
+  if (!msg || !msg.chat) return json({ ok: true, ignored: "no_message" }, 200);
+
+  const from = msg.from || {};
+  if (!isAllowedUser(env, from.id)) {
+    try {
+      await telegramApi(env, "sendMessage", { chat_id: msg.chat.id, text: "Not authorized." });
+    } catch (e) { console.log("unauthorized reply failed", String(e)); }
+    return json({ ok: false, error: "forbidden_user" }, 403);
+  }
+
+  const chatId = String(msg.chat.id);
+  const messageId = String(msg.message_id || "");
+  const voice = msg.voice || null;
+  const text = String(msg.text || msg.caption || "").trim();
+  const isVoice = Boolean(voice && voice.file_id);
+
+  if (!isVoice && !text) return json({ ok: true, ignored: "empty_message" }, 200);
+
+  if (voice && !voice.file_id) {
+    await telegramApi(env, "sendMessage", {
+      chat_id: chatId,
+      text: "I received a voice note but no file id. Please resend it.",
+      reply_to_message_id: msg.message_id,
+    });
+    return json({ ok: false, error: "missing_voice_file_id" }, 400);
+  }
+
+  const duration = Number(voice && voice.duration ? voice.duration : 0);
+  if (isVoice && duration > 120) {
+    await telegramApi(env, "sendMessage", {
+      chat_id: chatId,
+      text: "Voice note is longer than 120 seconds. Please send a shorter note.",
+      reply_to_message_id: msg.message_id,
+    });
+    return json({ ok: false, error: "voice_too_long", duration }, 400);
+  }
+
+  const ack = isVoice ? "🎙️ Processing your voice note..." : "✍️ Processing your command...";
+  try {
+    await telegramApi(env, "sendMessage", {
+      chat_id: chatId,
+      text: ack,
+      reply_to_message_id: msg.message_id,
+    });
+  } catch (e) { console.log("ack send failed", String(e)); }
+
+  const inputs = {
+    chat_id: chatId,
+    message_id: messageId,
+    file_id: String(voice && voice.file_id ? voice.file_id : ""),
+    duration: String(duration),
+    text: text.slice(0, 4000),
+  };
+
+  try {
+    await dispatchWorkflow(env, "telegram-voice-handler.yml", inputs, env.GITHUB_REF || "master");
+  } catch (e) {
+    console.log("voice workflow dispatch failed", String(e));
+    await telegramApi(env, "sendMessage", {
+      chat_id: chatId,
+      text: "Could not queue the voice request. Please try again.",
+      reply_to_message_id: msg.message_id,
+    });
+    return json({ ok: false, dispatched: false, mode: isVoice ? "voice" : "text", error: "dispatch_failed" }, 200);
+  }
+  return json({ ok: true, dispatched: true, mode: isVoice ? "voice" : "text" }, 200);
+}
+
 export default {
   async fetch(request, env) {
+    try {
     if (request.method !== "POST") {
       return json({ ok: true, message: "telegram callback worker alive" }, 200);
     }
@@ -118,7 +216,7 @@ export default {
     // Only handle callback_query updates (inline button presses)
     const cq = update && update.callback_query;
     if (!cq) {
-      return json({ ok: true, ignored: "not_callback_query" }, 200);
+      return await handleVoiceOrText(env, update);
     }
 
     const from = cq.from || {};
@@ -150,11 +248,13 @@ export default {
     }
 
     // Answer callback immediately (Telegram expects fast ack)
-    await telegramApi(env, "answerCallbackQuery", {
-      callback_query_id: cq.id,
-      text: statusLine(parsed.domain, parsed.action),
-      show_alert: false,
-    });
+    try {
+      await telegramApi(env, "answerCallbackQuery", {
+        callback_query_id: cq.id,
+        text: statusLine(parsed.domain, parsed.action),
+        show_alert: false,
+      });
+    } catch (e) { console.log("answerCallbackQuery failed", String(e)); }
 
     // Optional: update message to reflect the chosen action (best-effort)
     if (chatId && messageId) {
@@ -201,11 +301,19 @@ export default {
       await dispatchGithub(env, clientPayload);
     } catch (e) {
       console.log("dispatchGithub error", String(e));
-      // We already answered callback; return 200 to avoid Telegram retries storm,
-      // but include error for observability in Worker logs/response.
-      return json({ ok: false, error: "dispatch_failed" }, 200);
+      try {
+        await telegramApi(env, "sendMessage", {
+          chat_id: chatId,
+          text: "Action was tapped, but queueing failed. Please tap again.",
+        });
+      } catch (e2) { console.log("dispatch failure notify failed", String(e2)); }
+      return json({ ok: false, dispatched: false, error: "dispatch_failed" }, 200);
     }
 
     return json({ ok: true, dispatched: true, domain: parsed.domain, action: parsed.action, id: parsed.id }, 200);
+    } catch (e) {
+      console.log("worker fatal", String(e));
+      return json({ ok: false, error: "worker_error" }, 200);
+    }
   },
 };

@@ -1,0 +1,60 @@
+name: Telegram Voice Handler
+
+on:
+  workflow_dispatch:
+    inputs:
+      chat_id:
+        description: "Telegram chat id (AI SPACE channel)"
+        required: true
+      message_id:
+        description: "Telegram message id"
+        required: false
+      file_id:
+        description: "Telegram file id (from voice note)"
+        required: true
+      duration:
+        description: "Voice duration (seconds)"
+        required: false
+      text:
+        description: "Optional text command/caption"
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: telegram-voice-${{ inputs.chat_id || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  handle-voice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      VOICE_ENABLE_WRITES: ${{ vars.VOICE_ENABLE_WRITES || 'false' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Handle Telegram voice
+        env:
+          VOICE_CHAT_ID: ${{ inputs.chat_id }}
+          VOICE_MESSAGE_ID: ${{ inputs.message_id }}
+          VOICE_FILE_ID: ${{ inputs.file_id }}
+          VOICE_DURATION: ${{ inputs.duration }}
+          VOICE_TEXT: ${{ inputs.text }}
+        run: |
+          set -euo pipefail
+          python scripts/handle_telegram_voice.py \
+            --chat-id "$VOICE_CHAT_ID" \
+            --message-id "$VOICE_MESSAGE_ID" \
+            --file-id "$VOICE_FILE_ID" \
+            --duration "$VOICE_DURATION" \
+            --text "$VOICE_TEXT"

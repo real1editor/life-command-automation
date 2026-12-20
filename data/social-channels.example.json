@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "defaults": {
+    "draft_only": true,
+    "require_hq_preview": true,
+    "never_auto_publish": true,
+    "max_posts_per_run": 1
+  },
+  "niche": {
+    "keywords": ["AI automation", "Next.js", "Python", "freelancing", "build in public"],
+    "tone": "practical, honest, builder-focused"
+  },
+  "sources": {
+    "reports_dir": "reports",
+    "activity_log": "data/activity-log.csv",
+    "niche_feeds": [
+      "https://hnrss.org/frontpage?q=AI+automation",
+      "https://www.reddit.com/r/SideProject/.rss"
+    ]
+  },
+  "channels": [
+    {
+      "id": "telegram-sarfzmp",
+      "kind": "telegram_channel",
+      "enabled": true,
+      "handle": "@sarfzmp",
+      "chat_id_env": "TELEGRAM_CHANNEL_ID",
+      "hq_preview_chat_id_env": "TELEGRAM_HQ_CHAT_ID",
+      "mode": "preview_then_manual_publish",
+      "notes": "Send HQ preview card before any publish. Never auto-publish."
+    },
+    {
+      "id": "buffer-linkedin",
+      "kind": "buffer",
+      "enabled": true,
+      "platform": "linkedin",
+      "buffer_channel_id_env": "BUFFER_CHANNEL_LINKEDIN_ID",
+      "mode": "draft",
+      "save_to_draft": true,
+      "notes": "Uses Buffer GraphQL createPost input.mode=customized with idea (save as draft) when supported."
+    }
+  ]
+}

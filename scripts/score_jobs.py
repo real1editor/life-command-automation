@@ -21,7 +21,8 @@ JOB_TRACKER = ROOT / os.getenv("JOB_TRACKER", "data/job-tracker.csv")
 PROFILES_DIR = ROOT / "profiles"
 LESSONS_FILE = ROOT / "memory/lessons-learned.md"
 HEADERS = ["Date","Skill Track","Platform","Job Title","Job URL","Description","Match Score","Missing Requirements","Tailored Cover Letter","Status"]
-TRACKS = ["fullstack-web","ai-ml-data","video-editing","qa-testing","general-gigs"]
+TRACKS = ["fullstack-web","ai-ml-data","qa-testing","python-automation","video-editing"]
+TRACK_ALIASES = {"general-gigs":"python-automation","ai-ml":"ai-ml-data","qa":"qa-testing","fullstack":"fullstack-web","video":"video-editing"}
 
 
 def log(msg: str) -> None:
@@ -92,12 +93,12 @@ def classify_track(text: str) -> str:
     t = (text or "").lower()
     scores = {
         "fullstack-web": ["next.js","nextjs","react","typescript","frontend","full stack","fastapi","supabase","postgres","api","dashboard","web app"],
-        "ai-ml-data": ["machine learning","ml","deep learning","data analysis","pandas","llm","rag","ai agent","prompt","nlp","computer vision","pytorch","tensorflow"],
+        "ai-ml-data": ["machine learning","ml","deep learning","data analysis","pandas","llm","rag","ai agent","prompt","nlp","computer vision","pytorch","tensorflow","annotation","data labeling"],
+        "python-automation": ["python","automation","script","scraper","selenium","playwright","bot","etl","workflow","api integration","csv","cron"],
         "video-editing": ["video editor","video editing","shorts","reels","tiktok","youtube","capcut","premiere","motion graphics","faceless"],
-        "qa-testing": ["qa","tester","test cases","manual testing","bug report","regression","usability","quality assurance"],
-        "general-gigs": ["data entry","virtual assistant","annotation","research assistant","admin support","lead generation"],
+        "qa-testing": ["qa","tester","test cases","manual testing","mobile testing","bug report","regression","usability","quality assurance"],
     }
-    best, best_n = "general-gigs", -1
+    best, best_n = "python-automation", -1
     for k, kws in scores.items():
         n = sum(1 for kw in kws if kw in t)
         if n > best_n:
@@ -118,6 +119,7 @@ def score_row(row: dict[str, str], unavailable: set[tuple[str, str]]) -> None:
     url = (row.get("Job URL") or "").strip()
     platform = (row.get("Platform") or "").strip()
     track = (row.get("Skill Track") or "").strip() or classify_track(f"{title}\n{desc}")
+    track = TRACK_ALIASES.get(track, track)
     if track not in TRACKS:
         track = classify_track(f"{title}\n{desc}")
     profile = profile_text(track)
@@ -146,9 +148,10 @@ def heuristic_score_row(row):
     title=(row.get("Job Title") or "").strip()
     desc=(row.get("Description") or "").strip()
     track=(row.get("Skill Track") or "").strip() or classify_track(f"{title}\n{desc}")
+    track = TRACK_ALIASES.get(track, track)
     if track not in TRACKS: track=classify_track(f"{title}\n{desc}")
     text=f"{title} {desc}".lower()
-    kws={"fullstack-web":["next","react","typescript","fastapi","supabase","api"],"ai-ml-data":["python","machine learning","llm","data","rag","pandas"],"video-editing":["video","editing","reels","shorts","caption"],"qa-testing":["qa","test","bug","regression","manual"],"general-gigs":["assistant","data entry","research","admin"]}
+    kws={"fullstack-web":["next","react","typescript","supabase","api","frontend"],"ai-ml-data":["llm","rag","annotation","prompt","nlp","data"],"python-automation":["python","automation","script","scrape","api","bot"],"video-editing":["video","editing","reels","shorts","caption","premiere"],"qa-testing":["qa","test","bug","regression","manual","mobile"]}
     hits=sum(1 for k in kws.get(track,[]) if k in text)
     score=5+min(4,hits) if hits else 3
     missing="None" if hits>=2 else "Needs manual review for exact stack/scope fit"

@@ -3,6 +3,10 @@
 .env.*
 *.env
 
+# Local Batch 2 config (may contain private IDs/URLs; keep secrets in env)
+data/job-sources.json
+data/social-channels.json
+
 # Python
 __pycache__/
 *.pyc
@@ -29,6 +33,7 @@ temp/
 
 # Local outputs
 data/daily_emails.json.bak
+data/.buffer_state.json
 # Generated audio briefings (Phase 5)
 *.mp3
 *.ogg
@@ -46,3 +51,5 @@ live_bridge/.cache/
 *.wav
 *.mp3
 *.ogg
+
+# Local Batch 2 config (secrets/IDs)

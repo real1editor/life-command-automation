@@ -3,29 +3,40 @@
 
 Stdlib-only. Designed for GitHub Actions (headless) and local runs.
 - Reads IMAP inbox (optional) for unread messages in Job-Alerts / Priority-Tasks labels.
-- Reads public RSS/Atom/Telegram public web preview URLs from feeds.txt (optional).
-- Dedupes jobs by Job URL against data/job-tracker.csv.
-- Appends new jobs with Status=New.
+- Reads config-driven sources from data/job-sources.json (fallback: feeds.txt).
+  Supports RSS/Atom, public JSON feeds, and Telegram public web previews (https://t.me/s/<channel>).
+  Optional MTProto/Telethon reader is GATED behind ENABLE_TG_CHANNEL_SCRAPER=false (default off),
+  never runs in the bot webhook, and is skipped unless explicitly enabled locally with deps/session.
+- Hard-drops non-job items (security alerts/codes/receipts/newsletters/promos) before scoring/writing.
+- Dedupes jobs by canonical URL and normalized title/source before writing data/job-tracker.csv.
+- Scores real postings against: Next.js/React/TS/Supabase, AI/RAG/annotation, QA/mobile testing,
+  Python automation, video/editing. For score >= 7 drafts a grounded proposal (real repo/profile facts only)
+  and sends a Telegram HQ preview with inline Approve/Skip buttons. Never auto-submits applications.
 - Writes priority task summaries to data/daily_emails.json.
 
 Env (all optional; missing values cause a graceful warning + skip):
   IMAP_HOST, IMAP_USER, IMAP_PASS, IMAP_MAILBOX (default: INBOX)
   JOB_LABELS (comma list, default: "Job-Alerts")
   PRIORITY_LABELS (comma list, default: "Priority-Tasks")
-  FEEDS_FILE (default: feeds.txt)
+  FEEDS_FILE (default: feeds.txt)                       # legacy fallback when no job-sources.json
+  JOB_SOURCES_FILE (default: data/job-sources.json)     # local config; example is committed
   JOB_TRACKER (default: data/job-tracker.csv)
   DAILY_EMAILS_JSON (default: data/daily_emails.json)
   MAX_ITEMS (default: 40)
+  ENABLE_TG_CHANNEL_SCRAPER (default: false)            # MTProto/Telethon gate; ToS/account risk
+  TELEGRAM_HQ_CHAT_ID (optional; falls back to TELEGRAM_CHAT_ID)
 """
 from __future__ import annotations
 
 import csv
 import email
+import hashlib
 import imaplib
 import json
 import os
 import re
 import sys
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
@@ -33,6 +44,7 @@ from email.header import decode_header, make_header
 from html import unescape
 from pathlib import Path
 from typing import Iterable
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 JOB_TRACKER = ROOT / os.getenv("JOB_TRACKER", "data/job-tracker.csv")
@@ -86,10 +98,112 @@ def existing_job_urls(rows: Iterable[dict[str, str]]) -> set[str]:
     return urls
 
 
+JOB_SOURCES_FILE = ROOT / os.getenv("JOB_SOURCES_FILE", "data/job-sources.json")
+PROFILE_FACTS_FILE = ROOT / os.getenv("PROFILE_FACTS_FILE", "scripts/profile_facts.json")
+MIN_SCORE_FOR_DRAFT = int(os.getenv("MIN_SCORE_FOR_DRAFT", "7"))
+
+BATCH2_TRACKS = ["fullstack-web", "ai-ml-data", "qa-testing", "python-automation", "video-editing"]
+TRACK_LABELS = {
+    "fullstack-web": "Next.js/React/TypeScript/Supabase",
+    "ai-ml-data": "AI/RAG/annotation",
+    "qa-testing": "QA/mobile testing",
+    "python-automation": "Python automation",
+    "video-editing": "video/editing",
+}
+TRACK_KEYWORDS = {
+    "fullstack-web": ["next.js", "nextjs", "react", "typescript", "frontend", "full stack", "fullstack", "supabase", "postgres", "tailwind", "api", "dashboard", "web app"],
+    "ai-ml-data": ["machine learning", "ml", "llm", "rag", "ai agent", "prompt", "nlp", "annotation", "data labeling", "pandas", "computer vision", "evaluation"],
+    "qa-testing": ["qa", "tester", "test case", "manual testing", "mobile testing", "bug report", "regression", "usability", "quality assurance", "android", "ios"],
+    "python-automation": ["python", "automation", "script", "scraper", "selenium", "playwright", "bot", "etl", "workflow", "api integration", "csv", "cron"],
+    "video-editing": ["video editor", "video editing", "shorts", "reels", "tiktok", "youtube", "capcut", "premiere", "after effects", "motion graphics", "faceless"],
+}
+# Backward-compatible aliases for old rows/config hints.
+TRACK_ALIASES = {
+    "general-gigs": "python-automation",
+    "ai-ml": "ai-ml-data",
+    "qa": "qa-testing",
+    "fullstack": "fullstack-web",
+    "video": "video-editing",
+}
+
+DEFAULT_JOB_SOURCES = {
+    "version": 1,
+    "defaults": {"enabled": True, "max_items": MAX_ITEMS, "timeout_seconds": 20, "user_agent": "Mozilla/5.0 (life-agent)"},
+    "prefilter": {
+        "enabled": True,
+        "deny_title_regex": [
+            r"(?i)\b(verify your (new )?device|security alert|one[- ]time code|password reset|2fa|two[- ]step verification)\b",
+            r"(?i)\b(receipt|invoice|payment confirmation|order confirmation|shipping confirmation)\b",
+            r"(?i)\b(newsletter|digest|webinar|sale|promo|giveaway|discount|unsubscribe)\b",
+        ],
+        "deny_text_contains": ["unsubscribe", "view in browser", "manage preferences", "privacy policy"],
+        "allow_job_hints": ["hiring", "job", "role", "contract", "freelance", "remote", "apply", "engineer", "developer", "designer", "tester", "qa", "editor", "python", "react"],
+    },
+    "scoring": {"min_score_for_draft": MIN_SCORE_FOR_DRAFT},
+    "sources": [],
+}
+
+
+def load_job_sources_config() -> dict:
+    if not JOB_SOURCES_FILE.exists():
+        return dict(DEFAULT_JOB_SOURCES)
+    try:
+        data = json.loads(JOB_SOURCES_FILE.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            merged = dict(DEFAULT_JOB_SOURCES)
+            merged.update(data)
+            return merged
+    except Exception as e:
+        warn(f"Could not read {JOB_SOURCES_FILE}: {e}. Using defaults/feeds.txt fallback.")
+    return dict(DEFAULT_JOB_SOURCES)
+
+
+def normalize_track(track: str) -> str:
+    t = (track or "").strip().lower()
+    t = TRACK_ALIASES.get(t, t)
+    return t if t in BATCH2_TRACKS else ""
+
+
 def normalize_url(url: str) -> str:
-    url = url.strip()
-    url = re.sub(r"[?#](utm_[^=]+=[^&]+&?)+", "", url)
-    return url.rstrip("/")
+    raw = (url or "").strip()
+    if not raw:
+        return ""
+    try:
+        parts = urlsplit(raw)
+        scheme = (parts.scheme or "https").lower()
+        netloc = parts.netloc.lower()
+        if netloc.startswith("www."):
+            netloc = netloc[4:]
+        path = re.sub(r"/+", "/", parts.path or "/").rstrip("/") or "/"
+        # drop tracking params and fragments; keep stable params
+        drop_prefixes = ("utm_",)
+        drop_exact = {"fbclid", "gclid", "mc_cid", "mc_eid", "ref", "ref_src"}
+        kept = []
+        for k, v in parse_qsl(parts.query, keep_blank_values=True):
+            lk = k.lower()
+            if lk in drop_exact or any(lk.startswith(p) for p in drop_prefixes):
+                continue
+            kept.append((k, v))
+        query = urlencode(sorted(kept))
+        return urlunsplit((scheme, netloc, path, query, ""))
+    except Exception:
+        cleaned = re.sub(r"#.*$", "", raw)
+        cleaned = re.sub(r"[?&](utm_[^=]+=[^&]+&?)+", "", cleaned)
+        return cleaned.rstrip("/")
+
+
+def normalize_title_key(title: str) -> str:
+    t = clean_text(title, 300).lower()
+    t = re.sub(r"[^a-z0-9\s]+", " ", t)
+    t = re.sub(r"\s+", " ", t).strip()
+    return t
+
+
+def dedupe_key(url: str, title: str = "", source: str = "") -> str:
+    nu = normalize_url(url)
+    if nu:
+        return f"url:{nu}"
+    return f"title:{normalize_title_key(title)}|source:{(source or '').strip().lower()}"
 
 
 def clean_text(s: str, limit: int = 500) -> str:
@@ -163,19 +277,239 @@ def guess_platform(text: str, url: str) -> str:
 
 def classify_track(text: str) -> str:
     t = (text or "").lower()
-    scores = {
-        "fullstack-web": ["next.js", "nextjs", "react", "typescript", "frontend", "full stack", "fastapi", "supabase", "postgres", "api", "dashboard", "web app"],
-        "ai-ml-data": ["machine learning", "ml", "deep learning", "data analysis", "pandas", "llm", "rag", "ai agent", "prompt", "nlp", "computer vision"],
-        "video-editing": ["video editor", "video editing", "shorts", "reels", "tiktok", "youtube", "capcut", "premiere", "motion graphics", "faceless"],
-        "qa-testing": ["qa", "tester", "test cases", "manual testing", "bug report", "regression", "usability", "quality assurance"],
-        "general-gigs": ["data entry", "virtual assistant", "annotation", "research assistant", "admin support", "lead generation"],
-    }
-    best_track, best_score = "general-gigs", 0
-    for track, kws in scores.items():
-        score = sum(1 for kw in kws if kw in t)
+    best_track, best_score = "python-automation", 0
+    for track in BATCH2_TRACKS:
+        score = sum(1 for kw in TRACK_KEYWORDS.get(track, []) if kw in t)
         if score > best_score:
             best_track, best_score = track, score
+    # Slightly bias generic "python developer" toward python-automation unless web/AI/QA/video clearly wins.
+    if best_score == 0 and "python" in t:
+        return "python-automation"
     return best_track
+
+
+def non_job_reason(row: dict[str, str], config: dict | None = None) -> str | None:
+    cfg = (config or {}).get("prefilter") if isinstance((config or {}).get("prefilter"), dict) else DEFAULT_JOB_SOURCES["prefilter"]
+    if not cfg.get("enabled", True):
+        return None
+    title = clean_text(row.get("Job Title") or "", 300)
+    desc = clean_text(row.get("Description") or "", 2000)
+    url = (row.get("Job URL") or "").strip()
+    hay = f"{title}\n{desc}\n{url}".strip()
+    low = hay.lower()
+    if not title and not desc:
+        return "empty-item"
+    if cfg.get("require_url_for_feed_items") and not url:
+        return "missing-url"
+    for pat in cfg.get("deny_title_regex") or []:
+        try:
+            if re.search(pat, title) or re.search(pat, hay):
+                return "non-job-keyword"
+        except re.error:
+            continue
+    for needle in cfg.get("deny_text_contains") or []:
+        if needle.lower() in low:
+            return "non-job-text"
+    # If it's clearly promotional/transactional and has no job hints, drop.
+    hints = [h.lower() for h in (cfg.get("allow_job_hints") or [])]
+    has_hint = any(h in low for h in hints)
+    promo_signals = ["limited time", "offer", "discount", "sale", "webinar", "newsletter", "receipt", "invoice", "verify", "security alert"]
+    promo = sum(1 for s in promo_signals if s in low)
+    if promo >= 2 and not has_hint:
+        return "promo-or-transactional"
+    # Very short / no-context items without URL and no job hint are junk.
+    if len(title) < 8 and not url and not has_hint:
+        return "too-vague"
+    return None
+
+
+def load_profile_facts() -> dict[str, list[str]]:
+    facts: dict[str, list[str]] = {}
+    # Prefer explicit facts file if present.
+    if PROFILE_FACTS_FILE.exists():
+        try:
+            obj = json.loads(PROFILE_FACTS_FILE.read_text(encoding="utf-8"))
+            if isinstance(obj, dict):
+                for k, v in obj.items():
+                    tk = normalize_track(k) or k
+                    if isinstance(v, list):
+                        facts[tk] = [str(x).strip() for x in v if str(x).strip()]
+                return facts
+        except Exception as e:
+            warn(f"Could not read {PROFILE_FACTS_FILE}: {e}")
+    # Fallback: extract concrete bullets/lines from profiles (no invention).
+    for track in BATCH2_TRACKS:
+        p = ROOT / "profiles" / f"{track}.md"
+        if not p.exists() and track == "python-automation":
+            p = ROOT / "profiles" / "general-gigs.md"
+        items: list[str] = []
+        if p.exists():
+            for raw in p.read_text(encoding="utf-8", errors="replace").splitlines():
+                line = raw.strip().lstrip("-* ").strip()
+                if not line or line.startswith("#"):
+                    continue
+                if any(x in line.lower() for x in ["replace with", "example", "add more", "no fake"]):
+                    continue
+                if len(line) >= 20:
+                    items.append(clean_text(line, 140))
+                if len(items) >= 8:
+                    break
+        if items:
+            facts[track] = items
+    return facts
+
+
+def score_job(row: dict[str, str]) -> tuple[int, str, str]:
+    """Deterministic multi-skill score (1-10), missing reqs, suggested track."""
+    title = clean_text(row.get("Job Title") or "", 200)
+    desc = clean_text(row.get("Description") or "", 1500)
+    text = f"{title} {desc}".lower()
+    # hard non-job guard
+    reason = non_job_reason(row)
+    if reason:
+        return 1, f"Non-job/low-signal ({reason})", normalize_track(row.get("Skill Track") or "") or "python-automation"
+
+    scores: dict[str, int] = {}
+    for track in BATCH2_TRACKS:
+        kws = TRACK_KEYWORDS.get(track, [])
+        hits = sum(1 for kw in kws if kw in text)
+        # small boost for explicit stack phrases
+        bonus = 0
+        if track == "fullstack-web" and any(k in text for k in ["next.js", "react", "typescript", "supabase"]):
+            bonus += 2
+        if track == "ai-ml-data" and any(k in text for k in ["rag", "llm", "annotation", "prompt"]):
+            bonus += 2
+        if track == "qa-testing" and any(k in text for k in ["test cases", "manual testing", "mobile testing", "qa"]):
+            bonus += 2
+        if track == "python-automation" and any(k in text for k in ["python", "automation", "script", "scraper"]):
+            bonus += 2
+        if track == "video-editing" and any(k in text for k in ["video editing", "reels", "shorts", "premiere", "capcut"]):
+            bonus += 2
+        scores[track] = hits + bonus
+
+    suggested = max(scores, key=lambda k: (scores[k], -BATCH2_TRACKS.index(k)))
+    chosen = normalize_track(row.get("Skill Track") or "") or suggested
+    chosen_score = scores.get(chosen, 0)
+    best = scores.get(suggested, 0)
+
+    if best <= 0:
+        return 2, "No clear skill-keyword match; needs manual review", chosen
+    # Map hits to 1-10. Conservative.
+    if chosen_score >= 8:
+        score = 9
+    elif chosen_score >= 6:
+        score = 8
+    elif chosen_score >= 4:
+        score = 7
+    elif chosen_score >= 3:
+        score = 6
+    elif chosen_score >= 2:
+        score = 5
+    else:
+        score = 4
+    # Penalize vague/short descriptions
+    if len(desc) < 60:
+        score = max(1, score - 2)
+    if not (row.get("Job URL") or "").strip():
+        score = max(1, score - 1)
+    score = max(1, min(10, score))
+
+    missing = []
+    if len(desc) < 60:
+        missing.append("unclear scope/requirements")
+    if not (row.get("Job URL") or "").strip():
+        missing.append("missing canonical URL")
+    # track-specific gap hints only when signal missing
+    must_have = {
+        "fullstack-web": ["react/next.js", "typescript", "supabase/postgres"],
+        "ai-ml-data": ["llm/rag or data task", "evaluation criteria"],
+        "qa-testing": ["test scope/platform", "bug-report format"],
+        "python-automation": ["python stack", "automation target"],
+        "video-editing": ["editing style/format", "tool/channel requirements"],
+    }
+    for req in must_have.get(chosen, []):
+        req_parts = [p for p in re.split(r"/| or ", req) if p.strip()]
+        if not any(p.lower() in text for p in req_parts):
+            # only report as missing when not evidenced in posting
+            pass
+    if suggested != chosen and best > chosen_score + 1:
+        missing.append(f"Suggested track: {suggested}")
+    if score < 7 and not missing:
+        missing.append("Needs manual review for exact stack/scope fit")
+    return score, (", ".join(missing) if missing else "None"), suggested
+
+
+def build_grounded_proposal(row: dict[str, str], profile_facts: dict[str, list[str]]) -> str:
+    track = normalize_track(row.get("Skill Track") or "") or "python-automation"
+    facts = profile_facts.get(track) or profile_facts.get("general-gigs") or []
+    title = clean_text(row.get("Job Title") or "this role", 120)
+    company = clean_text(row.get("Platform") or "your team", 60)
+    # Use only real facts; if none, be honest and generic without inventing.
+    fact_lines = []
+    for f in facts[:3]:
+        # keep factual, short
+        fact_lines.append(f"- {clean_text(f, 120)}")
+    if not fact_lines:
+        fact_lines.append("- I can share relevant repo/work samples on request (no inflated claims).")
+    opener = f"Hi {company} team, I’m applying for {title}. I can help with the listed {TRACK_LABELS.get(track, track)} needs based on the real work I’ve documented below."
+    evidence = "Relevant evidence (from my tracked profile):\n" + "\n".join(fact_lines)
+    approach = "How I’d start: confirm the exact scope, deliver a small first milestone, and share progress in short updates so you can review early."
+    close = "If this fits, what is the first task you want done this week?"
+    proposal = "\n\n".join([opener, evidence, approach, close])
+    # keep within 150-200 words-ish by trimming/expanding conservatively
+    words = proposal.split()
+    if len(words) > 200:
+        proposal = " ".join(words[:200])
+    if len(words) < 120:
+        proposal += " I’ll keep communication clear, stick to the agreed scope, and only claim experience I can show from my actual project/profile records."
+    return proposal.strip()
+
+
+def send_job_preview(row: dict[str, str], item_id: str) -> bool:
+    token = os.getenv("TELEGRAM_BOT_TOKEN")
+    chat_id = os.getenv("TELEGRAM_HQ_CHAT_ID") or os.getenv("TELEGRAM_CHAT_ID")
+    if not token or not chat_id:
+        warn("No TELEGRAM_BOT_TOKEN/TELEGRAM_HQ_CHAT_ID/TELEGRAM_CHAT_ID; printing job preview.")
+        print("----- JOB PREVIEW -----")
+        print(row.get("Job Title", ""))
+        print(row.get("Job URL", ""))
+        print(row.get("Tailored Cover Letter", ""))
+        print("-----------------------")
+        return False
+    title = (row.get("Job Title") or "").strip()
+    url = (row.get("Job URL") or "").strip() or "(no url)"
+    track = (row.get("Skill Track") or "").strip()
+    score = (row.get("Match Score") or "").strip()
+    missing = (row.get("Missing Requirements") or "None").strip()
+    proposal = (row.get("Tailored Cover Letter") or "").strip()
+    text = (
+        f"JOB PROPOSAL PREVIEW (score {score}/10)\n"
+        f"Track: {track}\n"
+        f"Title: {title}\n"
+        f"URL: {url}\n"
+        f"Missing: {missing}\n\n"
+        f"Draft (review before sending; no auto-submit):\n{proposal[:2800]}"
+    )
+    payload = {
+        "chat_id": chat_id,
+        "text": text[:3900],
+        "disable_web_page_preview": "true",
+        "reply_markup": json.dumps({"inline_keyboard": [[
+            {"text": "✅ Approve draft", "callback_data": f"job:approve:{item_id}"},
+            {"text": "⏭ Skip", "callback_data": f"job:skip:{item_id}"},
+        ]]}, ensure_ascii=False),
+    }
+    data = urllib.parse.urlencode(payload).encode("utf-8")
+    req = urllib.request.Request(f"https://api.telegram.org/bot{token}/sendMessage", data=data, headers={"Content-Type": "application/x-www-form-urlencoded"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            ok = 200 <= resp.status < 300
+            if not ok:
+                warn(f"Telegram preview non-2xx: {resp.status}")
+            return ok
+    except Exception as e:
+        warn(f"Failed to send Telegram job preview: {e}")
+        return False
 
 
 def fetch_imap_jobs_and_priority() -> tuple[list[dict[str, str]], list[dict[str, str]]]:
@@ -262,12 +596,11 @@ def fetch_imap_jobs_and_priority() -> tuple[list[dict[str, str]], list[dict[str,
     return jobs, priority
 
 
-def parse_feed(url: str) -> list[dict[str, str]]:
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (life-agent)"})
-    with urllib.request.urlopen(req, timeout=20) as resp:
+def parse_feed(url: str, timeout: int = 20, user_agent: str = "Mozilla/5.0 (life-agent)") -> list[dict[str, str]]:
+    req = urllib.request.Request(url, headers={"User-Agent": user_agent})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
         data = resp.read()
-    # Telegram public preview is HTML; RSS/Atom is XML
-    ctype = (resp.headers.get("content-type") or "").lower()
+        ctype = (resp.headers.get("content-type") or "").lower()
     text = data.decode("utf-8", errors="replace")
     if "xml" not in ctype and not text.lstrip().startswith("<?xml") and "<rss" not in text[:500].lower() and "<feed" not in text[:500].lower():
         return parse_telegram_preview(url, text)
@@ -290,6 +623,44 @@ def parse_feed(url: str) -> list[dict[str, str]]:
     return items
 
 
+def parse_json_feed(url: str, field_map: dict | None = None, timeout: int = 20, user_agent: str = "Mozilla/5.0 (life-agent)") -> list[dict[str, str]]:
+    req = urllib.request.Request(url, headers={"User-Agent": user_agent, "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = json.loads(resp.read().decode("utf-8", errors="replace"))
+    fm = field_map or {}
+    items = data
+    items_path = (fm.get("items_path") or "").strip()
+    if items_path:
+        cur = data
+        for part in items_path.split("."):
+            if isinstance(cur, dict):
+                cur = cur.get(part)
+            else:
+                cur = None
+                break
+        items = cur
+    if isinstance(items, dict):
+        # common shapes: {"items":[...]} or {"jobs":[...]}
+        for k in ["items", "jobs", "data", "results"]:
+            if isinstance(items.get(k), list):
+                items = items.get(k)
+                break
+    if not isinstance(items, list):
+        return []
+    out = []
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        title = str(it.get(fm.get("title", "title")) or it.get("position") or it.get("name") or "").strip()
+        link = str(it.get(fm.get("url", "url")) or it.get("link") or it.get("apply_url") or "").strip()
+        desc = str(it.get(fm.get("description", "description")) or it.get("body") or it.get("text") or "").strip()
+        company = str(it.get(fm.get("company", "company")) or "").strip()
+        if company and company.lower() not in title.lower():
+            title = f"{title} at {company}".strip()
+        out.append({"title": title, "url": link, "desc": desc})
+    return out
+
+
 def parse_telegram_preview(channel_url: str, html: str) -> list[dict[str, str]]:
     # lightweight extraction of message text + links from t.me/s/<channel>
     items = []
@@ -309,62 +680,129 @@ def parse_telegram_preview(channel_url: str, html: str) -> list[dict[str, str]]:
     return items
 
 
+def source_to_rows(source: dict, defaults: dict) -> list[dict[str, str]]:
+    stype = (source.get("type") or "rss").strip().lower()
+    sid = (source.get("id") or source.get("url") or stype).strip()
+    enabled = source.get("enabled", defaults.get("enabled", True))
+    if not enabled:
+        log(f"Source skipped (disabled): {sid}")
+        return []
+    max_items = int(source.get("max_items") or defaults.get("max_items") or MAX_ITEMS)
+    timeout = int(source.get("timeout_seconds") or defaults.get("timeout_seconds") or 20)
+    ua = str(source.get("user_agent") or defaults.get("user_agent") or "Mozilla/5.0 (life-agent)")
+    platform_hint = (source.get("platform") or defaults.get("platform") or "auto").strip()
+    track_hint = normalize_track(source.get("track_hint") or defaults.get("track_hint") or "")
+
+    # MTProto/Telethon is optional and must be explicitly gated. Never used in webhook.
+    if stype in {"telegram_mtproto", "mtproto", "telethon"}:
+        gate = os.getenv("ENABLE_TG_CHANNEL_SCRAPER", "false").strip().lower() == "true"
+        if not gate:
+            log(f"Source skipped (ENABLE_TG_CHANNEL_SCRAPER=false): {sid}")
+            return []
+        warn(
+            f"MTProto source '{sid}' enabled by env gate. This uses a user session (ToS/account risk). "
+            "Run only in a trusted local/isolated job, never in bot webhook. Skipping (reader not bundled)."
+        )
+        return []
+
+    url = (source.get("url") or "").strip()
+    try:
+        if stype in {"rss", "atom"}:
+            items = parse_feed(url, timeout=timeout, user_agent=ua)
+        elif stype in {"json", "json_feed"}:
+            items = parse_json_feed(url, field_map=source.get("field_map") if isinstance(source.get("field_map"), dict) else {}, timeout=timeout, user_agent=ua)
+        elif stype in {"telegram_public", "telegram"}:
+            items = parse_feed(url, timeout=timeout, user_agent=ua)
+        else:
+            warn(f"Unknown source type '{stype}' for {sid}; skipping.")
+            return []
+    except Exception as e:
+        warn(f"Source failed {sid} ({stype}): {e}")
+        return []
+
+    rows = []
+    for it in items[:max_items]:
+        title = clean_text(it.get("title") or "Job item", 140)
+        link = (it.get("url") or "").strip()
+        desc = clean_text(it.get("desc") or title, 500)
+        text = f"{title} {desc}"
+        row = {
+            "Date": now_date(),
+            "Skill Track": track_hint or classify_track(text),
+            "Platform": (platform_hint if platform_hint.lower() != "auto" else guess_platform(text, link)),
+            "Job Title": title,
+            "Job URL": link,
+            "Description": desc,
+            "Match Score": "",
+            "Missing Requirements": "",
+            "Tailored Cover Letter": "",
+            "Status": "New",
+        }
+        rows.append(row)
+    log(f"Source ok: {sid} ({len(rows)} items)")
+    return rows
+
+
 def fetch_feed_jobs() -> list[dict[str, str]]:
+    """Load from data/job-sources.json when present; fallback to feeds.txt."""
+    config = load_job_sources_config()
+    defaults = config.get("defaults") if isinstance(config.get("defaults"), dict) else DEFAULT_JOB_SOURCES["defaults"]
+    sources = config.get("sources") if isinstance(config.get("sources"), list) else None
+
+    jobs: list[dict[str, str]] = []
+    if sources is not None and JOB_SOURCES_FILE.exists():
+        for src in sources:
+            if isinstance(src, dict):
+                jobs.extend(source_to_rows(src, defaults))
+        return jobs
+
+    # legacy fallback
     if not FEEDS_FILE.exists():
         warn(f"Feeds file not found: {FEEDS_FILE}. Skipping feeds.")
         return []
-    jobs = []
     for raw in FEEDS_FILE.read_text(encoding="utf-8", errors="replace").splitlines():
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
-        try:
-            items = parse_feed(line)
-            count = 0
-            for it in items[:MAX_ITEMS]:
-                url = (it.get("url") or "").strip()
-                title = clean_text(it.get("title") or "Feed item", 140)
-                desc = clean_text(it.get("desc") or title, 500)
-                text = f"{title} {desc}"
-                if not url:
-                    continue
-                jobs.append({
-                    "Date": now_date(),
-                    "Skill Track": classify_track(text),
-                    "Platform": guess_platform(text, url),
-                    "Job Title": title,
-                    "Job URL": url,
-                    "Description": desc,
-                    "Match Score": "",
-                    "Missing Requirements": "",
-                    "Tailored Cover Letter": "",
-                    "Status": "New",
-                })
-                count += 1
-            log(f"Feed ok: {line} ({count} items)")
-        except Exception as e:
-            warn(f"Feed failed {line}: {e}")
+        jobs.extend(source_to_rows({"id": line, "type": "rss", "enabled": True, "url": line}, defaults))
     return jobs
 
 
+def existing_dedupe_keys(rows: Iterable[dict[str, str]]) -> set[str]:
+    keys: set[str] = set()
+    for r in rows:
+        url = (r.get("Job URL") or "").strip()
+        title = (r.get("Job Title") or "").strip()
+        source = (r.get("Platform") or "").strip()
+        keys.add(dedupe_key(url, title, source))
+        # also add URL-only key for backward compat
+        nu = normalize_url(url)
+        if nu:
+            keys.add("url:" + nu)
+    return keys
+
+
 def merge_new_jobs(existing: list[dict[str, str]], incoming: list[dict[str, str]]) -> tuple[list[dict[str, str]], int]:
-    seen = existing_job_urls(existing)
+    seen = existing_dedupe_keys(existing)
     added = 0
     for row in incoming:
         url = normalize_url(row.get("Job URL") or "")
-        if not url:
-            # no URL: keep only if not obvious duplicate by title+platform
-            key = normalize_url((row.get("Platform","") + "|" + row.get("Job Title","" )).lower())
-            if key in seen:
-                continue
-            seen.add(key)
-            existing.append(row)
-            added += 1
+        title = clean_text(row.get("Job Title") or "", 140)
+        source = (row.get("Platform") or "").strip()
+        key = dedupe_key(url, title, source)
+        url_key = f"url:{url}" if url else ""
+        if key in seen or (url_key and url_key in seen):
             continue
-        if url in seen:
+        # secondary normalized title+source guard
+        title_key = f"title:{normalize_title_key(title)}|source:{source.lower()}"
+        if normalize_title_key(title) and title_key in seen:
             continue
-        seen.add(url)
-        row["Job URL"] = url
+        seen.add(key)
+        if url_key:
+            seen.add(url_key)
+        seen.add(title_key)
+        row["Job URL"] = url or (row.get("Job URL") or "").strip()
+        row["Job Title"] = title or (row.get("Job Title") or "(no title)")
         existing.append(row)
         added += 1
     return existing, added
@@ -388,6 +826,7 @@ def save_daily_emails(items: list[dict[str, str]]) -> None:
 
 def main() -> int:
     log("Starting fetch")
+    config = load_job_sources_config()
     existing = read_csv_rows(JOB_TRACKER)
     # ensure headers exist
     if not existing and not JOB_TRACKER.exists():
@@ -396,15 +835,106 @@ def main() -> int:
 
     imap_jobs, priority = fetch_imap_jobs_and_priority()
     feed_jobs = fetch_feed_jobs()
-    all_new = (imap_jobs + feed_jobs)[:MAX_ITEMS * 2]
+    raw_new = (imap_jobs + feed_jobs)[:MAX_ITEMS * 2]
 
-    merged, added = merge_new_jobs(existing, all_new)
+    # Hard prefilter before scoring/writing.
+    filtered: list[dict[str, str]] = []
+    dropped = 0
+    for row in raw_new:
+        reason = non_job_reason(row, config)
+        if reason:
+            dropped += 1
+            log(f"Dropped non-job ({reason}): {(row.get('Job Title') or '')[:80]}")
+            continue
+        filtered.append(row)
+    if dropped:
+        log(f"Prefilter dropped {dropped} non-job item(s) before scoring/writing.")
+
+    # Deduplicate incoming against itself too.
+    deduped_incoming: list[dict[str, str]] = []
+    seen_local: set[str] = set()
+    for row in filtered:
+        key = dedupe_key(row.get("Job URL") or "", row.get("Job Title") or "", row.get("Platform") or "")
+        if key in seen_local:
+            continue
+        seen_local.add(key)
+        deduped_incoming.append(row)
+
+    merged, added = merge_new_jobs(existing, deduped_incoming)
+
+    # Multi-skill scoring + grounded proposal for NEW real postings (score >= threshold).
+    profile_facts = load_profile_facts()
+    state_path = ROOT / "data/.telegram_state.json"
+    state = {}
+    if state_path.exists():
+        try:
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+        except Exception:
+            state = {}
+    job_action_map = state.get("job_action_map") if isinstance(state.get("job_action_map"), dict) else {}
+    alerted = set(state.get("alerted_jobs", [])) if isinstance(state.get("alerted_jobs"), list) else set()
+    previews_sent = 0
+    min_score = int(((config.get("scoring") or {}).get("min_score_for_draft")) or MIN_SCORE_FOR_DRAFT)
+    for r in merged:
+        status = (r.get("Status") or "").strip().lower()
+        if status not in {"new", ""}:
+            continue
+        if (r.get("Status") or "").strip() == "Example":
+            continue
+        # never score non-jobs that might already be present
+        reason = non_job_reason(r, config)
+        if reason:
+            r["Status"] = "IgnoredNonJob"
+            r["Match Score"] = "1"
+            r["Missing Requirements"] = f"Non-job/low-signal ({reason})"
+            continue
+        score, missing, suggested = score_job(r)
+        r["Match Score"] = str(score)
+        r["Missing Requirements"] = missing or "None"
+        suggested_norm = normalize_track(suggested)
+        cur_norm = normalize_track(r.get("Skill Track") or "")
+        r["Skill Track"] = cur_norm or suggested_norm or "python-automation"
+        if score >= min_score:
+            # Draft proposal grounded in real profile facts only. Never auto-submit.
+            proposal = build_grounded_proposal(r, profile_facts)
+            r["Tailored Cover Letter"] = proposal
+            r["Status"] = "Drafted"
+            key = dedupe_key(r.get("Job URL") or "", r.get("Job Title") or "", r.get("Platform") or "")
+            legacy_key = (r.get("Job URL") or "").strip() or f"{(r.get('Platform') or '').strip()}|{(r.get('Job Title') or '').strip()}"
+            item_id = hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
+            job_action_map[item_id] = {
+                "key": key,
+                "legacy_key": legacy_key,
+                "url": (r.get("Job URL") or "").strip(),
+                "title": (r.get("Job Title") or "").strip()[:120],
+                "platform": (r.get("Platform") or "").strip()[:60],
+                "track": (r.get("Skill Track") or "").strip()[:60],
+            }
+            if key in alerted or legacy_key in alerted:
+                continue
+            if send_job_preview(r, item_id):
+                previews_sent += 1
+                alerted.add(key)
+                alerted.add(legacy_key)
+        else:
+            r["Status"] = "Scored"
+
     # normalize rows to headers
     for r in merged:
         for h in JOB_HEADERS:
             r.setdefault(h, "")
     write_csv_rows(JOB_TRACKER, merged, JOB_HEADERS)
     log(f"Job tracker updated: +{added} new rows (total {len(merged)})")
+
+    # persist job action map for callback handler (approve/skip) and dedupe keys
+    state["job_action_map"] = {k: v for k, v in list(job_action_map.items())[-500:]}
+    state["alerted_jobs"] = sorted([a for a in alerted if a])[-500:]
+    try:
+        state_path.parent.mkdir(parents=True, exist_ok=True)
+        state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        log(f"Telegram job action map updated ({len(state['job_action_map'])} ids). Previews sent: {previews_sent}")
+    except Exception as e:
+        warn(f"Could not write {state_path}: {e}")
 
     existing_emails = load_daily_emails()
     # dedupe by subject+from+snippet

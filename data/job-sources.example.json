@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "defaults": {
+    "enabled": true,
+    "max_items": 40,
+    "timeout_seconds": 20,
+    "user_agent": "Mozilla/5.0 (life-agent)",
+    "track_hint": "auto",
+    "platform": "auto"
+  },
+  "prefilter": {
+    "enabled": true,
+    "require_url_for_feed_items": false,
+    "deny_title_regex": [
+      "(?i)\\b(verify your (new )?device|security alert|one[- ]time code|password reset|2fa|two[- ]step verification)\\b",
+      "(?i)\\b(receipt|invoice|payment confirmation|order confirmation|shipping confirmation)\\b",
+      "(?i)\\b(newsletter|digest|webinar|sale|promo|giveaway|discount|unsubscribe)\\b"
+    ],
+    "deny_text_contains": [
+      "unsubscribe",
+      "view in browser",
+      "manage preferences",
+      "privacy policy"
+    ],
+    "allow_job_hints": [
+      "hiring",
+      "job",
+      "role",
+      "contract",
+      "freelance",
+      "remote",
+      "apply",
+      "engineer",
+      "developer",
+      "designer",
+      "tester",
+      "qa",
+      "editor"
+    ]
+  },
+  "scoring": {
+    "min_score_for_draft": 7,
+    "tracks": [
+      "fullstack-web",
+      "ai-ml-data",
+      "qa-testing",
+      "python-automation",
+      "video-editing"
+    ]
+  },
+  "sources": [
+    {
+      "id": "wwr-programming-rss",
+      "type": "rss",
+      "enabled": true,
+      "url": "https://weworkremotely.com/categories/remote-programming-jobs.rss",
+      "platform": "WeWorkRemotely",
+      "track_hint": "auto",
+      "tags": ["remote", "dev"]
+    },
+    {
+      "id": "remoteok-dev-json",
+      "type": "json",
+      "enabled": false,
+      "url": "https://remoteok.com/api?tag=dev",
+      "platform": "RemoteOK",
+      "track_hint": "auto",
+      "items_path": "",
+      "field_map": {
+        "title": "position",
+        "url": "url",
+        "description": "description",
+        "company": "company"
+      },
+      "notes": "Public JSON feed example; verify ToS/availability before enabling."
+    },
+    {
+      "id": "telegram-public-example",
+      "type": "telegram_public",
+      "enabled": false,
+      "url": "https://t.me/s/some_public_job_channel",
+      "platform": "Telegram",
+      "track_hint": "auto",
+      "notes": "Public web preview only (https://t.me/s/<channel>)."
+    },
+    {
+      "id": "telegram-mtproto-example",
+      "type": "telegram_mtproto",
+      "enabled": false,
+      "channel": "@private_channel_name",
+      "platform": "Telegram",
+      "track_hint": "auto",
+      "notes": "GATED. Requires ENABLE_TG_CHANNEL_SCRAPER=true and local Telethon/MTProto session. ToS/account-ban risk. NEVER run in bot webhook/Cloudflare Worker. Default off."
+    }
+  ]
+}

@@ -124,8 +124,8 @@ def focus_keyboard(item_id: str) -> dict:
 
 def job_keyboard(item_id: str) -> dict:
     return {"inline_keyboard": [[
-        {"text": "🚀 Apply / Draft", "callback_data": _cb("job", "apply", item_id)},
-        {"text": "🗑️ Ignore", "callback_data": _cb("job", "ignore", item_id)},
+        {"text": "Approve draft", "callback_data": _cb("job", "approve", item_id)},
+        {"text": "Skip", "callback_data": _cb("job", "skip", item_id)},
     ]]}
 
 
@@ -142,11 +142,17 @@ def send_message(text: str, chat_id: str | None = None, reply_markup: dict | Non
     chat_id = chat_id or os.getenv("TELEGRAM_CHAT_ID")
     if not token or not chat_id:
         warn("TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID not set. Printing message instead of sending.")
-        print("----- TELEGRAM MESSAGE -----")
-        print(text)
+        import sys as _sys
+        def _p(s: str) -> None:
+            try:
+                print(s)
+            except UnicodeEncodeError:
+                print(s.encode(_sys.stdout.encoding or "ascii", errors="replace").decode(_sys.stdout.encoding or "ascii"))
+        _p("----- TELEGRAM MESSAGE -----")
+        _p(text)
         if reply_markup:
-            print(f"[reply_markup] {json.dumps(reply_markup, ensure_ascii=False)}")
-        print("----------------------------")
+            _p(f"[reply_markup] {json.dumps(reply_markup, ensure_ascii=False)}")
+        _p("----------------------------")
         return False
     url = f"https://api.telegram.org/bot{token}/sendMessage"
     ok_any = False

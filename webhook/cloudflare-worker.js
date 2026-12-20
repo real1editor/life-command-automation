@@ -114,6 +114,8 @@ function statusLine(domain, action) {
   const map = {
     "focus:done": "Marked done.",
     "focus:snooze": "Snoozed for 2h.",
+    "job:approve": "Draft approved (manual send only).",
+    "job:skip": "Skipped.",
     "job:apply": "Draft/apply requested.",
     "job:ignore": "Ignored.",
     "social:approve": "Approved for queue.",

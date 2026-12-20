@@ -33,6 +33,14 @@ JOB_HEADERS = [
     "Date", "Skill Track", "Platform", "Job Title", "Job URL", "Description",
     "Match Score", "Missing Requirements", "Tailored Cover Letter", "Status",
 ]
+
+def dedupe_key(url: str, title: str = "", source: str = "") -> str:
+    u = (url or "").strip()
+    if u:
+        return f"url:{u.rstrip('/')}"
+    t = " ".join((title or "").lower().split())
+    s = " ".join((source or "").lower().split())
+    return f"title:{t}|source:{s}"
 CONTENT_HEADERS = [
     "Date", "Skill Track", "Topic or Certificate", "Reference URL",
     "LinkedIn Draft", "IG_TikTok Caption", "Telegram Text",
@@ -233,6 +241,14 @@ def handle_focus(action: str, item_id: str) -> bool:
 
 def _job_key(row: dict[str, str]) -> str:
     url = (row.get("Job URL") or "").strip()
+    title = (row.get("Job Title") or "").strip()
+    source = (row.get("Platform") or "").strip()
+    # canonical key (matches fetch_inputs)
+    return dedupe_key(url, title, source)
+
+
+def _job_legacy_key(row: dict[str, str]) -> str:
+    url = (row.get("Job URL") or "").strip()
     return url or f"{(row.get('Platform') or '').strip()}|{(row.get('Job Title') or '').strip()}"
 
 
@@ -248,10 +264,14 @@ def handle_job(action: str, item_id: str) -> bool:
     target_idx = None
     for i, r in enumerate(rows):
         key = _job_key(r)
+        legacy = _job_legacy_key(r)
         if meta.get("key") and key == meta.get("key"):
             target_idx = i
             break
-        if short_id(key) == item_id:
+        if meta.get("legacy_key") and legacy == meta.get("legacy_key"):
+            target_idx = i
+            break
+        if short_id(key) == item_id or short_id(legacy) == item_id:
             target_idx = i
             break
     if target_idx is None:
@@ -261,19 +281,26 @@ def handle_job(action: str, item_id: str) -> bool:
     row = rows[target_idx]
     current = (row.get("Status") or "").strip()
     current_lower = current.lower()
-    if action == "ignore":
-        if current_lower == "ignored":
-            log(f"Job already ignored (id={item_id}).")
+    note = (row.get("Missing Requirements") or "").strip()
+
+    if action in {"skip", "ignore"}:
+        if current_lower in {"skipped", "ignored"}:
+            log(f"Job already skipped/ignored (id={item_id}).")
             return False
-        row["Status"] = "Ignored"
-    elif action == "apply":
-        # Manual-only system: mark as ready-to-apply/draft requested; do NOT auto-apply.
-        if current_lower in {"apply_requested", "draft_requested"}:
-            log(f"Job already marked apply/draft requested (id={item_id}).")
+        row["Status"] = "Skipped"
+        marker = "[telegram] proposal skipped"
+        if marker not in note:
+            row["Missing Requirements"] = (note + ("; " if note else "") + marker)[:500]
+    elif action in {"approve", "apply"}:
+        # Manual-only system: approval marks draft as approved for manual sending. NEVER auto-apply/submit.
+        if current_lower in {"approved", "apply_requested", "draft_requested", "proposal_approved"}:
+            log(f"Job already approved/requested (id={item_id}).")
             return False
-        row["Status"] = "ApplyRequested"
-        note = (row.get("Missing Requirements") or "").strip()
-        marker = "[telegram] apply/draft requested"
+        if not (row.get("Tailored Cover Letter") or "").strip():
+            warn(f"Cannot approve job {item_id}: no drafted proposal present.")
+            return False
+        row["Status"] = "Approved"
+        marker = "[telegram] proposal approved for manual send"
         if marker not in note:
             row["Missing Requirements"] = (note + ("; " if note else "") + marker)[:500]
     else:

@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
-"""Queue approved social posts to Buffer (GraphQL API) - stdlib only.
+"""Queue/draft approved social posts to Buffer (GraphQL API) - stdlib only.
 
-Reads data/content-queue.csv rows that are QA-passed/Ready and not yet queued.
-Uses BUFFER_API_KEY and BUFFER_CHANNEL_IDS (comma-separated channel IDs).
-If not configured, exits gracefully (drafts remain in CSV).
+Reads data/content-queue.csv rows that are QA-passed/Ready/Approved and not yet queued.
+Config (optional): data/social-channels.json (local, gitignored) + example file.
+Defaults to DRAFT-ONLY mode (no auto-publish). Uses Buffer GraphQL createPost with
+input.mode="customized" and idea content to save as draft/idea when supported.
 
-Buffer GraphQL endpoint: https://api.buffer.com
-Mutation used: createPost (per Buffer public API docs). This script is defensive
-and logs API errors without crashing the whole workflow.
+Env:
+  BUFFER_API_KEY
+  BUFFER_CHANNEL_IDS (fallback, comma-separated)
+  BUFFER_DRAFT_ONLY (default: true)
+  SOCIAL_CHANNELS_FILE (default: data/social-channels.json)
+  CONTENT_QUEUE (default: data/content-queue.csv)
+
+Never auto-publishes when draft-only is enabled.
 """
 from __future__ import annotations
 
@@ -22,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CONTENT_QUEUE = ROOT / os.getenv("CONTENT_QUEUE", "data/content-queue.csv")
 STATE_FILE = ROOT / "data/.buffer_state.json"
 BUFFER_API = "https://api.buffer.com"
+SOCIAL_CHANNELS_FILE = ROOT / os.getenv("SOCIAL_CHANNELS_FILE", "data/social-channels.json")
 
 
 def log(msg: str) -> None:
@@ -78,49 +85,133 @@ def gql(query: str, variables: dict, api_key: str) -> dict:
         return json.loads(resp.read().decode("utf-8", errors="replace"))
 
 
-def create_post(api_key: str, channel_id: str, text: str) -> tuple[bool, str]:
-    # Try modern Buffer GraphQL mutation. If API shape differs, return error for logging.
+def load_social_channels() -> list[dict]:
+    if not SOCIAL_CHANNELS_FILE.exists():
+        return []
+    try:
+        obj = json.loads(SOCIAL_CHANNELS_FILE.read_text(encoding="utf-8"))
+    except Exception as e:
+        warn(f"Could not read {SOCIAL_CHANNELS_FILE}: {e}")
+        return []
+    channels = obj.get("channels") if isinstance(obj, dict) else None
+    if not isinstance(channels, list):
+        return []
+    out = []
+    for ch in channels:
+        if not isinstance(ch, dict):
+            continue
+        if (ch.get("kind") or "buffer").lower() != "buffer":
+            continue
+        if not ch.get("enabled", True):
+            continue
+        mode = str(ch.get("mode") or "draft").lower()
+        if mode not in {"draft", "idea", "queue"}:
+            mode = "draft"
+        channel_id = (ch.get("channel_id") or "").strip()
+        env_name = (ch.get("buffer_channel_id_env") or "").strip()
+        if not channel_id and env_name:
+            channel_id = os.getenv(env_name, "").strip()
+        if not channel_id:
+            continue
+        out.append({
+            "id": (ch.get("id") or channel_id).strip(),
+            "channel_id": channel_id,
+            "platform": (ch.get("platform") or "linkedin").strip().lower(),
+            "mode": mode,
+            "save_to_draft": bool(ch.get("save_to_draft", mode != "queue")),
+        })
+    return out
+
+
+def resolve_buffer_targets() -> list[dict]:
+    cfg = load_social_channels()
+    if cfg:
+        return cfg
+    # Fallback to env var list (all treated as draft by default).
+    ids = [c.strip() for c in os.getenv("BUFFER_CHANNEL_IDS", "").split(",") if c.strip()]
+    return [{"id": cid, "channel_id": cid, "platform": "generic", "mode": "draft", "save_to_draft": True} for cid in ids]
+
+
+def text_for_platform(row: dict[str, str], platform: str) -> str:
+    p = (platform or "").lower()
+    if p in {"linkedin"}:
+        return (row.get("LinkedIn Draft") or "").strip()
+    if p in {"instagram", "tiktok", "ig", "ig_tiktok"}:
+        return (row.get("IG_TikTok Caption") or row.get("LinkedIn Draft") or "").strip()
+    if p in {"telegram"}:
+        return (row.get("Telegram Text") or row.get("LinkedIn Draft") or "").strip()
+    return (row.get("LinkedIn Draft") or row.get("Telegram Text") or "").strip()
+
+
+def create_post(api_key: str, channel_id: str, text: str, *, draft_only: bool = True) -> tuple[bool, str, str]:
+    """Create Buffer post. draft_only=True saves as idea/draft (never auto-publish)."""
     mutation = """
     mutation CreatePost($input: CreatePostInput!) {
       createPost(input: $input) {
-        ... on Post { id }
-        ... on CreatePostSuccess { post { id } }
-        ... on Error { message }
+        ... on Post { id status }
+        ... on PostActionSuccess { post { id status } }
+        ... on CreatePostSuccess { post { id status } }
+        ... on InvalidChannelError { message }
+        ... on InvalidInputError { message }
+        ... on UnexpectedError { message }
+        ... on NotFoundError { message }
+        ... on LimitReachedError { message }
+        ... on PaymentRequiredError { message }
+        ... on UnauthorizedError { message }
+        ... on RestProxyError { message }
+        __typename
       }
     }
     """
-    variables = {
-        "input": {
-            "channelId": channel_id,
-            "text": text,
-            "schedulingType": "automatic",
-            "mode": "addToQueue",
+    if draft_only:
+        variables = {
+            "input": {
+                "channelId": channel_id,
+                "schedulingType": "automatic",
+                "mode": "customized",
+                "saveToDraft": True,  # requested; supported on some Buffer API versions
+                "idea": {"text": text, "sources": []},
+            }
         }
-    }
+    else:
+        variables = {
+            "input": {
+                "channelId": channel_id,
+                "schedulingType": "automatic",
+                "mode": "addToQueue",
+                "text": text,
+            }
+        }
     try:
         res = gql(mutation, variables, api_key)
     except Exception as e:
-        return False, str(e)
+        return False, str(e), "error"
     if res.get("errors"):
-        return False, json.dumps(res["errors"], ensure_ascii=False)[:500]
-    # try to detect success id
+        return False, json.dumps(res["errors"], ensure_ascii=False)[:500], "error"
     data = res.get("data", {}).get("createPost", {})
     if isinstance(data, dict):
-        post_id = data.get("id") or (data.get("post") or {}).get("id")
+        post = data.get("post") if isinstance(data.get("post"), dict) else {}
+        post_id = data.get("id") or post.get("id")
+        status = (data.get("status") or post.get("status") or "").lower()
+        typename = (data.get("__typename") or "").lower()
         if post_id:
-            return True, str(post_id)
+            return True, str(post_id), status or ("draft" if draft_only else "queued")
         msg = data.get("message")
         if msg:
-            return False, str(msg)
-    return True, "queued"
+            # If draft fields are not supported by API plan/schema, report clearly.
+            return False, str(msg), typename or "error"
+    return False, f"unexpected_response:{json.dumps(res)[:300]}", "error"
 
 
 def main() -> int:
     api_key = os.getenv("BUFFER_API_KEY")
-    channel_ids = [c.strip() for c in os.getenv("BUFFER_CHANNEL_IDS", "").split(",") if c.strip()]
-    if not api_key or not channel_ids:
-        warn("BUFFER_API_KEY or BUFFER_CHANNEL_IDS not set. Skipping Buffer queue (drafts remain in CSV).")
+    targets = resolve_buffer_targets()
+    draft_only = os.getenv("BUFFER_DRAFT_ONLY", "true").strip().lower() != "false"
+    if not api_key or not targets:
+        warn("BUFFER_API_KEY or Buffer channel IDs not set. Skipping Buffer draft queue (drafts remain in CSV).")
         return 0
+    if not draft_only:
+        warn("BUFFER_DRAFT_ONLY=false set; this may publish/queue. Batch 2 default is draft-only.")
 
     rows = read_csv(CONTENT_QUEUE)
     if not rows:
@@ -134,7 +225,7 @@ def main() -> int:
     if not eligible:
         log(f"No queue-eligible rows (need Status Ready/Approved/Drafted with draft text). Total rows: {len(rows)}. Leaving queue untouched.")
         return 0
-    log(f"Found {len(eligible)} queue-eligible row(s).")
+    log(f"Found {len(eligible)} queue-eligible row(s). Targets={len(targets)} draft_only={draft_only}")
 
     for r in rows:
         status = (r.get("Status") or "").strip().lower()
@@ -144,29 +235,26 @@ def main() -> int:
         if key in queued:
             continue
 
-        # choose text per channel heuristically: send LinkedIn draft as default post body.
-        text = (r.get("LinkedIn Draft") or "").strip()
-        if not text:
-            text = (r.get("Telegram Text") or "").strip()
-        if not text:
-            continue
-
         ok_all = True
         ids = []
-        for cid in channel_ids:
-            ok, info = create_post(api_key, cid, text)
+        for t in targets:
+            cid = t["channel_id"]
+            text = text_for_platform(r, t.get("platform", ""))
+            if not text:
+                continue
+            ok, info, remote_status = create_post(api_key, cid, text, draft_only=draft_only and t.get("mode") != "queue")
             if ok:
-                ids.append(info)
-                log(f"Queued to {cid}: {info}")
+                ids.append(f"{t.get('id')}:{info}:{remote_status}")
+                log(f"{'Drafted' if draft_only else 'Queued'} to {t.get('id')} ({cid}): {info} status={remote_status}")
             else:
                 ok_all = False
-                warn(f"Failed to queue to {cid}: {info}")
-        if ok_all:
+                warn(f"Failed Buffer createPost for {t.get('id')} ({cid}): {info}")
+        if ok_all and ids:
             queued.add(key)
-            r["Buffer Status"] = f"Queued:{','.join(ids)[:120]}"
-            r["Status"] = "Queued"
+            r["Buffer Status"] = f"Drafted:{','.join(ids)[:160]}" if draft_only else f"Queued:{','.join(ids)[:160]}"
+            r["Status"] = "DraftedInBuffer" if draft_only else "Queued"
             changed = True
-        else:
+        elif not ok_all:
             r["Buffer Status"] = "QueueError (see logs)"
             # leave status as-is for retry/manual
 

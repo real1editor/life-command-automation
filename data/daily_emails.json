@@ -1,21 +1,5 @@
 [
   {
-    "id": "45",
-    "from": "Team Unstop",
-    "subject": "PPIs and cash prizes worth upto INR 7L!",
-    "snippet": "To view this email message, open it in a program that understands HTML!",
-    "suggested_action": "",
-    "received_at": "Fri, 18 Dec 2026 17:45:17 +0530"
-  },
-  {
-    "id": "46",
-    "from": "Sabreen from Buffer",
-    "subject": "Turn your analytics into a client-ready report",
-    "snippet": "The PDF your clients actually want to see. Buffer ( https://account.buffer.com/channels?utm_campaign=Free_Onboarding_Q4-24_Experiment&utm_content=Day1_Channel_connection&utm_medium=email_action&utm_source=customer.io&utm_campaign=Onboarding_Product_Agency&utm_content=Onboarding_Product_Agency_D2&utm",
-    "suggested_action": "",
-    "received_at": "Fri, 18 Dec 2026 12:26:08 +0000"
-  },
-  {
     "id": "47",
     "from": "The Buffer Team",
     "subject": "Your API key is ready — here's what to do next",
@@ -318,5 +302,21 @@
     "snippet": "You're signed up to receive a daily report of some notifications from your Canvas account. Below is the report for Dec 20: -------------------------------- New Comment for Module 2 Discussion 1: FUSE AI-201 AI Model Development and Implementation **************************************************** ",
     "suggested_action": "",
     "received_at": "Sun, 20 Dec 2026 15:00:19 +0000 (UTC)"
+  },
+  {
+    "id": "70",
+    "from": "Alison Learning",
+    "subject": "Abdrezak, guess you’re ignoring us. We’ll stop these emails then. 💔",
+    "snippet": "Abdrezak, guess you’re ignoring us. We’ll stop these emails then. 💔 table, td, div, h1, h3, p {, sans-serif; color: #2d3941; line-height: 1.5; font-size: 14pt; } @media only screen and (max-width: 640px) { body { width: auto!important; } table[class=full] { width: 100%!important; clear: both; } tabl",
+    "suggested_action": "",
+    "received_at": "Sat, 19 Dec 2026 08:26:25 +0000"
+  },
+  {
+    "id": "90",
+    "from": "LinkedIn",
+    "subject": "You have 2 new invitations",
+    "snippet": "You have 2 new invitations View invitations:https://www.linkedin.com/comm/mynetwork/?lipi=urn%3Ali%3Apage%3Aemail_email_notification_digest_01%3BDxXb9uPXTQi4T9N9Gs1tBA%3D%3D&midToken=AQEOI0nV59e2_w&midSig=1P3gmMygoScYA1&trk=eml-email_notification_digest_01-notification_card_MY_NETWORK-0-null&trkEmai",
+    "suggested_action": "",
+    "received_at": "Sun, 20 Dec 2026 16:22:12 +0000 (GMT)"
   }
 ]

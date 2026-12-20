@@ -5,14 +5,15 @@ Modes:
   --mode focus    : send latest focus/checklist report or a provided message
   --mode jobs     : send high-match (>=7) drafted jobs not yet alerted
   --mode digest   : send ADHD-friendly digest from data/daily_emails.json
-  --mode content  : send approved Telegram posts from content-queue
+  --mode content  : send draft preview cards to Telegram HQ only (never auto-publishes)
   --mode test     : send a small test message
   --mode voice    : send a Telegram voice note via sendVoice
 
 Env:
   TELEGRAM_BOT_TOKEN (required to actually send)
   TELEGRAM_CHAT_ID   (fallback destination)
-  TELEGRAM_CHANNEL_ID (optional; used for content posts)
+  TELEGRAM_HQ_CHAT_ID (HQ chat for social draft previews + Approve/Skip buttons)
+  TELEGRAM_CHANNEL_ID (public channel id; never used by --mode content)
   JOB_TRACKER, CONTENT_QUEUE, DAILY_EMAILS_JSON, REPORTS_DIR
 """
 from __future__ import annotations
@@ -29,6 +30,10 @@ import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
+
+# Canonical job keys are shared with fetch_inputs so alert dedupe/callback ids
+# stay consistent across the fetch and alert senders.
+import fetch_inputs as fi
 
 ROOT = Path(__file__).resolve().parents[1]
 JOB_TRACKER = ROOT / os.getenv("JOB_TRACKER", "data/job-tracker.csv")
@@ -81,7 +86,7 @@ def write_csv(path: Path, rows: list[dict[str, str]]) -> None:
 def sanitize_telegram_text(text: str) -> str:
     """Remove raw Markdown markers that render poorly in plain Telegram text."""
     s = (text or "").replace("\r\n", "\n")
-    s = re.sub(r"^\s{0,3}#{1,6}\s+", "", s, flags=re.MULTILINE)
+    s = re.sub(r"^\s{0,3}#{1,6}\s*", "", s, flags=re.MULTILINE)
     s = s.replace("**", "").replace("__", "")
     return s.strip()
 
@@ -131,7 +136,8 @@ def job_keyboard(item_id: str) -> dict:
 
 def social_keyboard(item_id: str) -> dict:
     return {"inline_keyboard": [[
-        {"text": "✅ Approve & Queue", "callback_data": _cb("social", "approve", item_id)},
+        {"text": "✅ Approve", "callback_data": _cb("social", "approve", item_id)},
+        {"text": "⏭ Skip", "callback_data": _cb("social", "skip", item_id)},
         {"text": "✍️ Rewrite", "callback_data": _cb("social", "rewrite", item_id)},
     ]]}
 
@@ -298,15 +304,19 @@ def send_jobs() -> int:
             continue
         if score < 7 or status.lower() not in {"drafted", "ready", "scored"}:
             continue
-        key = url or f"{r.get('Platform','')}|{r.get('Job Title','')}"
-        if key in alerted:
+        title = (r.get("Job Title") or "").strip()
+        platform = (r.get("Platform") or "").strip()
+        key = fi.dedupe_key(url, title, platform)
+        legacy_key = url or f"{platform}|{title}"
+        if key in alerted or legacy_key in alerted:
             continue
         jid = short_id(key)
         job_action_map[jid] = {
             "key": key,
+            "legacy_key": legacy_key,
             "url": url,
-            "title": (r.get("Job Title") or "").strip()[:120],
-            "platform": (r.get("Platform") or "").strip()[:60],
+            "title": title[:120],
+            "platform": platform[:60],
             "track": (r.get("Skill Track") or "").strip()[:60],
         }
         msg = (
@@ -319,6 +329,7 @@ def send_jobs() -> int:
         )
         if send_message(msg, reply_markup=job_keyboard(jid)):
             alerted.add(key)
+            alerted.add(legacy_key)
             changed = True
         else:
             # still mark as alerted locally to avoid spam in dry-run? no.
@@ -395,7 +406,42 @@ def send_digest(force: bool = False) -> int:
     return 0
 
 
+def _social_target_name() -> str:
+    """Public channel handle from config, with env override winning."""
+    env_name = (os.getenv("TELEGRAM_CHANNEL_NAME") or "").strip()
+    if env_name:
+        return env_name
+    cfg_path = ROOT / os.getenv("SOCIAL_CHANNELS_FILE", "data/social-channels.json")
+    candidates = [cfg_path, cfg_path.with_name("social-channels.example.json")]
+    for path in candidates:
+        try:
+            obj = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        for ch in obj.get("channels") or []:
+            if isinstance(ch, dict) and str(ch.get("kind", "")).lower() == "telegram_channel":
+                handle = (ch.get("handle") or "").strip()
+                if handle:
+                    return handle
+    return "@as_hakimo"
+
+
+def _social_hook_notes(row: dict[str, str]) -> tuple[str, str]:
+    """Hook + visual note so the HQ card is actionable without rewriting the draft."""
+    topic = (row.get("Topic or Certificate") or "").strip()[:120]
+    track = (row.get("Skill Track") or "general").strip()
+    hook = f"Hook: lead with the outcome of '{topic}' plus one concrete detail from the {track} work."
+    visual = "Visual: real proof (screenshot/terminal capture of the change), cropped tight. No stock art."
+    return hook, visual
+
+
 def send_content() -> int:
+    """Send HQ preview cards only (never auto-publish to the public channel).
+
+    Preview goes to TELEGRAM_HQ_CHAT_ID (fallback TELEGRAM_CHAT_ID). Publishing to
+    the public channel (@as_hakimo) is a manual human action after Approve; this
+    function never posts to TELEGRAM_CHANNEL_ID directly.
+    """
     rows = read_csv(CONTENT_QUEUE)
     if not rows:
         warn("No content queue found.")
@@ -403,7 +449,12 @@ def send_content() -> int:
     state = load_state()
     posted = set(state.get("posted_content", []))
     social_action_map = state.get("social_action_map", {})  # short_id -> {key,topic,track}
-    channel = os.getenv("TELEGRAM_CHANNEL_ID") or os.getenv("TELEGRAM_CHAT_ID")
+    hq_chat = os.getenv("TELEGRAM_HQ_CHAT_ID") or os.getenv("TELEGRAM_CHAT_ID")
+    public_channel = (os.getenv("TELEGRAM_CHANNEL_ID") or "").strip()
+    if public_channel and str(hq_chat or "").strip() == public_channel:
+        # Never send HQ previews/approval buttons to the public channel.
+        warn("HQ preview chat resolves to TELEGRAM_CHANNEL_ID; refusing to send previews to public channel.")
+        return 0
     for r in rows:
         status = (r.get("Status") or "").strip().lower()
         text = (r.get("Telegram Text") or "").strip()
@@ -420,11 +471,20 @@ def send_content() -> int:
             "track": (r.get("Skill Track") or "").strip()[:60],
             "status": (r.get("Status") or "").strip(),
         }
-        msg = f"{(r.get('Skill Track') or 'general').strip()} update\n\n{text}"
-        if send_message(msg, chat_id=channel, reply_markup=social_keyboard(sid)):
+        hook, visual = _social_hook_notes(r)
+        preview = (
+            "HQ SOCIAL PREVIEW (draft only - not published)\n"
+            f"Target: {_social_target_name()}\n"
+            f"Track: {(r.get('Skill Track') or 'general').strip()}\n"
+            f"Topic: {(r.get('Topic or Certificate') or '').strip()[:160]}\n\n"
+            f"Draft:\n{text}\n\n"
+            f"{hook}\n{visual}\n\n"
+            "Approve = mark ready for manual publish. Skip = drop this draft. Rewrite = request changes."
+        )
+        if send_message(preview, chat_id=hq_chat, reply_markup=social_keyboard(sid)):
             posted.add(key)
             # Do not change Status here: Buffer still needs this row to remain queue-eligible.
-            # Duplicate Telegram sends are prevented by posted_content state, not by Status.
+            # Duplicate previews are prevented by posted_content state, not by Status.
     if posted:
         state["posted_content"] = sorted(posted)[-500:]
         state["social_action_map"] = {k: v for k, v in social_action_map.items() if v.get("key") in set(state["posted_content"])}

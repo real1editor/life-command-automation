@@ -1,3 +1,4 @@
+import csv
 import json
 import os
 import tempfile
@@ -11,6 +12,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import fetch_inputs as fi
 import handle_telegram_callback as cb
 import publish_buffer as pb
+import social_draft_studio as sds
+import send_telegram as st
 
 
 class Batch2Tests(unittest.TestCase):
@@ -96,6 +99,154 @@ class Batch2Tests(unittest.TestCase):
             self.assertEqual(inp["idea"]["text"], "hello")
         finally:
             pb.gql = old
+
+    def test_social_draft_studio_grounding_and_draft_only(self):
+        """Drafts are grounded in activity/report signals and never published."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "data").mkdir()
+            (root / "reports").mkdir()
+            (root / "data/social-channels.json").write_text(json.dumps({
+                "defaults": {"draft_only": True, "never_auto_publish": True, "max_posts_per_run": 1},
+                "niche": {"keywords": ["Python", "automation"]},
+                "sources": {"niche_feeds": [], "activity_log": "data/activity-log.csv"},
+            }), encoding="utf-8")
+            (root / "data/activity-log.csv").write_text(
+                "Date,Area_or_Track,Planned_Task,Actual_Outcome,Status (Done/Partial/Dropped/Missed),Energy_or_Focus_Note,Next_Step\n"
+                "2026-12-20,python-automation,Ship a Python automation script,Scripted a CSV cleanup and tested it,Done,,Done\n",
+                encoding="utf-8",
+            )
+            (root / "reports/focus-2026-12-20.md").write_text(
+                "# Focus Check-in\n- Shipped Python automation cleanup with tests.\n", encoding="utf-8"
+            )
+            queue = root / "data/content-queue.csv"
+            old_cfg, old_queue, old_reports, old_root = sds.SOCIAL_CHANNELS_FILE, sds.CONTENT_QUEUE, sds.REPORTS_DIR, sds.ROOT
+            sds.SOCIAL_CHANNELS_FILE = root / "data/social-channels.json"
+            sds.CONTENT_QUEUE = queue
+            sds.REPORTS_DIR = root / "reports"
+            sds.ROOT = root
+            try:
+                sds.main()
+                with queue.open("r", encoding="utf-8", newline="") as f:
+                    rows = list(csv.DictReader(f))
+                self.assertEqual(len(rows), 1)
+                self.assertEqual(rows[0]["Status"], "Drafted")
+                self.assertIn("Python", rows[0]["LinkedIn Draft"])
+                self.assertIn("not a recycled trend", rows[0]["LinkedIn Draft"])
+                self.assertNotIn("Published", rows[0]["Buffer Status"])
+            finally:
+                sds.SOCIAL_CHANNELS_FILE = old_cfg
+                sds.CONTENT_QUEUE = old_queue
+                sds.REPORTS_DIR = old_reports
+                sds.ROOT = old_root
+
+    def test_canonical_job_key_matches_between_senders(self):
+        """Sender's canonical/legacy keys resolve in the callback handler."""
+        url = "https://Example.com/jobs/42/?utm_source=x"
+        title = " Next.js Engineer "
+        platform = "Upwork"
+        canonical = fi.dedupe_key(url, title, platform)
+        self.assertTrue(canonical.startswith("url:"))
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "data").mkdir()
+            tracker = root / "data/job-tracker.csv"
+            tracker.write_text(
+                "Date,Skill Track,Platform,Job Title,Job URL,Description,Match Score,"
+                "Missing Requirements,Tailored Cover Letter,Status\n"
+                f"2026-12-20,fullstack-web,Upwork,Next.js Engineer,{url},desc,8,,,Scored\n",
+                encoding="utf-8",
+            )
+            state = root / "data/.telegram_state.json"
+            state.write_text(json.dumps({"job_action_map": {
+                "sid1234567890abcd": {"key": canonical, "legacy_key": url},
+            }}), encoding="utf-8")
+            old_root, old_state, old_tracker = cb.ROOT, cb.STATE_FILE, cb.JOB_TRACKER
+            cb.ROOT, cb.STATE_FILE, cb.JOB_TRACKER = root, state, tracker
+            try:
+                self.assertTrue(cb.handle_job("skip", "sid1234567890abcd"))
+                rows = cb.read_csv(tracker)
+                self.assertEqual(rows[0]["Status"], "Skipped")
+            finally:
+                cb.ROOT, cb.STATE_FILE, cb.JOB_TRACKER = old_root, old_state, old_tracker
+
+    def test_social_studio_preserves_extra_columns(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "data").mkdir()
+            (root / "reports").mkdir()
+            (root / "data/social-channels.json").write_text(json.dumps({
+                "defaults": {"draft_only": True, "never_auto_publish": True, "max_posts_per_run": 1},
+                "niche": {"keywords": ["Python"]},
+                "sources": {"niche_feeds": [], "activity_log": "data/activity-log.csv"},
+            }), encoding="utf-8")
+            (root / "data/activity-log.csv").write_text(
+                "Date,Area_or_Track,Planned_Task,Actual_Outcome,Status (Done/Partial/Dropped/Missed),Energy_or_Focus_Note,Next_Step\n"
+                "2026-12-20,python-automation,Python cleanup shipped,Tested the script,Done,,Done\n",
+                encoding="utf-8",
+            )
+            queue = root / "data/content-queue.csv"
+            queue.write_text(
+                "Date,Skill Track,Topic or Certificate,Telegram Text,CustomColumn,Status\n"
+                "2026-01-01,general,Old topic,old text,keep-me,Ready\n",
+                encoding="utf-8",
+            )
+            old_cfg, old_queue, old_reports, old_root = sds.SOCIAL_CHANNELS_FILE, sds.CONTENT_QUEUE, sds.REPORTS_DIR, sds.ROOT
+            sds.SOCIAL_CHANNELS_FILE = root / "data/social-channels.json"
+            sds.CONTENT_QUEUE = queue
+            sds.REPORTS_DIR = root / "reports"
+            sds.ROOT = root
+            try:
+                sds.main()
+                with queue.open("r", encoding="utf-8", newline="") as f:
+                    reader = csv.DictReader(f)
+                    rows = list(reader)
+                    self.assertIn("CustomColumn", reader.fieldnames)
+                self.assertEqual(rows[0]["CustomColumn"], "keep-me")
+            finally:
+                sds.SOCIAL_CHANNELS_FILE = old_cfg
+                sds.CONTENT_QUEUE = old_queue
+                sds.REPORTS_DIR = old_reports
+                sds.ROOT = old_root
+
+    def test_content_hq_preview_never_posts_to_channel(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "data").mkdir()
+            queue = root / "data/content-queue.csv"
+            queue.write_text(
+                "Date,Skill Track,Topic or Certificate,Reference URL,LinkedIn Draft,IG_TikTok Caption,Telegram Text,Buffer Status,Status\n"
+                "2026-12-20,ai-ml-data,Test topic,,li,ig,Preview text here,NotQueued,Drafted\n",
+                encoding="utf-8",
+            )
+            captured = {}
+            def fake_send(text, chat_id=None, reply_markup=None):
+                captured["text"] = text
+                captured["chat_id"] = chat_id
+                captured["reply_markup"] = reply_markup
+                return True
+            old_send, old_queue, old_state = st.send_message, st.CONTENT_QUEUE, st.STATE_FILE
+            old_hq = os.environ.get("TELEGRAM_HQ_CHAT_ID")
+            old_chan = os.environ.get("TELEGRAM_CHANNEL_ID")
+            st.send_message = fake_send
+            st.CONTENT_QUEUE = queue
+            st.STATE_FILE = root / "data/.telegram_state.json"
+            os.environ["TELEGRAM_HQ_CHAT_ID"] = "hq-chat"
+            os.environ["TELEGRAM_CHANNEL_ID"] = "public-channel"
+            try:
+                st.send_content()
+                self.assertEqual(captured.get("chat_id"), "hq-chat")
+                self.assertIn("HQ SOCIAL PREVIEW", captured.get("text", ""))
+                self.assertIn("inline_keyboard", json.dumps(captured.get("reply_markup")))
+            finally:
+                st.send_message = old_send
+                st.CONTENT_QUEUE = old_queue
+                st.STATE_FILE = old_state
+                for k, v in (("TELEGRAM_HQ_CHAT_ID", old_hq), ("TELEGRAM_CHANNEL_ID", old_chan)):
+                    if v is None:
+                        os.environ.pop(k, None)
+                    else:
+                        os.environ[k] = v
 
 
 if __name__ == "__main__":

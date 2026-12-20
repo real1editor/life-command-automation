@@ -16,14 +16,19 @@
     "niche_feeds": [
       "https://hnrss.org/frontpage?q=AI+automation",
       "https://www.reddit.com/r/SideProject/.rss"
+    ],
+    "release_feeds": [
+      "https://github.com/vercel/next.js/releases.atom",
+      "https://github.com/langchain-ai/langchain/releases.atom",
+      "https://github.com/astral-sh/ruff/releases.atom"
     ]
   },
   "channels": [
     {
-      "id": "telegram-sarfzmp",
+      "id": "telegram-as-hakimo",
       "kind": "telegram_channel",
       "enabled": true,
-      "handle": "@sarfzmp",
+      "handle": "@as_hakimo",
       "chat_id_env": "TELEGRAM_CHANNEL_ID",
       "hq_preview_chat_id_env": "TELEGRAM_HQ_CHAT_ID",
       "mode": "preview_then_manual_publish",

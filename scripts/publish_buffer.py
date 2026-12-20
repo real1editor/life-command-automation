@@ -86,12 +86,17 @@ def gql(query: str, variables: dict, api_key: str) -> dict:
 
 
 def load_social_channels() -> list[dict]:
-    if not SOCIAL_CHANNELS_FILE.exists():
-        return []
+    path = SOCIAL_CHANNELS_FILE
+    if not path.exists():
+        # CI checkout has no local social-channels.json (gitignored).
+        example = path.with_name("social-channels.example.json")
+        if not example.exists():
+            return []
+        path = example
     try:
-        obj = json.loads(SOCIAL_CHANNELS_FILE.read_text(encoding="utf-8"))
+        obj = json.loads(path.read_text(encoding="utf-8"))
     except Exception as e:
-        warn(f"Could not read {SOCIAL_CHANNELS_FILE}: {e}")
+        warn(f"Could not read {path}: {e}")
         return []
     channels = obj.get("channels") if isinstance(obj, dict) else None
     if not isinstance(channels, list):
@@ -118,7 +123,8 @@ def load_social_channels() -> list[dict]:
             "channel_id": channel_id,
             "platform": (ch.get("platform") or "linkedin").strip().lower(),
             "mode": mode,
-            "save_to_draft": bool(ch.get("save_to_draft", mode != "queue")),
+            # None = not explicitly configured; True = always draft for this channel.
+            "save_to_draft": ch.get("save_to_draft") if "save_to_draft" in ch else None,
         })
     return out
 
@@ -127,9 +133,10 @@ def resolve_buffer_targets() -> list[dict]:
     cfg = load_social_channels()
     if cfg:
         return cfg
-    # Fallback to env var list (all treated as draft by default).
+    # Fallback to env var list. Draft-only env default still keeps these as drafts;
+    # mode="queue" only applies when BUFFER_DRAFT_ONLY=false is set explicitly.
     ids = [c.strip() for c in os.getenv("BUFFER_CHANNEL_IDS", "").split(",") if c.strip()]
-    return [{"id": cid, "channel_id": cid, "platform": "generic", "mode": "draft", "save_to_draft": True} for cid in ids]
+    return [{"id": cid, "channel_id": cid, "platform": "generic", "mode": "queue", "save_to_draft": None} for cid in ids]
 
 
 def text_for_platform(row: dict[str, str], platform: str) -> str:
@@ -141,6 +148,25 @@ def text_for_platform(row: dict[str, str], platform: str) -> str:
     if p in {"telegram"}:
         return (row.get("Telegram Text") or row.get("LinkedIn Draft") or "").strip()
     return (row.get("LinkedIn Draft") or row.get("Telegram Text") or "").strip()
+
+
+def format_partial(results: dict[str, str]) -> str:
+    """Serialize per-target successes as `PartialQueueError;tid=postid:status;...`."""
+    return "PartialQueueError" + "".join(f";{tid}={info}" for tid, info in sorted(results.items()))
+
+
+def parse_partial(buffer_status: str) -> dict[str, str]:
+    """Recover per-target successes persisted in the CSV (state file is gitignored)."""
+    out: dict[str, str] = {}
+    v = (buffer_status or "").strip()
+    if not v.startswith("PartialQueueError"):
+        return out
+    for part in v.split(";")[1:]:
+        if "=" in part:
+            tid, info = part.split("=", 1)
+            if tid.strip() and info.strip():
+                out[tid.strip()] = info.strip()
+    return out
 
 
 def create_post(api_key: str, channel_id: str, text: str, *, draft_only: bool = True) -> tuple[bool, str, str]:
@@ -220,7 +246,9 @@ def main() -> int:
 
     state = load_state()
     queued = set(state.get("queued_keys", []))
+    row_targets = state.get("row_targets") if isinstance(state.get("row_targets"), dict) else {}
     changed = False
+    state_changed = False
     eligible = [r for r in rows if (r.get("Status") or "").strip().lower() in {"ready", "approved", "drafted"}]
     if not eligible:
         log(f"No queue-eligible rows (need Status Ready/Approved/Drafted with draft text). Total rows: {len(rows)}. Leaving queue untouched.")
@@ -235,35 +263,70 @@ def main() -> int:
         if key in queued:
             continue
 
+        # Merge per-target successes from both the CSV (durable across CI runs)
+        # and the local state file (fast path).
+        done: dict[str, str] = parse_partial(r.get("Buffer Status") or "")
+        prev_state = row_targets.get(key)
+        if isinstance(prev_state, dict):
+            for tid, info in prev_state.items():
+                done.setdefault(str(tid), str(info))
+        elif isinstance(prev_state, list):
+            # Backwards compatibility with target-id-only state.
+            done.update({str(tid): tid for tid in prev_state if str(tid) not in done})
+        had_prior = bool(done)
+
         ok_all = True
-        ids = []
+        queued_any = False
         for t in targets:
+            tid = str(t.get("id") or t["channel_id"])
+            if tid in done:
+                continue  # already drafted/queued on an earlier partial run
             cid = t["channel_id"]
             text = text_for_platform(r, t.get("platform", ""))
             if not text:
                 continue
-            ok, info, remote_status = create_post(api_key, cid, text, draft_only=draft_only and t.get("mode") != "queue")
+            # BUFFER_DRAFT_ONLY=true always wins; config mode="queue" only takes
+            # effect when the operator explicitly opts out via env, and never when
+            # the channel declares save_to_draft.
+            target_draft_only = draft_only or (t.get("save_to_draft") is True) or t.get("mode") != "queue"
+            ok, info, remote_status = create_post(api_key, cid, text, draft_only=target_draft_only)
             if ok:
-                ids.append(f"{t.get('id')}:{info}:{remote_status}")
-                log(f"{'Drafted' if draft_only else 'Queued'} to {t.get('id')} ({cid}): {info} status={remote_status}")
+                done[tid] = f"{info}:{remote_status}"
+                row_targets[key] = dict(done)
+                state_changed = True
+                if not target_draft_only:
+                    queued_any = True
+                log(f"{'Drafted' if target_draft_only else 'Queued'} to {tid} ({cid}): {info} status={remote_status}")
             else:
                 ok_all = False
-                warn(f"Failed Buffer createPost for {t.get('id')} ({cid}): {info}")
-        if ok_all and ids:
+                warn(f"Failed Buffer createPost for {tid} ({cid}): {info}")
+        if ok_all and done:
             queued.add(key)
-            r["Buffer Status"] = f"Drafted:{','.join(ids)[:160]}" if draft_only else f"Queued:{','.join(ids)[:160]}"
-            r["Status"] = "DraftedInBuffer" if draft_only else "Queued"
+            label = "Queued" if queued_any else "Drafted"
+            detail = ";".join(f"{tid}={info}" for tid, info in sorted(done.items()))
+            r["Buffer Status"] = f"{label}:{detail[:500]}"
+            r["Status"] = "Queued" if queued_any else "DraftedInBuffer"
+            row_targets.pop(key, None)
             changed = True
+            state_changed = True
         elif not ok_all:
-            r["Buffer Status"] = "QueueError (see logs)"
-            # leave status as-is for retry/manual
+            # Partial success is recorded in the CSV itself so a retry (even on
+            # a fresh CI runner with no local state file) only retries failures.
+            if done:
+                r["Buffer Status"] = format_partial(done)
+                changed = True
+            elif not had_prior:
+                r["Buffer Status"] = "QueueError (see logs)"
+                changed = True
 
     if changed:
         write_csv(CONTENT_QUEUE, rows)
-        state["queued_keys"] = sorted(queued)[-500:]
-        save_state(state)
         log("Content queue updated.")
-    else:
+    if state_changed:
+        state["queued_keys"] = sorted(queued)[-500:]
+        state["row_targets"] = {k: v for k, v in list(row_targets.items())[-500:]}
+        save_state(state)
+    if not changed and not state_changed:
         log("No content queued.")
     return 0
 

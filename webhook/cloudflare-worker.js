@@ -119,6 +119,7 @@ function statusLine(domain, action) {
     "job:apply": "Draft/apply requested.",
     "job:ignore": "Ignored.",
     "social:approve": "Approved for queue.",
+    "social:skip": "Skipped.",
     "social:rewrite": "Rewrite requested.",
   };
   return map[`${domain}:${action}`] || "Action received.";

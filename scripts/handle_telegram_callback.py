@@ -361,6 +361,17 @@ def handle_social(action: str, item_id: str) -> bool:
         bs = (row.get("Buffer Status") or "").strip()
         if not bs or bs.lower() == "notqueued":
             row["Buffer Status"] = "ApprovedByTelegram"
+    elif action == "skip":
+        bs = (row.get("Buffer Status") or "").strip()
+        if status in {"skipped", "posted", "queued", "draftedinbuffer"} or bs.startswith(
+            ("Drafted:", "Queued:", "PartialQueueError:")
+        ):
+            # Never orphan an existing Buffer draft or erase its recorded post IDs.
+            log(f"Social row already sent to Buffer ({row.get('Status') or bs}); cannot skip (id={item_id}).")
+            return False
+        row["Status"] = "Skipped"
+        if not bs or bs.lower() in {"notqueued", "approvedbytelegram"}:
+            row["Buffer Status"] = "Skipped"
     elif action == "rewrite":
         if status == "rewrite_requested":
             log(f"Social row already marked rewrite requested (id={item_id}).")

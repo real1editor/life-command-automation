@@ -31,6 +31,9 @@ Thumbs.db
 tmp/
 temp/
 
+# Local runtime artifacts
+webhook/.wrangler/
+
 # Local outputs
 data/daily_emails.json.bak
 data/.buffer_state.json

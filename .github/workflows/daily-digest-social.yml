@@ -25,8 +25,12 @@ jobs:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+      TELEGRAM_HQ_CHAT_ID: ${{ secrets.TELEGRAM_HQ_CHAT_ID }}
+      TELEGRAM_CHANNEL_NAME: ${{ vars.TELEGRAM_CHANNEL_NAME }}
       BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
       BUFFER_CHANNEL_IDS: ${{ secrets.BUFFER_CHANNEL_IDS }}
+      BUFFER_CHANNEL_LINKEDIN_ID: ${{ secrets.BUFFER_CHANNEL_LINKEDIN_ID }}
+      BUFFER_DRAFT_ONLY: "true"
       IMAP_HOST: ${{ secrets.IMAP_HOST }}
       IMAP_USER: ${{ secrets.IMAP_USER }}
       IMAP_PASS: ${{ secrets.IMAP_PASS }}
@@ -47,6 +51,9 @@ jobs:
 
       - name: Fetch inputs (email/feeds)
         run: python scripts/fetch_inputs.py
+
+      - name: Draft grounded social posts (draft-only; HQ preview before publish)
+        run: python scripts/social_draft_studio.py
 
       - name: Install OpenCode CLI
         run: |

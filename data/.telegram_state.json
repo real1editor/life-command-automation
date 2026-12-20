@@ -34,6 +34,25 @@
       "title": "Cockroach Labs: Member of Technical Staff (Storage)",
       "platform": "Weworkremotely",
       "track": "ai-ml-data"
+    },
+    "ca5a6fe2073227da": {
+      "key": "url:https://t.me/one_jobs/23777",
+      "legacy_key": "https://t.me/one_jobs/23777",
+      "url": "https://t.me/one_jobs/23777",
+      "title": "📢 COOL AI – 10 AI/ML Engineer Vacancies | Remote",
+      "platform": "Telegram",
+      "track": "ai-ml-data"
     }
-  }
+  },
+  "overnight_jobs": [
+    {
+      "key": "url:https://t.me/one_jobs/23777",
+      "item_id": "ca5a6fe2073227da",
+      "title": "📢 COOL AI – 10 AI/ML Engineer Vacancies | Remote",
+      "url": "https://t.me/one_jobs/23777",
+      "platform": "Telegram",
+      "score": 7,
+      "queued_at": "2026-12-20T20:56:41.195991+00:00"
+    }
+  ]
 }

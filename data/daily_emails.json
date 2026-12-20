@@ -1,13 +1,5 @@
 [
   {
-    "id": "47",
-    "from": "The Buffer Team",
-    "subject": "Your API key is ready — here's what to do next",
-    "snippet": "3 ways to get started. Buffer ( https://buffer.com?utm_campaign=API_Key_Ready_Nudge&utm_content=API_Key_Ready&utm_medium=email_action&utm_source=customer.io ) You've got your API key — nice work! The hard part's done; now it's just a matter of pointing it at the tool you want to connect. Connect to ",
-    "suggested_action": "",
-    "received_at": "Fri, 18 Dec 2026 12:26:33 +0000"
-  },
-  {
     "id": "48",
     "from": "Team Unstop",
     "subject": "Paytm is hiring interns!",
@@ -318,5 +310,15 @@
     "snippet": "You have 2 new invitations View invitations:https://www.linkedin.com/comm/mynetwork/?lipi=urn%3Ali%3Apage%3Aemail_email_notification_digest_01%3BDxXb9uPXTQi4T9N9Gs1tBA%3D%3D&midToken=AQEOI0nV59e2_w&midSig=1P3gmMygoScYA1&trk=eml-email_notification_digest_01-notification_card_MY_NETWORK-0-null&trkEmai",
     "suggested_action": "",
     "received_at": "Sun, 20 Dec 2026 16:22:12 +0000 (GMT)"
+  },
+  {
+    "id": "92",
+    "from": "Alison Learning",
+    "subject": "Abdrezak, got a minute? Turn it into a learning moment! 👏🏼",
+    "snippet": "Abdrezak, got a minute? Turn it into a learning moment! 👏🏼 div, p, a, li, td { -webkit-text-size-adjust: none; } a img { border: 0 } img { border: 0 } ul li { text-align: left; } * { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; } .ReadMsgBody { width: 100%; background-col",
+    "suggested_action": "",
+    "received_at": "Sun, 20 Dec 2026 19:01:57 +0000",
+    "bucket": "LEARNING_GRANT",
+    "urgent": false
   }
 ]

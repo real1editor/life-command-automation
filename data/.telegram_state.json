@@ -1,6 +1,6 @@
 {
-  "last_digest_hash": "172c547d2905b1c7aa5ad782e55884215a943047754882d02bdb75aac03f05c3",
-  "last_digest_sent_at": "2026-12-19T21:36:54.989643+00:00",
+  "last_digest_hash": "9328e6bf342d37b3ffe1c2deb659108e0ebc0742a2a43922a75e62b232fd94df",
+  "last_digest_sent_at": "2026-12-20T12:42:36.685552+00:00",
   "alerted_jobs": [
     "http://www.youtube.com/watch?v=FqrjCdVR_XQ&feature=em-lbrm",
     "https://weworkremotely.com/remote-jobs/cockroach-labs-member-of-technical-staff-storage"
@@ -8,9 +8,18 @@
   "posted_content": [
     "2026-04-18|AI workflow lesson: fail-fast model fallback for reliable automations|I added a fail-fast model fallback to my automation pipeline",
     "2026-04-18|Building a small automation dashboard with clear status states|Update (fullstack-web): Building a small automation dashboar",
-    "2026-04-18|Short-form editing tip: hook in first 2 seconds|Update (video-editing): Short-form editing tip: hook in firs"
+    "2026-04-18|Short-form editing tip: hook in first 2 seconds|Update (video-editing): Short-form editing tip: hook in firs",
+    "2026-12-20|Ship one small portfolio improvement: Edited hero section but did not deploy|Update (ai-ml-data): Ship one small portfolio improvement: E"
   ],
-  "social_action_map": {},
+  "social_action_map": {
+    "ba0b9df044e4bc73": {
+      "key": "2026-12-20|Ship one small portfolio improvement: Edited hero section but did not deploy|Update (ai-ml-data): Ship one small portfolio improvement: E",
+      "date": "2026-12-20",
+      "topic": "Ship one small portfolio improvement: Edited hero section but did not deploy",
+      "track": "ai-ml-data",
+      "status": "Drafted"
+    }
+  },
   "job_action_map": {
     "5fbdf08d67f5733c": {
       "key": "http://www.youtube.com/watch?v=FqrjCdVR_XQ&feature=em-lbrm",

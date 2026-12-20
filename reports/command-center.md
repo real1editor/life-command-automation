@@ -1,14 +1,14 @@
 # Command Center
 
 <!-- COMMAND_CENTER:START -->
-## Daily Command Brief (2026-12-19)
+## Daily Command Brief (2026-12-20)
 
 Use this file as the first read for Gemini Live voice sessions.
 
 ### Focus
-- Latest report: `focus-2026-12-19.md`
-- #1 Priority: Review 14 new job(s) in data/job-tracker.csv and run job-scout pipeline (score + draft only >=7).
-- Next 5-minute step: Set a 25-minute timer and do only the first tiny step of #1 Priority.
+- Latest report: `focus-2026-12-20.md`
+- #1 Priority: Pick one 25-minute priority from LIFE_GOALS.md.
+- Next 5-minute step: Open the priority file and write the first tiny physical step.
 - Activity status counts: Missed=1, Partial=1
 
 ### Memory Hints
@@ -16,6 +16,7 @@ Use this file as the first read for Gemini Live voice sessions.
 
 ### Job Leads
 - 🔴 Hard Skills Lab is live now: Data Analysis Week 1‍:‍ Introduction and Python basics | Hard Skills Lab Cohort 1‍ | Other | 7/10 | Scored
+- Cockroach Labs: Member of Technical Staff (Storage) | Weworkremotely | 7/10 | Scored
 
 ### Social Queue
 - Status counts: drafted=3, example=1
@@ -24,6 +25,7 @@ Use this file as the first read for Gemini Live voice sessions.
 ### Recent Voice Actions
 - 2026-12-18 18:33:17 | get_latest_agent_reports | n/a | ok
 - 2026-12-18 18:54:44 | get_latest_agent_reports | n/a | ok
+- 2026-12-19 10:33:17 | get_latest_agent_reports | n/a | ok
 
 ### Suggested Voice Commands
 - "Gemini, read command center and tell me the one thing to do now."

@@ -1,29 +1,5 @@
 [
   {
-    "id": "38",
-    "from": "Google AI Studio",
-    "subject": "Hi Sarfzm, welcome to Google AI Studio",
-    "snippet": "Email not displaying correctly? View it online Welcome to Google AI Studio The fastest path from prompt to production with Gemini. Start building with Gemini API Hi Sarfzm, here’s what you can do with Google AI Studio: - Try our state-of-the-art models Integrate the latest models from Google DeepMin",
-    "suggested_action": "",
-    "received_at": "Thu, 17 Dec 2026 23:52:18 -0800"
-  },
-  {
-    "id": "39",
-    "from": "ChatGPT",
-    "subject": "Tailor your application to the job",
-    "snippet": "u + .generic { background-color:#fff; } u+.generic img.email-header-wordmark-light{display:none!important;max-height:0!important} u+.generic img.email-header-wordmark-dark{display:block!important;max-height:none!important;overflow:visible!important;mix-blend-mode:difference} u + .generic .bellwether",
-    "suggested_action": "",
-    "received_at": "Fri, 18 Dec 2026 08:15:24 +0000 (UTC)"
-  },
-  {
-    "id": "40",
-    "from": "Team Unstop",
-    "subject": "Win Apple AirPods, AWS Swag & Amazon Gift Cards – Don't Miss Out!",
-    "snippet": "AWS Student AI Bootcamp 2026 | Unstop @media screen and (max-width: 600px) { .full { width: 100% !important } .content-pad { padding: 22px 18px !important } .hero-title { font-size: 29px !important } .reward-value { font-size: 32px !important } .footer-pad { padding: 18px 14px !important } } AWS Stu",
-    "suggested_action": "",
-    "received_at": "Fri, 18 Dec 2026 14:33:07 +0530"
-  },
-  {
     "id": "41",
     "from": "HeyGen",
     "subject": "Introducing Identity Vault. Your avatar is now protected.",
@@ -318,5 +294,29 @@
     "snippet": "Unstop .h_text_color:hover {color:#0073e6 !important;text-decoration:underline !important} @media (max-width: 600px) { .full { width: 100% !important } .pdng { padding: 30px 16px !important } .hedr { padding: 12px !important } .hedr .title { font-size: 20px !important } .footer_ui .footer_pdng { pad",
     "suggested_action": "",
     "received_at": "Sun, 20 Dec 2026 09:10:46 +0530"
+  },
+  {
+    "id": "83",
+    "from": "Google",
+    "subject": "You shared some Google Account data with Groq",
+    "snippet": "Keep track of your Google Account data www.abdrezakshemsedin11@gmail.com You're receiving this email because you used Sign in with Google to sign in to Groq on 20 December at 10:30. This email summarises the info that you shared. There's nothing that you need to do right now. You're receiving this e",
+    "suggested_action": "",
+    "received_at": "Sat, 19 Dec 2026 23:30:57 -0800"
+  },
+  {
+    "id": "84",
+    "from": "Ideogram",
+    "subject": "Welcome to Ideogram 👋",
+    "snippet": "Prompt fidelity. Crystal-clear type. Reliable editing — a model made for people who need images to hold up beyond the prompt box. Welcome to Ideogram Prompt fidelity. Crystal-clear type. Reliable editing. A model made for people who need images to hold up beyond the prompt box. Start creating https:",
+    "suggested_action": "",
+    "received_at": "Sun, 20 Dec 2026 09:38:29 +0000"
+  },
+  {
+    "id": "85",
+    "from": "\"Shane Parrish (FS)\"",
+    "subject": "Brain Food: Habits, Goals, and Changing Your Mind",
+    "snippet": "The most valuable part of pursuing a goal has nothing to do with achieving it. ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏",
+    "suggested_action": "",
+    "received_at": "Sun, 20 Dec 2026 10:38:10 +0000"
   }
 ]

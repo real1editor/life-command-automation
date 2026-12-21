@@ -668,6 +668,9 @@ def send_content(
     include_drafted / force_latest let operators preview DraftedInBuffer rows that
     are not already in posted_content (for example after Buffer has drafted them).
     HQ routing guards apply to all of these modes. Delivery is 24/7 (no night mute).
+    Cards cover Telegram (for @as_hakimo approval publishing), TikTok, Instagram,
+    YouTube Shorts, and YouTube Long-Form. LinkedIn Draft remains in the queue for
+    Buffer but is intentionally omitted from the HQ preview card.
     """
     rows = read_csv(CONTENT_QUEUE)
     if not rows:
@@ -728,7 +731,6 @@ def send_content(
         combined_caption = _row_field(r, "IG_TikTok Caption")
         tiktok = _row_field(r, "TikTok Caption") or combined_caption
         instagram = _row_field(r, "Instagram Caption") or combined_caption
-        linkedin = _row_field(r, "LinkedIn Draft")
         shorts_hook = _row_field(r, "YouTube Shorts Hook")
         shorts_outline = _row_field(r, "YouTube Shorts Outline")
         long_hook = _row_field(r, "YouTube Long-Form Hook", "YouTube Long Form Hook", "YouTube Longform Hook")
@@ -746,7 +748,6 @@ def send_content(
             f"Telegram draft:\n{text or '(no Telegram draft)'}\n\n"
             f"TikTok draft:\n{tiktok or '(no TikTok draft)'}\n\n"
             f"Instagram draft:\n{instagram or '(no Instagram draft)'}\n\n"
-            f"LinkedIn draft:\n{linkedin or '(no LinkedIn draft)'}\n\n"
             f"YouTube Shorts hook:\n{shorts_hook or '(no YouTube Shorts hook)'}\n\n"
             f"YouTube Shorts outline:\n{shorts_outline or '(no YouTube Shorts outline)'}\n\n"
             f"YouTube Long-Form hook:\n{long_hook or '(no YouTube Long-Form hook)'}\n\n"

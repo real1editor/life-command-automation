@@ -293,13 +293,67 @@ class RoutingEndToEndTests(unittest.TestCase):
             self.assertEqual(len(sent), 1)
             text, kwargs = sent[0]
             self.assertEqual(kwargs["chat_id"], "-1005742341908")
-            for body in (
-                "TELEGRAM_BODY", "TIKTOK_BODY", "INSTAGRAM_BODY", "LINKEDIN_BODY",
-                "SHORTS_HOOK_BODY", "SHORTS_OUTLINE_BODY", "LONG_HOOK_BODY", "LONG_OUTLINE_BODY",
-            ):
-                self.assertIn(body, text)
+            self.assertIn("Telegram draft:\nTELEGRAM_BODY", text)
+            self.assertIn("TikTok draft:\nTIKTOK_BODY", text)
+            self.assertIn("Instagram draft:\nINSTAGRAM_BODY", text)
+            self.assertIn("YouTube Shorts hook:\nSHORTS_HOOK_BODY", text)
+            self.assertIn("YouTube Shorts outline:\nSHORTS_OUTLINE_BODY", text)
+            self.assertIn("YouTube Long-Form hook:\nLONG_HOOK_BODY", text)
+            self.assertIn("YouTube Long-Form outline:\nLONG_OUTLINE_BODY", text)
+            # LinkedIn is handled in Buffer, so the HQ preview card omits it.
+            self.assertNotIn("LINKEDIN_BODY", text)
+            self.assertNotIn("LinkedIn", text)
+            # LinkedIn Draft stays intact in the queue for Buffer.
+            self.assertEqual(self._read_rows(queue)[0]["LinkedIn Draft"], "LINKEDIN_BODY")
             self.assertIn("social:approve", json.dumps(kwargs["reply_markup"]))
+            self.assertIn("social:skip", json.dumps(kwargs["reply_markup"]))
+            self.assertIn("social:rewrite", json.dumps(kwargs["reply_markup"]))
             self.assertNotIn("-1005632504727", text)
+
+    def test_buffer_still_receives_linkedin_x_threads_drafts_draft_only(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            queue = self._queue(
+                root,
+                "2026-12-21,ai-ml-data,Buffer lineup,,LINKEDIN_BODY,COMBINED,"
+                "TELEGRAM_BODY,NotQueued,Ready\n",
+            )
+            cfg = root / "data/social-channels.json"
+            cfg.write_text(json.dumps({"channels": [
+                {"id": "b-li", "kind": "buffer", "channel_id": "chan-li", "platform": "linkedin"},
+                {"id": "b-x", "kind": "buffer", "channel_id": "chan-x", "platform": "x"},
+                {"id": "b-th", "kind": "buffer", "channel_id": "chan-th", "platform": "threads"},
+            ]}), encoding="utf-8")
+            old_env = self._env({"BUFFER_API_KEY": "key"})
+            old_create = pb.create_post
+            old_paths = (pb.CONTENT_QUEUE, pb.STATE_FILE, pb.SOCIAL_CHANNELS_FILE)
+            calls = []
+
+            def fake_create(api_key, channel_id, text, *, draft_only=True):
+                calls.append((channel_id, text, draft_only))
+                return True, f"post-{channel_id}", "draft"
+
+            pb.create_post = fake_create
+            pb.CONTENT_QUEUE = queue
+            pb.STATE_FILE = root / "data/.buffer_state.json"
+            pb.SOCIAL_CHANNELS_FILE = cfg
+            try:
+                pb.main()
+            finally:
+                pb.create_post = old_create
+                pb.CONTENT_QUEUE, pb.STATE_FILE, pb.SOCIAL_CHANNELS_FILE = old_paths
+                self._restore(old_env)
+            self.assertEqual(
+                calls,
+                [
+                    ("chan-li", "LINKEDIN_BODY", True),
+                    ("chan-x", "LINKEDIN_BODY", True),
+                    ("chan-th", "LINKEDIN_BODY", True),
+                ],
+            )
+            rows = self._read_rows(queue)
+            self.assertEqual(rows[0]["Status"], "DraftedInBuffer")
+            self.assertIn("Drafted:", rows[0]["Buffer Status"])
 
     def test_public_content_config_has_no_personal_sources_or_broken_reddit_feed(self):
         cfg = json.loads((ROOT / "data/social-channels.example.json").read_text(encoding="utf-8"))

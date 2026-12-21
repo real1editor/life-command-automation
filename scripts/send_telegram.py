@@ -12,7 +12,7 @@ Modes:
 Env:
   TELEGRAM_BOT_TOKEN (required to actually send)
   TELEGRAM_CHAT_ID   (fallback destination)
-  TELEGRAM_HQ_CHAT_ID (HQ chat for social draft previews + Approve/Skip buttons)
+  TELEGRAM_HQ_CHAT_ID (required for HQ social draft previews; no fallback)
   TELEGRAM_CHANNEL_ID (public channel id; never used by --mode content)
   JOB_TRACKER, CONTENT_QUEUE, DAILY_EMAILS_JSON, REPORTS_DIR
 """
@@ -522,9 +522,11 @@ def send_content(
 ) -> int:
     """Send HQ preview cards only (never auto-publish to the public channel).
 
-    Preview goes to TELEGRAM_HQ_CHAT_ID (fallback TELEGRAM_CHAT_ID). Publishing to
-    the public channel (@as_hakimo) is a manual human action after Approve; this
-    function never posts to TELEGRAM_CHANNEL_ID directly.
+    Preview goes ONLY to TELEGRAM_HQ_CHAT_ID. There is intentionally no fallback to
+    TELEGRAM_CHAT_ID / TELEGRAM_DM_CHAT_ID so AI SPACE and My Life & Agent HQ never
+    receive social previews. Publishing to the public channel (@as_hakimo) is a
+    manual human action after Approve; this function never posts to
+    TELEGRAM_CHANNEL_ID directly.
     """
     rows = read_csv(CONTENT_QUEUE)
     if not rows:
@@ -533,11 +535,20 @@ def send_content(
     state = load_state()
     posted = set(state.get("posted_content", []))
     social_action_map = state.get("social_action_map", {})  # short_id -> {key,topic,track}
-    hq_chat = os.getenv("TELEGRAM_HQ_CHAT_ID") or os.getenv("TELEGRAM_CHAT_ID")
+    hq_chat = (os.getenv("TELEGRAM_HQ_CHAT_ID") or "").strip()
+    if not hq_chat:
+        warn("TELEGRAM_HQ_CHAT_ID not set; refusing to send HQ social previews to any fallback chat.")
+        return 0
     public_channel = (os.getenv("TELEGRAM_CHANNEL_ID") or "").strip()
-    if public_channel and str(hq_chat or "").strip() == public_channel:
-        # Never send HQ previews/approval buttons to the public channel.
-        warn("HQ preview chat resolves to TELEGRAM_CHANNEL_ID; refusing to send previews to public channel.")
+    other_chats = {
+        str(os.getenv(k) or "").strip()
+        for k in ("TELEGRAM_CHAT_ID", "TELEGRAM_DM_CHAT_ID", "TELEGRAM_WATCHDOG_CHAT_ID")
+    }
+    other_chats.discard("")
+    if (public_channel and hq_chat == public_channel) or hq_chat in other_chats:
+        # Never send HQ previews/approval buttons to the public channel, AI SPACE,
+        # or My Life & Agent HQ even if env values are misconfigured.
+        warn("HQ preview chat resolves to a non-HQ target (channel/AI SPACE/HQ DM); refusing to send previews.")
         return 0
     for r in rows:
         status = (r.get("Status") or "").strip().lower()

@@ -115,6 +115,13 @@ jobs:
           # digest mode is hash-deduped, so this is safe even if Layer A already sent it
           python scripts/send_telegram.py --mode digest || true
           python scripts/prepare_content_fallback.py || true
+
+      - name: Send HQ social previews (deterministic; TELEGRAM_HQ_CHAT_ID only)
+        if: always()
+        run: |
+          # Always run outside the OpenCode prompt (deduped by posted_content state so
+          # OpenCode-sent previews are not repeated). send_content refuses any fallback
+          # chat: AI SPACE and My Life & Agent HQ never receive social previews.
           python scripts/send_telegram.py --mode content || true
 
       - name: Content queue status summary

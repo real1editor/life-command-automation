@@ -44,7 +44,7 @@
       "buffer_channel_id_env": "BUFFER_CHANNEL_LINKEDIN_ID",
       "mode": "draft",
       "save_to_draft": true,
-      "notes": "Uses Buffer GraphQL createPost input.mode=customized with idea (save as draft) when supported."
+      "notes": "Uses Buffer GraphQL createPost (PostActionPayload/PostActionSuccess) with input.saveToDraft=true to save as draft."
     }
   ]
 }

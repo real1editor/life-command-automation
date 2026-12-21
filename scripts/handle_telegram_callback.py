@@ -337,12 +337,17 @@ def direct_publish_enabled() -> bool:
 
 
 def approval_from_hq(source_chat_id: str | None) -> bool:
-    # Match send_telegram HQ preview target (TELEGRAM_HQ_CHAT_ID, fallback TELEGRAM_CHAT_ID),
-    # but never accept the public channel id or a missing target.
-    hq = (os.getenv("TELEGRAM_HQ_CHAT_ID") or "").strip() or (os.getenv("TELEGRAM_CHAT_ID") or "").strip()
+    # Match send_telegram HQ preview target ONLY (TELEGRAM_HQ_CHAT_ID; no fallback
+    # to AI SPACE / My Life & Agent HQ chats), and never accept the public channel.
+    hq = (os.getenv("TELEGRAM_HQ_CHAT_ID") or "").strip()
     public = (os.getenv("TELEGRAM_CHANNEL_ID") or "").strip()
+    non_hq = {
+        str(os.getenv(k) or "").strip()
+        for k in ("TELEGRAM_CHAT_ID", "TELEGRAM_DM_CHAT_ID", "TELEGRAM_WATCHDOG_CHAT_ID")
+    }
+    non_hq.discard("")
     src = str(source_chat_id or "").strip()
-    if not hq or not src or (public and hq == public):
+    if not hq or not src or hq in non_hq or (public and hq == public):
         return False
     return hq == src
 

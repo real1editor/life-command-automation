@@ -85,18 +85,51 @@ class Batch2Tests(unittest.TestCase):
     def test_buffer_draft_payload_mode(self):
         captured = {}
         def fake_gql(query, variables, api_key):
+            captured["query"] = query
             captured["variables"] = variables
-            return {"data": {"createPost": {"__typename": "Post", "id": "post1", "status": "draft"}}}
+            return {"data": {"createPost": {"__typename": "PostActionSuccess", "post": {"id": "post1", "status": "draft"}}}}
         old = pb.gql
         pb.gql = fake_gql
         try:
             ok, post_id, status = pb.create_post("key", "chan1", "hello", draft_only=True)
             self.assertTrue(ok)
             self.assertEqual(post_id, "post1")
+            self.assertEqual(status, "draft")
             inp = captured["variables"]["input"]
-            self.assertEqual(inp["mode"], "customized")
+            self.assertEqual(inp["channelId"], "chan1")
+            self.assertEqual(inp["schedulingType"], "automatic")
+            self.assertEqual(inp["mode"], "addToQueue")
             self.assertTrue(inp.get("saveToDraft"))
-            self.assertEqual(inp["idea"]["text"], "hello")
+            self.assertEqual(inp["text"], "hello")
+            self.assertNotIn("idea", inp)
+            query = captured["query"]
+            self.assertIn("... on PostActionSuccess", query)
+            self.assertIn("MutationError", query)
+            self.assertNotIn("CreatePostSuccess", query)
+            self.assertNotIn("... on Post {", query)
+            self.assertNotIn("InvalidChannelError", query)
+            self.assertNotIn("PaymentRequiredError", query)
+        finally:
+            pb.gql = old
+
+    def test_buffer_create_post_typed_error_and_payload_validation(self):
+        responses = [
+            {"data": {"createPost": {"__typename": "InvalidInputError", "message": "Text is required"}}},
+            {"data": None, "errors": [{"message": "GRAPHQL_VALIDATION_FAILED"}]},
+        ]
+        old = pb.gql
+        try:
+            pb.gql = lambda query, variables, api_key: responses[0]
+            ok, info, status = pb.create_post("key", "chan1", "hello", draft_only=True)
+            self.assertFalse(ok)
+            self.assertIn("Text is required", info)
+            self.assertEqual(status, "invalidinputerror")
+
+            pb.gql = lambda query, variables, api_key: responses[1]
+            ok, info, status = pb.create_post("key", "chan1", "hello", draft_only=True)
+            self.assertFalse(ok)
+            self.assertIn("GRAPHQL_VALIDATION_FAILED", info)
+            self.assertEqual(status, "error")
         finally:
             pb.gql = old
 
@@ -243,6 +276,53 @@ class Batch2Tests(unittest.TestCase):
                 st.CONTENT_QUEUE = old_queue
                 st.STATE_FILE = old_state
                 for k, v in (("TELEGRAM_HQ_CHAT_ID", old_hq), ("TELEGRAM_CHANNEL_ID", old_chan)):
+                    if v is None:
+                        os.environ.pop(k, None)
+                    else:
+                        os.environ[k] = v
+
+    def test_content_preview_requires_hq_chat_and_never_falls_back(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "data").mkdir()
+            queue = root / "data/content-queue.csv"
+            queue.write_text(
+                "Date,Skill Track,Topic or Certificate,Reference URL,LinkedIn Draft,IG_TikTok Caption,Telegram Text,Buffer Status,Status\n"
+                "2026-12-20,ai-ml-data,HQ only topic,,li,ig,HQ preview text,NotQueued,Drafted\n",
+                encoding="utf-8",
+            )
+            sent = []
+            def fake_send(text, **kwargs):
+                sent.append((text, kwargs))
+                return True
+            keys = ("TELEGRAM_HQ_CHAT_ID", "TELEGRAM_CHAT_ID", "TELEGRAM_CHANNEL_ID", "TELEGRAM_DM_CHAT_ID", "TELEGRAM_WATCHDOG_CHAT_ID")
+            old_env = {k: os.environ.get(k) for k in keys}
+            old_send, old_queue, old_state = st.send_message, st.CONTENT_QUEUE, st.STATE_FILE
+            st.send_message = fake_send
+            st.CONTENT_QUEUE = queue
+            st.STATE_FILE = root / "data/.telegram_state.json"
+            try:
+                for k in keys:
+                    os.environ.pop(k, None)
+                os.environ["TELEGRAM_CHAT_ID"] = "ai-space-chat"
+                os.environ["TELEGRAM_DM_CHAT_ID"] = "my-life-agent-hq"
+                os.environ["TELEGRAM_CHANNEL_ID"] = "as_hakimo-channel"
+                # Missing HQ target: no fallback to AI SPACE or My Life & Agent HQ.
+                st.send_content()
+                self.assertEqual(sent, [])
+                # Misconfigured HQ pointing at another chat: still refuse.
+                os.environ["TELEGRAM_HQ_CHAT_ID"] = "ai-space-chat"
+                st.send_content()
+                self.assertEqual(sent, [])
+                os.environ["TELEGRAM_HQ_CHAT_ID"] = "-1005742341908"
+                st.send_content()
+                self.assertEqual(len(sent), 1)
+                self.assertEqual(sent[0][1].get("chat_id"), "-1005742341908")
+            finally:
+                st.send_message = old_send
+                st.CONTENT_QUEUE = old_queue
+                st.STATE_FILE = old_state
+                for k, v in old_env.items():
                     if v is None:
                         os.environ.pop(k, None)
                     else:

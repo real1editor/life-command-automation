@@ -3,8 +3,8 @@
 
 Reads data/content-queue.csv rows that are QA-passed/Ready/Approved and not yet queued.
 Config (optional): data/social-channels.json (local, gitignored) + example file.
-Defaults to DRAFT-ONLY mode (no auto-publish). Uses Buffer GraphQL createPost with
-input.mode="customized" and idea content to save as draft/idea when supported.
+Defaults to DRAFT-ONLY mode (no auto-publish). Uses Buffer GraphQL createPost
+with input.saveToDraft=true so posts are saved as drafts (never published).
 
 Env:
   BUFFER_API_KEY
@@ -171,21 +171,18 @@ def parse_partial(buffer_status: str) -> dict[str, str]:
 
 def create_post(api_key: str, channel_id: str, text: str, *, draft_only: bool = True) -> tuple[bool, str, str]:
     """Create Buffer post. draft_only=True saves as idea/draft (never auto-publish)."""
+    # Buffer's createPost returns the PostActionPayload union:
+    # PostActionSuccess | NotFoundError | UnauthorizedError | UnexpectedError |
+    # RestProxyError | LimitReachedError | InvalidInputError.
+    # All typed errors implement MutationError, so use it as the error catch-all.
+    # Do not spread Post/CreatePostSuccess/PostActionPayload fragments here:
+    # they fail GraphQL validation (GRAPHQL_VALIDATION_FAILED).
     mutation = """
     mutation CreatePost($input: CreatePostInput!) {
       createPost(input: $input) {
-        ... on Post { id status }
-        ... on PostActionSuccess { post { id status } }
-        ... on CreatePostSuccess { post { id status } }
-        ... on InvalidChannelError { message }
-        ... on InvalidInputError { message }
-        ... on UnexpectedError { message }
-        ... on NotFoundError { message }
-        ... on LimitReachedError { message }
-        ... on PaymentRequiredError { message }
-        ... on UnauthorizedError { message }
-        ... on RestProxyError { message }
         __typename
+        ... on PostActionSuccess { post { id status } }
+        ... on MutationError { message }
       }
     }
     """
@@ -194,9 +191,9 @@ def create_post(api_key: str, channel_id: str, text: str, *, draft_only: bool = 
             "input": {
                 "channelId": channel_id,
                 "schedulingType": "automatic",
-                "mode": "customized",
-                "saveToDraft": True,  # requested; supported on some Buffer API versions
-                "idea": {"text": text, "sources": []},
+                "mode": "addToQueue",
+                "saveToDraft": True,
+                "text": text,
             }
         }
     else:
@@ -214,7 +211,7 @@ def create_post(api_key: str, channel_id: str, text: str, *, draft_only: bool = 
         return False, str(e), "error"
     if res.get("errors"):
         return False, json.dumps(res["errors"], ensure_ascii=False)[:500], "error"
-    data = res.get("data", {}).get("createPost", {})
+    data = (res.get("data") or {}).get("createPost") if isinstance(res.get("data"), dict) else None
     if isinstance(data, dict):
         post = data.get("post") if isinstance(data.get("post"), dict) else {}
         post_id = data.get("id") or post.get("id")
@@ -224,8 +221,9 @@ def create_post(api_key: str, channel_id: str, text: str, *, draft_only: bool = 
             return True, str(post_id), status or ("draft" if draft_only else "queued")
         msg = data.get("message")
         if msg:
-            # If draft fields are not supported by API plan/schema, report clearly.
             return False, str(msg), typename or "error"
+        # PostActionSuccess must carry a post; anything else is unexpected.
+        return False, f"unexpected_payload:{typename or 'unknown'}", typename or "error"
     return False, f"unexpected_response:{json.dumps(res)[:300]}", "error"
 
 

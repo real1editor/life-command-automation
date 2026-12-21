@@ -33,6 +33,18 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("python scripts/send_telegram.py --mode digest || true", text)
         self.assertIn("python scripts/prepare_content_fallback.py || true", text)
 
+    def test_daily_digest_has_deterministic_hq_social_preview_step(self):
+        text = (WORKFLOWS / "daily-digest-social.yml").read_text(encoding="utf-8")
+        self.assertIn("TELEGRAM_HQ_CHAT_ID: ${{ secrets.TELEGRAM_HQ_CHAT_ID }}", text)
+        m = re.search(
+            r"- name: Send HQ social previews[^\n]*\n\s+if: always\(\)\n\s+run: \|\n(?:(?!\n\s{6}- name:).)*python scripts/send_telegram\.py --mode content",
+            text,
+            flags=re.DOTALL,
+        )
+        self.assertIsNotNone(m, "deterministic HQ social preview step missing")
+        # Previews must be sent through mode=content which targets TELEGRAM_HQ_CHAT_ID only.
+        self.assertIn("scripts/send_telegram.py", text)
+
     def test_telegram_text_handler_does_not_require_file_id(self):
         path = WORKFLOWS / "telegram-text-handler.yml"
         self.assertTrue(path.exists(), "telegram-text-handler.yml is missing")

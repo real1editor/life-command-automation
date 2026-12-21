@@ -1,15 +1,15 @@
 # Command Center
 
 <!-- COMMAND_CENTER:START -->
-## Daily Command Brief (2026-12-20)
+## Daily Command Brief (2026-12-21)
 
 Use this file as the first read for Gemini Live voice sessions.
 
 ### Focus
-- Latest report: `focus-2026-12-20.md`
+- Latest report: `focus-2026-12-21.md`
 - #1 Priority: Resume: Apply to 2 matching jobs (ai-ml-data) - do the next 5-minute step.
 - Next 5-minute step: Set a 25-minute timer and do only the first tiny step of #1 Priority.
-- Activity status counts: Missed=1, Partial=1
+- Activity status counts: Done=1, Missed=1, Partial=1
 
 ### Memory Hints
 - No weekly retro memory yet. Run `python scripts/weekly_retro.py` once to seed it.
@@ -17,10 +17,11 @@ Use this file as the first read for Gemini Live voice sessions.
 ### Job Leads
 - 🔴 Hard Skills Lab is live now: Data Analysis Week 1‍:‍ Introduction and Python basics | Hard Skills Lab Cohort 1‍ | Other | 7/10 | Scored
 - Cockroach Labs: Member of Technical Staff (Storage) | Weworkremotely | 7/10 | Scored
+- 📢 COOL AI – 10 AI/ML Engineer Vacancies | Remote | Telegram | 7/10 | Drafted
 
 ### Social Queue
-- Status counts: drafted=5, example=1
-- Active topics: AI workflow lesson: fail-fast model fallback for reliable automations; Building a small automation dashboard with clear status states; Short-form editing tip: hook in first 2 seconds
+- Status counts: draftedinbuffer=10, example=1, ready=1
+- Active topics: No recent Done entries logged yet. Use the log to build momentum.
 
 ### Recent Voice Actions
 - 2026-12-18 18:33:17 | get_latest_agent_reports | n/a | ok

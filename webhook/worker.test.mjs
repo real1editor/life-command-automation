@@ -198,4 +198,83 @@ cronRes = await worker.scheduled({ scheduledTime: Date.parse("2026-12-20T02:00:0
 assert.equal(cronRes.dispatched, false);
 assert.equal(calls.length, 0);
 
+// Callback dispatch uses dispatchToken fallback order (GITHUB_TOKEN, GH_DISPATCH_TOKEN, GITHUB_PAT).
+calls.length = 0;
+const fallbackTokenEnv = {
+  ...env,
+  GITHUB_PAT: "",
+  GITHUB_TOKEN: "",
+  GH_DISPATCH_TOKEN: "mock-gh-dispatch-token",
+};
+res = await worker.fetch(makeRequest("mock-secret", callbackUpdate), fallbackTokenEnv);
+assert.equal(res.status, 200);
+body = await res.json();
+assert.equal(body.ok, true);
+assert.equal(body.dispatched, true);
+let callbackDispatch = calls.find((c) => c.url.includes("/repos/real1editor/life-command-automation/dispatches"));
+assert.ok(callbackDispatch);
+assert.equal(callbackDispatch.init.headers.authorization, "Bearer mock-gh-dispatch-token");
+
+// GITHUB_TOKEN takes precedence over GH_DISPATCH_TOKEN and GITHUB_PAT.
+calls.length = 0;
+const preferredTokenEnv = {
+  ...env,
+  GITHUB_PAT: "mock-pat",
+  GH_DISPATCH_TOKEN: "mock-gh-dispatch-token",
+  GITHUB_TOKEN: "mock-github-token",
+};
+res = await worker.fetch(makeRequest("mock-secret", callbackUpdate), preferredTokenEnv);
+assert.equal(res.status, 200);
+body = await res.json();
+assert.equal(body.dispatched, true);
+callbackDispatch = calls.find((c) => c.url.includes("/repos/real1editor/life-command-automation/dispatches"));
+assert.ok(callbackDispatch);
+assert.equal(callbackDispatch.init.headers.authorization, "Bearer mock-github-token");
+
+// Missing all dispatch tokens returns a safe reason/status without leaking config details.
+calls.length = 0;
+res = await worker.fetch(makeRequest("mock-secret", callbackUpdate), noTokenEnv);
+assert.equal(res.status, 200);
+body = await res.json();
+assert.equal(body.ok, false);
+assert.equal(body.dispatched, false);
+assert.equal(body.error, "dispatch_failed");
+assert.equal(body.reason, "missing_github_token");
+assert.equal(body.status, null);
+assert.ok(!calls.some((c) => c.url.includes("/dispatches")));
+
+// Failed dispatch surfaces status/reason in the response and logs without leaking secrets.
+const originalFetch = globalThis.fetch;
+const originalLog = console.log;
+const capturedLogs = [];
+console.log = (...args) => { capturedLogs.push(args.map(String).join(" ")); };
+try {
+  globalThis.fetch = async (url, init = {}) => {
+    if (String(url).includes("/repos/real1editor/life-command-automation/dispatches")) {
+      return new Response(JSON.stringify({ message: "Bad credentials for mock-pat" }), {
+        status: 401,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    return originalFetch(url, init);
+  };
+  calls.length = 0;
+  res = await worker.fetch(makeRequest("mock-secret", callbackUpdate), env);
+  assert.equal(res.status, 200);
+  body = await res.json();
+  assert.equal(body.ok, false);
+  assert.equal(body.dispatched, false);
+  assert.equal(body.error, "dispatch_failed");
+  assert.equal(body.status, 401);
+  assert.match(body.reason, /Bad credentials/);
+  const serializedResponse = JSON.stringify(body);
+  const allLogs = capturedLogs.join("\n");
+  assert.ok(!serializedResponse.includes("mock-pat"));
+  assert.ok(!allLogs.includes("mock-pat"));
+  assert.ok(capturedLogs.some((line) => line.includes("dispatchGithub error") && line.includes("status=401")));
+} finally {
+  globalThis.fetch = originalFetch;
+  console.log = originalLog;
+}
+
 console.log("WORKER MOCK TEST OK");

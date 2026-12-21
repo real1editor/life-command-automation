@@ -44,31 +44,78 @@ async function telegramApi(env, method, payload) {
   return { ok: res.ok && data.ok !== false, status: res.status, data };
 }
 
+function redactSecrets(value, env, maxLen = 300) {
+  let text = String(value == null ? "" : value);
+  const secrets = [
+    env && env.GITHUB_TOKEN,
+    env && env.GH_DISPATCH_TOKEN,
+    env && env.GITHUB_PAT,
+    env && env.TELEGRAM_BOT_TOKEN,
+  ]
+    .map((item) => String(item || "").trim())
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length);
+  for (const secret of new Set(secrets)) {
+    text = text.split(secret).join("[redacted]");
+  }
+  text = text.replace(/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, "Bearer [redacted]");
+  return text.slice(0, maxLen);
+}
+
+function githubErrorReason(text, status, env) {
+  let raw = "";
+  try {
+    const parsed = JSON.parse(text);
+    if (parsed && typeof parsed.message === "string") raw = parsed.message;
+  } catch {}
+  if (!raw) raw = String(text || "").trim();
+  return redactSecrets(raw || `http_${status}`, env, 200);
+}
+
 async function dispatchGithub(env, callbackPayload) {
   const repo = env.GITHUB_REPO || "real1editor/life-command-automation";
-  const pat = env.GITHUB_PAT;
-  if (!pat) throw new Error("GITHUB_PAT not configured");
+  const pat = dispatchToken(env);
+  if (!pat) {
+    const err = new Error("No GitHub dispatch token configured (GITHUB_TOKEN, GH_DISPATCH_TOKEN, or GITHUB_PAT)");
+    err.reason = "missing_github_token";
+    err.status = null;
+    throw err;
+  }
   const eventType = env.GITHUB_EVENT_TYPE || "telegram_callback";
   const url = `${GITHUB_API}/repos/${repo}/dispatches`;
   const body = {
     event_type: eventType,
     client_payload: callbackPayload,
   };
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      "authorization": `Bearer ${pat}`,
-      "accept": "application/vnd.github+json",
-      "content-type": "application/json",
-      "user-agent": "life-agent-telegram-webhook",
-      "x-github-api-version": "2022-11-28",
-    },
-    body: JSON.stringify(body),
-  });
+  let res;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: {
+        "authorization": `Bearer ${pat}`,
+        "accept": "application/vnd.github+json",
+        "content-type": "application/json",
+        "user-agent": "life-agent-telegram-webhook",
+        "x-github-api-version": "2022-11-28",
+      },
+      body: JSON.stringify(body),
+    });
+  } catch (e) {
+    const reason = redactSecrets((e && e.message) || e || "network_error", env, 200);
+    console.log("github dispatch request failed", `status=none`, `reason=${reason}`);
+    const err = new Error(`GitHub dispatch request failed: ${reason}`);
+    err.reason = reason;
+    err.status = null;
+    throw err;
+  }
   const text = await res.text();
   if (!res.ok) {
-    console.log("github dispatch failed", res.status, text.slice(0, 500));
-    throw new Error(`GitHub dispatch failed: ${res.status}`);
+    const reason = githubErrorReason(text, res.status, env);
+    console.log("github dispatch failed", `status=${res.status}`, `reason=${reason}`);
+    const err = new Error(`GitHub dispatch failed: status=${res.status} reason=${reason}`);
+    err.reason = reason;
+    err.status = res.status;
+    throw err;
   }
   return { ok: true, status: res.status };
 }
@@ -448,14 +495,30 @@ export default {
     try {
       await dispatchGithub(env, clientPayload);
     } catch (e) {
-      console.log("dispatchGithub error", String(e));
+      const failureStatus = e && e.status != null ? e.status : null;
+      const failureReason = redactSecrets(
+        (e && (e.reason || e.message)) || "unknown_error",
+        env,
+        200
+      );
+      console.log(
+        "dispatchGithub error",
+        `status=${failureStatus === null ? "none" : failureStatus}`,
+        `reason=${failureReason}`
+      );
       try {
         await telegramApi(env, "sendMessage", {
           chat_id: chatId,
           text: "Action was tapped, but queueing failed. Please tap again.",
         });
       } catch (e2) { console.log("dispatch failure notify failed", String(e2)); }
-      return json({ ok: false, dispatched: false, error: "dispatch_failed" }, 200);
+      return json({
+        ok: false,
+        dispatched: false,
+        error: "dispatch_failed",
+        reason: failureReason,
+        status: failureStatus,
+      }, 200);
     }
 
     return json({ ok: true, dispatched: true, domain: parsed.domain, action: parsed.action, id: parsed.id }, 200);

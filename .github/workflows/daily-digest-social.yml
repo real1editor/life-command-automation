@@ -9,9 +9,9 @@ on:
 permissions:
   contents: write
 
-# All workflows writing data/ or reports/ share this group so state commits never race.
+# Serialize concurrent runs of this workflow without cancelling in-flight work.
 concurrency:
-  group: repo-state-writer
+  group: daily-digest-social
   cancel-in-progress: false
 
 jobs:

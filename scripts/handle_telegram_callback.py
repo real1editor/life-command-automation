@@ -10,6 +10,7 @@ Payload shape (expected):
 
 This script updates local state/CSV/Markdown files safely and idempotently.
 It never prints secrets. It exits 0 for unknown/duplicate IDs (logged).
+Approved posts publish immediately 24/7 (no 20:00-05:00 EAT night mute).
 """
 from __future__ import annotations
 
@@ -378,7 +379,10 @@ def approval_from_hq(source_chat_id: str | None) -> bool:
 
 
 def publish_social_to_telegram(row: dict[str, str]) -> tuple[bool, str]:
-    """Publish one approved social draft to TELEGRAM_CHANNEL_ID. Never Buffer/AI SPACE."""
+    """Publish one approved social draft to TELEGRAM_CHANNEL_ID. Never Buffer/AI SPACE.
+
+    Delivers immediately 24/7; there is no night-mute gate on approval publishes.
+    """
     token = clean_env_value(os.getenv("TELEGRAM_BOT_TOKEN"))
     channel = clean_env_value(os.getenv("TELEGRAM_CHANNEL_ID"))
     text = (row.get("Telegram Text") or "").strip()

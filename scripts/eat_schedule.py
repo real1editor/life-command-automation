@@ -4,13 +4,14 @@
 Windows (East Africa Time, UTC+3):
   morning   : 05:00-06:00 EAT  (02:00-03:00 UTC)  Morning Command Package
   flash     : 06:00-20:00 EAT  (03:00-17:00 UTC)  silent daytime flash radar
-  night_mute: 20:00-05:00 EAT  (17:00-02:00 UTC)  zero outbound Telegram pings
+  night_mute: 20:00-05:00 EAT  (17:00-02:00 UTC)  overnight window label
 
 Rules:
 - Audio briefings are allowed ONLY in the morning window, on the first morning
   run (never on retries or flash/daytime runs).
-- During night_mute, scheduled senders must not ping Telegram; overnight items
-  are queued for the 05:00 EAT Morning Command Package.
+- Telegram senders in send_telegram.py and handle_telegram_callback.py deliver
+  24/7 (no night mute). The quiet-hours helper remains for callers that still
+  queue non-critical overnight items into the 05:00 EAT Morning Command Package.
 - The morning workflow is scheduled at 04:55 EAT (01:55 UTC) to absorb GitHub
   cron jitter. If it starts inside the 5-minute pre-window buffer, callers may
   wait until 05:00 EAT before sending.

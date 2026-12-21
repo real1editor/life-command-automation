@@ -11,6 +11,12 @@ Modes:
   --mode test     : send a small test message
   --mode voice    : send a Telegram voice note via sendVoice
 
+Delivery:
+  All modes send 24/7. There is no 20:00-05:00 EAT night mute, so AI SPACE
+  digests/job leads/check-ins, Social HQ preview cards, and approved AI post
+  publishes go out immediately. The dedicated 05:00-06:00 EAT morning command
+  briefing remains the daily planning anchor.
+
 Env:
   TELEGRAM_BOT_TOKEN (required to actually send)
   TELEGRAM_CHAT_ID   (AI SPACE private hub -1005632504727: digests/jobs/focus destination)
@@ -199,12 +205,10 @@ def send_message(
 ) -> bool:
     """Send a Telegram message. reply_markup (InlineKeyboardMarkup dict) is attached to the last chunk only.
 
-    Hard night mute (20:00-05:00 EAT): scheduled sends return False without calling
-    the Telegram API unless respect_quiet_hours=False is passed explicitly.
+    Delivery is 24/7: the historical 20:00-05:00 EAT night mute has been removed.
+    respect_quiet_hours is accepted for backward compatibility only and never
+    suppresses a send.
     """
-    if respect_quiet_hours and eat.quiet_hours_blocked(now):
-        log("Suppressed Telegram send during night mute (20:00-05:00 EAT); queued for morning package.")
-        return False
     token = clean_env_value(os.getenv("TELEGRAM_BOT_TOKEN"))
     explicit_chat_id = clean_env_value(chat_id)
     chat_id = explicit_chat_id or clean_env_value(os.getenv("TELEGRAM_CHAT_ID"))
@@ -288,10 +292,8 @@ def send_voice(
 
     Returns False on missing token/chat/file or API error; never raises for network issues.
     chat_id defaults to TELEGRAM_CHANNEL_ID then TELEGRAM_CHAT_ID (AI SPACE channel use).
+    Delivery is 24/7; respect_quiet_hours is accepted for backward compatibility only.
     """
-    if respect_quiet_hours and eat.quiet_hours_blocked(now):
-        log("Suppressed voice send during night mute (20:00-05:00 EAT).")
-        return False
     token = clean_env_value(os.getenv("TELEGRAM_BOT_TOKEN"))
     chat_id = (
         clean_env_value(chat_id)
@@ -371,7 +373,7 @@ def _focus_action_id(text: str) -> str:
     return short_id("focus:" + (text or "")[:200])
 
 
-def send_focus(message: str | None = None) -> int:
+def send_focus(message: str | None = None, *, now=None) -> int:
     text = message or latest_report()
     if not text:
         warn("No focus message or report found.")
@@ -379,7 +381,7 @@ def send_focus(message: str | None = None) -> int:
     header = "ADHD Focus Check-in\n\n"
     fid = _focus_action_id(text)
     log(f"focus action id: {fid}")
-    send_message(header + text, reply_markup=focus_keyboard(fid))
+    send_message(header + text, reply_markup=focus_keyboard(fid), now=now)
     return 0
 
 
@@ -480,7 +482,7 @@ def _digest_hash(items: list[dict[str, str]]) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-def send_digest(force: bool = False) -> int:
+def send_digest(force: bool = False, *, now=None) -> int:
     if not DAILY_EMAILS_JSON.exists():
         warn("daily_emails.json not found.")
         return 0
@@ -523,7 +525,7 @@ def send_digest(force: bool = False) -> int:
             lines.append(f"\n({noise_count} noise item(s) dropped: receipts/2FA/newsletters/promos)")
         lines += ["", "Rule: handle #1 now (<=25 min), then stop. No inbox rabbit hole."]
         text = "\n".join(lines)
-    if send_message(text):
+    if send_message(text, now=now):
         state["last_digest_hash"] = digest_hash
         state["last_digest_sent_at"] = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
         save_state(state)
@@ -665,7 +667,7 @@ def send_content(
 
     include_drafted / force_latest let operators preview DraftedInBuffer rows that
     are not already in posted_content (for example after Buffer has drafted them).
-    HQ routing guards apply to all of these modes.
+    HQ routing guards apply to all of these modes. Delivery is 24/7 (no night mute).
     """
     rows = read_csv(CONTENT_QUEUE)
     if not rows:
@@ -757,8 +759,6 @@ def send_content(
             send_kwargs["disable_notification"] = True
         if now is not None:
             send_kwargs["now"] = now
-        if not respect_quiet_hours:
-            send_kwargs["respect_quiet_hours"] = False
         if send_message(preview, **send_kwargs):
             posted.add(key)
             log(f"HQ preview recorded id={sid} target_chat_id={mask_chat_id(hq_chat)}")

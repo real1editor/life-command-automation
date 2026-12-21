@@ -130,7 +130,7 @@ class Batch3Tests(unittest.TestCase):
             old_cfg = os.environ.get("SOCIAL_CHANNELS_FILE")
             old_name = os.environ.get("TELEGRAM_CHANNEL_NAME")
             st.send_message, st.CONTENT_QUEUE, st.STATE_FILE = fake_send, queue, root / "data/.telegram_state.json"
-            os.environ["TELEGRAM_HQ_CHAT_ID"] = "hq-chat"
+            os.environ["TELEGRAM_HQ_CHAT_ID"] = "-1005742341908"
             os.environ["SOCIAL_CHANNELS_FILE"] = str(cfg)
             os.environ.pop("TELEGRAM_CHANNEL_NAME", None)
             try:
@@ -143,7 +143,7 @@ class Batch3Tests(unittest.TestCase):
                     else:
                         os.environ[k] = v
             text = captured.get("text", "")
-            self.assertEqual(captured.get("chat_id"), "hq-chat")
+            self.assertEqual(captured.get("chat_id"), "-1005742341908")
             self.assertIn("Target: @testhandle", text)
             self.assertIn("Hook:", text)
             self.assertIn("Visual:", text)
@@ -561,9 +561,9 @@ class Batch3MorningFlashTests(unittest.TestCase):
             keys = ("TELEGRAM_DIRECT_PUBLISH_ON_APPROVE", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHANNEL_ID", "TELEGRAM_HQ_CHAT_ID")
             old_env = {k: os.environ.get(k) for k in keys}
             os.environ.pop("TELEGRAM_DIRECT_PUBLISH_ON_APPROVE", None)
-            os.environ.update({"TELEGRAM_BOT_TOKEN": "tok", "TELEGRAM_CHANNEL_ID": "@as_hakimo", "TELEGRAM_HQ_CHAT_ID": "hq-chat"})
+            os.environ.update({"TELEGRAM_BOT_TOKEN": "tok", "TELEGRAM_CHANNEL_ID": "@as_hakimo", "TELEGRAM_HQ_CHAT_ID": "-1005742341908"})
             try:
-                self.assertTrue(cb.handle_social("approve", sid, "hq-chat"))
+                self.assertTrue(cb.handle_social("approve", sid, "-1005742341908"))
                 rows = cb.read_csv(queue)
                 self.assertEqual(rows[0]["Status"], "Approved")
                 self.assertEqual(rows[0]["Buffer Status"], "ApprovedByTelegram")
@@ -596,9 +596,9 @@ class Batch3MorningFlashTests(unittest.TestCase):
             cb.urllib.request.urlopen = lambda req, timeout=20: (calls.append(req), Resp())[1]
             keys = ("TELEGRAM_DIRECT_PUBLISH_ON_APPROVE", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHANNEL_ID", "TELEGRAM_HQ_CHAT_ID")
             old_env = {k: os.environ.get(k) for k in keys}
-            os.environ.update({"TELEGRAM_DIRECT_PUBLISH_ON_APPROVE": "true", "TELEGRAM_BOT_TOKEN": "tok", "TELEGRAM_CHANNEL_ID": "@as_hakimo", "TELEGRAM_HQ_CHAT_ID": "hq-chat"})
+            os.environ.update({"TELEGRAM_DIRECT_PUBLISH_ON_APPROVE": "true", "TELEGRAM_BOT_TOKEN": "tok", "TELEGRAM_CHANNEL_ID": "@as_hakimo", "TELEGRAM_HQ_CHAT_ID": "-1005742341908"})
             try:
-                self.assertTrue(cb.handle_social("approve", sid, "hq-chat"))
+                self.assertTrue(cb.handle_social("approve", sid, "-1005742341908"))
                 rows = cb.read_csv(queue)
                 self.assertEqual(rows[0]["Status"], "Posted")
                 self.assertEqual(rows[0]["Buffer Status"], "TelegramDirectPublished")
@@ -631,7 +631,7 @@ class Batch3MorningFlashTests(unittest.TestCase):
             cb.urllib.request.urlopen = lambda *a, **k: calls.append(a)
             keys = ("TELEGRAM_DIRECT_PUBLISH_ON_APPROVE", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHANNEL_ID", "TELEGRAM_HQ_CHAT_ID")
             old_env = {k: os.environ.get(k) for k in keys}
-            os.environ.update({"TELEGRAM_DIRECT_PUBLISH_ON_APPROVE": "true", "TELEGRAM_BOT_TOKEN": "tok", "TELEGRAM_CHANNEL_ID": "@as_hakimo", "TELEGRAM_HQ_CHAT_ID": "hq-chat"})
+            os.environ.update({"TELEGRAM_DIRECT_PUBLISH_ON_APPROVE": "true", "TELEGRAM_BOT_TOKEN": "tok", "TELEGRAM_CHANNEL_ID": "@as_hakimo", "TELEGRAM_HQ_CHAT_ID": "-1005742341908"})
             try:
                 self.assertTrue(cb.handle_social("approve", sid, "other-chat"))
                 self.assertEqual(cb.read_csv(queue)[0]["Status"], "Approved")
@@ -662,7 +662,7 @@ class Batch3MorningFlashTests(unittest.TestCase):
             cb.urllib.request.urlopen = lambda req, timeout=20: Resp()
             keys = ("CALLBACK_PAYLOAD_JSON", "CALLBACK_EVENT_NAME", "TELEGRAM_DIRECT_PUBLISH_ON_APPROVE", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHANNEL_ID", "TELEGRAM_HQ_CHAT_ID")
             old_env = {k: os.environ.get(k) for k in keys}
-            os.environ.update({"CALLBACK_PAYLOAD_JSON": json.dumps({"domain": "social", "action": "approve", "id": sid, "telegram": {"chat_id": "hq-chat"}}), "CALLBACK_EVENT_NAME": "repository_dispatch", "TELEGRAM_DIRECT_PUBLISH_ON_APPROVE": "true", "TELEGRAM_BOT_TOKEN": "tok", "TELEGRAM_CHANNEL_ID": "@as_hakimo", "TELEGRAM_HQ_CHAT_ID": "hq-chat"})
+            os.environ.update({"CALLBACK_PAYLOAD_JSON": json.dumps({"domain": "social", "action": "approve", "id": sid, "telegram": {"chat_id": "-1005742341908"}}), "CALLBACK_EVENT_NAME": "repository_dispatch", "TELEGRAM_DIRECT_PUBLISH_ON_APPROVE": "true", "TELEGRAM_BOT_TOKEN": "tok", "TELEGRAM_CHANNEL_ID": "@as_hakimo", "TELEGRAM_HQ_CHAT_ID": "-1005742341908"})
             try:
                 self.assertEqual(cb.main(), 0)
                 self.assertEqual(cb.read_csv(queue)[0]["Status"], "Posted")
@@ -688,7 +688,7 @@ class Batch3MorningFlashTests(unittest.TestCase):
             cb.urllib.request.urlopen = lambda *a, **k: calls.append(a)
             keys = ("CALLBACK_PAYLOAD_JSON", "CALLBACK_EVENT_NAME", "TELEGRAM_DIRECT_PUBLISH_ON_APPROVE", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHANNEL_ID", "TELEGRAM_HQ_CHAT_ID")
             old_env = {k: os.environ.get(k) for k in keys}
-            os.environ.update({"CALLBACK_PAYLOAD_JSON": json.dumps({"domain": "social", "action": "approve", "id": sid, "telegram": {"chat_id": "hq-chat"}}), "CALLBACK_EVENT_NAME": "workflow_dispatch", "TELEGRAM_DIRECT_PUBLISH_ON_APPROVE": "true", "TELEGRAM_BOT_TOKEN": "tok", "TELEGRAM_CHANNEL_ID": "@as_hakimo", "TELEGRAM_HQ_CHAT_ID": "hq-chat"})
+            os.environ.update({"CALLBACK_PAYLOAD_JSON": json.dumps({"domain": "social", "action": "approve", "id": sid, "telegram": {"chat_id": "-1005742341908"}}), "CALLBACK_EVENT_NAME": "workflow_dispatch", "TELEGRAM_DIRECT_PUBLISH_ON_APPROVE": "true", "TELEGRAM_BOT_TOKEN": "tok", "TELEGRAM_CHANNEL_ID": "@as_hakimo", "TELEGRAM_HQ_CHAT_ID": "-1005742341908"})
             try:
                 self.assertEqual(cb.main(), 0)
                 self.assertEqual(cb.read_csv(queue)[0]["Status"], "Approved")
@@ -801,6 +801,7 @@ class Batch3MorningFlashTests(unittest.TestCase):
         for env in (
             {},
             {"TELEGRAM_HQ_CHAT_ID": "ai-space-chat", "TELEGRAM_CHAT_ID": "ai-space-chat"},
+            {"TELEGRAM_HQ_CHAT_ID": "-1009999991908", "TELEGRAM_CHAT_ID": "ai-space-chat"},
             {"TELEGRAM_HQ_CHAT_ID": "my-life-agent-hq", "TELEGRAM_DM_CHAT_ID": "my-life-agent-hq"},
             {"TELEGRAM_HQ_CHAT_ID": "as_hakimo-channel", "TELEGRAM_CHANNEL_ID": "as_hakimo-channel"},
         ):

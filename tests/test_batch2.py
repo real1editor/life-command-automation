@@ -296,11 +296,11 @@ class Batch2Tests(unittest.TestCase):
             st.send_message = fake_send
             st.CONTENT_QUEUE = queue
             st.STATE_FILE = root / "data/.telegram_state.json"
-            os.environ["TELEGRAM_HQ_CHAT_ID"] = "hq-chat"
+            os.environ["TELEGRAM_HQ_CHAT_ID"] = "-1005742341908"
             os.environ["TELEGRAM_CHANNEL_ID"] = "public-channel"
             try:
                 st.send_content()
-                self.assertEqual(captured.get("chat_id"), "hq-chat")
+                self.assertEqual(captured.get("chat_id"), "-1005742341908")
                 self.assertIn("HQ SOCIAL PREVIEW", captured.get("text", ""))
                 self.assertIn("inline_keyboard", json.dumps(captured.get("reply_markup")))
             finally:

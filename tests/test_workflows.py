@@ -47,6 +47,16 @@ class WorkflowTests(unittest.TestCase):
         # Previews must be sent through mode=content which targets TELEGRAM_HQ_CHAT_ID only.
         self.assertIn("scripts/send_telegram.py", text)
 
+    def test_workflows_never_route_hq_ids_through_repo_secrets_or_variables(self):
+        hq_refs = ("secrets.TELEGRAM_HQ_CHAT_ID", "vars.TELEGRAM_HQ_CHAT_ID")
+        for path in WORKFLOWS.glob("*.yml"):
+            text = path.read_text(encoding="utf-8")
+            with self.subTest(workflow=path.name):
+                for ref in hq_refs:
+                    self.assertNotIn(ref, text)
+                if "TELEGRAM_HQ_CHAT_ID:" in text:
+                    self.assertIn("TELEGRAM_HQ_CHAT_ID: '-1005742341908'", text)
+
     def test_daily_digest_keeps_ai_space_for_digests_and_channel_for_callbacks(self):
         text = (WORKFLOWS / "daily-digest-social.yml").read_text(encoding="utf-8")
         # AI SPACE (TELEGRAM_CHAT_ID) is only used by email digest sends, never by content previews.

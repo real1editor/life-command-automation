@@ -31,6 +31,7 @@ JOB_TRACKER = ROOT / os.getenv("JOB_TRACKER", "data/job-tracker.csv")
 CONTENT_QUEUE = ROOT / os.getenv("CONTENT_QUEUE", "data/content-queue.csv")
 ACTIVITY_LOG = ROOT / "data/activity-log.csv"
 REPORTS_DIR = ROOT / "reports"
+SOCIAL_HQ_CHAT_ID = "-1005742341908"
 
 JOB_HEADERS = [
     "Date", "Skill Track", "Platform", "Job Title", "Job URL", "Description",
@@ -371,7 +372,7 @@ def approval_from_hq(source_chat_id: str | None) -> bool:
     }
     non_hq.discard("")
     src = clean_env_value(source_chat_id)
-    if not hq or not src or hq in non_hq or (public and hq == public):
+    if not hq or hq != SOCIAL_HQ_CHAT_ID or not src or hq in non_hq or (public and hq == public):
         return False
     return hq == src
 

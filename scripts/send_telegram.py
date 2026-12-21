@@ -46,6 +46,10 @@ DAILY_EMAILS_JSON = ROOT / os.getenv("DAILY_EMAILS_JSON", "data/daily_emails.jso
 REPORTS_DIR = ROOT / os.getenv("REPORTS_DIR", "reports")
 STATE_FILE = ROOT / "data/.telegram_state.json"
 
+# Pinned routing IDs. HQ previews must never be redirected by a stale/deleted
+# repository secret or variable that happens to be named TELEGRAM_HQ_CHAT_ID.
+SOCIAL_HQ_CHAT_ID = "-1005742341908"
+
 SEND_SPACING_SECONDS = 1.0
 _LAST_SEND_MONO = 0.0
 
@@ -673,6 +677,13 @@ def send_content(
     hq_chat = clean_env_value(os.getenv("TELEGRAM_HQ_CHAT_ID"))
     if not hq_chat:
         warn("TELEGRAM_HQ_CHAT_ID not set; refusing to send HQ social previews to any fallback chat.")
+        return 0
+    if hq_chat != SOCIAL_HQ_CHAT_ID:
+        warn(
+            "HQ preview chat env does not match pinned Social HQ target "
+            f"({mask_chat_id(SOCIAL_HQ_CHAT_ID)}); ignoring override "
+            f"({mask_chat_id(hq_chat)}) and refusing to send previews."
+        )
         return 0
     public_channel = clean_env_value(os.getenv("TELEGRAM_CHANNEL_ID"))
     other_chats = {

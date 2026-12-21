@@ -1,13 +1,5 @@
 [
   {
-    "id": "49",
-    "from": "eLearning Industry",
-    "subject": "eLearning Unscripted - When AI Takes the Sandbox: How Emerging Professionals Will Learn Real Judgment",
-    "snippet": "Hi Abdrezak, Welcome to eLearning Unscripted, the podcast by eLearning Industry where we sit down with leading Learning and Development professionals to unlock the secrets of employee engagement, progress, and performance.💡 ** [Podcast] - Ep. 03 - When AI Takes the Sandbox: How Emerging Professional",
-    "suggested_action": "",
-    "received_at": "Fri, 18 Dec 2026 14:30:59 +0000"
-  },
-  {
     "id": "50",
     "from": "\"Indeed\"",
     "subject": "Customer Service Representative at Truckee Meadows Water Authority. 15 more jobs in Truckee, CA 96161",
@@ -320,6 +312,16 @@
     "snippet": "Datanomics Technologies Hi ABDREZAK! It looks like you are making progress on your Datanomics Technologies courses! Keep going! Datanomics: Pre-Work is 0% complete. Resume this course. Login to your account | Edit notification settings",
     "suggested_action": "",
     "received_at": "Sun, 20 Dec 2026 11:27:06 +0000",
+    "bucket": "LEARNING_GRANT",
+    "urgent": false
+  },
+  {
+    "id": "109",
+    "from": "\"Exness.com\"",
+    "subject": "Extra reward: Short trades campaign is here to stay",
+    "snippet": "Keep earning extra rewards for longer. ************************ More time. More rewards. ************************ Enjoy up to 5% extra rewards on eligible short trades, now with no end date. Switch to Instant ( https://api.evio-edc.co/email/click/ba7872fd-855d-4d60-a427-5b33fd34ed4a ) Dear Abdrezak,",
+    "suggested_action": "",
+    "received_at": "Mon, 21 Dec 2026 16:02:04 +0000",
     "bucket": "LEARNING_GRANT",
     "urgent": false
   }

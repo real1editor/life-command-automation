@@ -45,6 +45,26 @@ class WorkflowTests(unittest.TestCase):
         # Previews must be sent through mode=content which targets TELEGRAM_HQ_CHAT_ID only.
         self.assertIn("scripts/send_telegram.py", text)
 
+    def test_daily_digest_keeps_ai_space_for_digests_and_channel_for_callbacks(self):
+        text = (WORKFLOWS / "daily-digest-social.yml").read_text(encoding="utf-8")
+        # AI SPACE (TELEGRAM_CHAT_ID) is only used by email digest sends, never by content previews.
+        self.assertIn("python scripts/send_telegram.py --mode digest", text)
+        preview = re.search(
+            r"- name: Send HQ social previews[^\n]*\n\s+if: always\(\)\n\s+run: \|\n(?:(?!\n\s{6}- name:).)*",
+            text,
+            flags=re.DOTALL,
+        )
+        self.assertIsNotNone(preview)
+        self.assertIn("--mode content", preview.group(0))
+        self.assertNotIn("TELEGRAM_CHAT_ID", preview.group(0))
+        # @as_hakimo (TELEGRAM_CHANNEL_ID) is never posted to from the daily pipeline;
+        # only approved callbacks may publish there, and Buffer stays draft-only here.
+        self.assertIn('BUFFER_DRAFT_ONLY: "true"', text)
+        self.assertNotIn("handle_telegram_callback.py", text)
+        self.assertNotIn("TELEGRAM_DIRECT_PUBLISH_ON_APPROVE", text)
+        self.assertIn("AI SPACE", text)
+        self.assertIn("@as_hakimo", text)
+
     def test_telegram_text_handler_does_not_require_file_id(self):
         path = WORKFLOWS / "telegram-text-handler.yml"
         self.assertTrue(path.exists(), "telegram-text-handler.yml is missing")

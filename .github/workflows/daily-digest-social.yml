@@ -26,8 +26,11 @@ jobs:
       GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      # AI SPACE (TELEGRAM_CHAT_ID): email digests only; never social previews or posts.
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      # @as_hakimo (TELEGRAM_CHANNEL_ID): approved callback publishes only; never digests/previews.
       TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+      # HQ review chat only for --mode content draft previews (no fallback).
       TELEGRAM_HQ_CHAT_ID: ${{ secrets.TELEGRAM_HQ_CHAT_ID }}
       TELEGRAM_CHANNEL_NAME: ${{ vars.TELEGRAM_CHANNEL_NAME }}
       BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
@@ -120,8 +123,9 @@ jobs:
         if: always()
         run: |
           # Always run outside the OpenCode prompt (deduped by posted_content state so
-          # OpenCode-sent previews are not repeated). send_content refuses any fallback
-          # chat: AI SPACE and My Life & Agent HQ never receive social previews.
+          # OpenCode-sent previews are not repeated). --mode content targets ONLY
+          # TELEGRAM_HQ_CHAT_ID: AI SPACE (digests) and @as_hakimo (approved callbacks)
+          # never receive social previews.
           python scripts/send_telegram.py --mode content || true
 
       - name: Content queue status summary

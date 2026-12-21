@@ -5,7 +5,9 @@ Modes:
   --mode focus    : send latest focus/checklist report or a provided message
   --mode jobs     : send high-match (>=7) drafted jobs not yet alerted
   --mode digest   : send ADHD-friendly digest from data/daily_emails.json
-  --mode content  : send draft preview cards to Telegram HQ only (never auto-publishes)
+  --mode content  : send draft preview cards to Telegram HQ only (never auto-publishes).
+                    Optional --include-drafted or --force-latest N adds the newest
+                    DraftedInBuffer rows that are not yet in posted_content.
   --mode test     : send a small test message
   --mode voice    : send a Telegram voice note via sendVoice
 
@@ -514,8 +516,67 @@ def _social_hook_notes(row: dict[str, str]) -> tuple[str, str]:
     return hook, visual
 
 
+def _content_preview_key(row: dict[str, str]) -> str:
+    return (
+        (row.get("Date") or "")
+        + "|"
+        + (row.get("Topic or Certificate") or "")
+        + "|"
+        + (row.get("Telegram Text") or "")[:60]
+    ).strip()
+
+
+def _select_content_rows(
+    rows: list[dict[str, str]],
+    posted: set[str],
+    *,
+    include_drafted: bool = False,
+    force_latest: int | None = None,
+) -> list[tuple[int, dict[str, str]]]:
+    """Pick preview rows without resending anything already in posted_content.
+
+    Normal mode keeps the historical Ready/Approved/Drafted selection.
+    include_drafted adds DraftedInBuffer rows (already queued in Buffer) so HQ can
+    still review newer drafts. force_latest N narrows that to the newest N
+    DraftedInBuffer rows by Date (ties keep CSV order, newest row last).
+    """
+    normal_statuses = {"ready", "approved", "drafted"}
+    selected: list[tuple[int, dict[str, str]]] = []
+    if force_latest is not None:
+        drafted = [
+            (idx, row)
+            for idx, row in enumerate(rows)
+            if (row.get("Status") or "").strip().lower() == "draftedinbuffer"
+            and (row.get("Telegram Text") or "").strip()
+            and _content_preview_key(row) not in posted
+        ]
+        drafted.sort(key=lambda pair: ((pair[1].get("Date") or "").strip(), pair[0]), reverse=True)
+        limit = max(0, int(force_latest))
+        selected = sorted(drafted[:limit], key=lambda pair: pair[0])
+        return selected
+    for idx, row in enumerate(rows):
+        text = (row.get("Telegram Text") or "").strip()
+        if not text:
+            continue
+        status = (row.get("Status") or "").strip().lower()
+        if status in normal_statuses:
+            allowed = True
+        elif include_drafted and status == "draftedinbuffer":
+            allowed = True
+        else:
+            allowed = False
+        if not allowed:
+            continue
+        if _content_preview_key(row) in posted:
+            continue
+        selected.append((idx, row))
+    return selected
+
+
 def send_content(
     *,
+    include_drafted: bool = False,
+    force_latest: int | None = None,
     disable_notification: bool = False,
     now=None,
     respect_quiet_hours: bool = True,
@@ -527,6 +588,10 @@ def send_content(
     receive social previews. Publishing to the public channel (@as_hakimo) is a
     manual human action after Approve; this function never posts to
     TELEGRAM_CHANNEL_ID directly.
+
+    include_drafted / force_latest let operators preview DraftedInBuffer rows that
+    are not already in posted_content (for example after Buffer has drafted them).
+    HQ routing guards apply to all of these modes.
     """
     rows = read_csv(CONTENT_QUEUE)
     if not rows:
@@ -550,12 +615,14 @@ def send_content(
         # or My Life & Agent HQ even if env values are misconfigured.
         warn("HQ preview chat resolves to a non-HQ target (channel/AI SPACE/HQ DM); refusing to send previews.")
         return 0
-    for r in rows:
+    for _idx, r in _select_content_rows(
+        rows, posted, include_drafted=include_drafted, force_latest=force_latest
+    ):
         status = (r.get("Status") or "").strip().lower()
         text = (r.get("Telegram Text") or "").strip()
-        if not text or status not in {"ready", "approved", "drafted"}:
+        if not text or status not in {"ready", "approved", "drafted", "draftedinbuffer"}:
             continue
-        key = (r.get("Date","") + "|" + r.get("Topic or Certificate","") + "|" + text[:60]).strip()
+        key = _content_preview_key(r)
         if key in posted:
             continue
         sid = short_id(key)
@@ -609,6 +676,18 @@ def main() -> int:
     )
     ap.add_argument("--message", help="Optional message for focus/test mode")
     ap.add_argument("--force", action="store_true", help="Force send even if dedupe/hash says already sent")
+    ap.add_argument(
+        "--include-drafted",
+        action="store_true",
+        help="For --mode content: also preview DraftedInBuffer rows not yet in posted_content",
+    )
+    ap.add_argument(
+        "--force-latest",
+        type=int,
+        default=None,
+        metavar="N",
+        help="For --mode content: preview only the newest N DraftedInBuffer rows not yet in posted_content",
+    )
     ap.add_argument("--audio-path", default="", help="Audio file for --mode voice")
     ap.add_argument("--caption", default="", help="Optional caption for --mode voice")
     args = ap.parse_args()
@@ -620,7 +699,7 @@ def main() -> int:
     if args.mode == "digest":
         return send_digest(force=args.force)
     if args.mode == "content":
-        return send_content()
+        return send_content(include_drafted=args.include_drafted, force_latest=args.force_latest)
     if args.mode == "test":
         send_message(args.message or "✅ Life Agent Telegram test: working.")
         return 0

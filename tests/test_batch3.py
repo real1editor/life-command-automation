@@ -711,5 +711,133 @@ class Batch3MorningFlashTests(unittest.TestCase):
                     else: os.environ[k] = v
 
 
+    def _run_send_content_case(self, queue_text, *, posted=None, env=None, **kwargs):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "data").mkdir()
+            queue = root / "data/content-queue.csv"
+            queue.write_text(CONTENT_HEADER + queue_text, encoding="utf-8")
+            state = root / "data/.telegram_state.json"
+            if posted:
+                state.write_text(json.dumps({"posted_content": list(posted)}), encoding="utf-8")
+            sent = []
+
+            def fake_send(text, **send_kwargs):
+                sent.append((text, send_kwargs))
+                return True
+
+            keys = (
+                "TELEGRAM_HQ_CHAT_ID",
+                "TELEGRAM_CHAT_ID",
+                "TELEGRAM_DM_CHAT_ID",
+                "TELEGRAM_WATCHDOG_CHAT_ID",
+                "TELEGRAM_CHANNEL_ID",
+            )
+            old_env = {k: os.environ.get(k) for k in keys}
+            old_send, old_queue, old_state = st.send_message, st.CONTENT_QUEUE, st.STATE_FILE
+            st.send_message = fake_send
+            st.CONTENT_QUEUE = queue
+            st.STATE_FILE = state
+            try:
+                for k in keys:
+                    os.environ.pop(k, None)
+                os.environ.update(env or {})
+                st.send_content(**kwargs)
+                saved = json.loads(state.read_text(encoding="utf-8")) if state.exists() else {}
+            finally:
+                st.send_message, st.CONTENT_QUEUE, st.STATE_FILE = old_send, old_queue, old_state
+                for k, v in old_env.items():
+                    if v is None:
+                        os.environ.pop(k, None)
+                    else:
+                        os.environ[k] = v
+            return sent, saved
+
+    def test_content_include_drafted_previews_unposted_drafted_inbuffer_rows(self):
+        posted_key = st._content_preview_key({
+            "Date": "2026-12-19",
+            "Topic or Certificate": "Posted drafted",
+            "Telegram Text": "Posted drafted text",
+        })
+        sent, saved = self._run_send_content_case(
+            "2026-12-18,ai-ml-data,Old drafted,,li,ig,Old drafted text,Drafted:x=y:draft,DraftedInBuffer\n"
+            "2026-12-19,ai-ml-data,Posted drafted,,li,ig,Posted drafted text,Drafted:x=y:draft,DraftedInBuffer\n"
+            "2026-12-20,ai-ml-data,Ready normal,,li,ig,Ready normal text,NotQueued,Ready\n"
+            "2026-12-21,ai-ml-data,New drafted,,li,ig,New drafted text,Drafted:x=y:draft,DraftedInBuffer\n",
+            posted=[posted_key],
+            env={
+                "TELEGRAM_HQ_CHAT_ID": "-1005742341908",
+                "TELEGRAM_CHAT_ID": "ai-space-chat",
+                "TELEGRAM_DM_CHAT_ID": "my-life-agent-hq",
+                "TELEGRAM_CHANNEL_ID": "as_hakimo-channel",
+            },
+            include_drafted=True,
+        )
+        texts = [t for t, _ in sent]
+        self.assertEqual(len(texts), 3)
+        self.assertTrue(any("Old drafted text" in t for t in texts))
+        self.assertTrue(any("New drafted text" in t for t in texts))
+        self.assertTrue(any("Ready normal text" in t for t in texts))
+        self.assertFalse(any("Posted drafted text" in t for t in texts))
+        self.assertTrue(all(kw.get("chat_id") == "-1005742341908" for _, kw in sent))
+        self.assertEqual(len(saved.get("posted_content", [])), 4)
+
+    def test_content_force_latest_selects_newest_drafted_rows_only(self):
+        env = {
+            "TELEGRAM_HQ_CHAT_ID": "-1005742341908",
+            "TELEGRAM_CHAT_ID": "ai-space-chat",
+            "TELEGRAM_DM_CHAT_ID": "my-life-agent-hq",
+            "TELEGRAM_CHANNEL_ID": "as_hakimo-channel",
+        }
+        queue_text = (
+            "2026-12-18,ai-ml-data,Older one,,li,ig,Older one text,Drafted:x=y:draft,DraftedInBuffer\n"
+            "2026-12-19,ai-ml-data,Older two,,li,ig,Older two text,Drafted:x=y:draft,DraftedInBuffer\n"
+            "2026-12-21,ai-ml-data,Newest one,,li,ig,Newest one text,Drafted:x=y:draft,DraftedInBuffer\n"
+            "2026-12-20,ai-ml-data,Middle,,li,ig,Middle text,Drafted:x=y:draft,DraftedInBuffer\n"
+            "2026-12-22,ai-ml-data,Ready row,,li,ig,Ready row text,NotQueued,Ready\n"
+        )
+        sent, saved = self._run_send_content_case(queue_text, env=env, force_latest=2)
+        texts = [t for t, _ in sent]
+        self.assertEqual(len(texts), 2)
+        self.assertTrue(any("Newest one text" in t for t in texts))
+        self.assertTrue(any("Middle text" in t for t in texts))
+        self.assertFalse(any("Older one text" in t for t in texts))
+        self.assertFalse(any("Older two text" in t for t in texts))
+        self.assertFalse(any("Ready row text" in t for t in texts))
+        self.assertTrue(all(kw.get("chat_id") == "-1005742341908" for _, kw in sent))
+        self.assertEqual(len(saved.get("posted_content", [])), 2)
+
+    def test_content_drafted_flags_still_refuse_non_hq_targets(self):
+        queue_text = "2026-12-21,ai-ml-data,New drafted,,li,ig,New drafted text,Drafted:x=y:draft,DraftedInBuffer\n"
+        for env in (
+            {},
+            {"TELEGRAM_HQ_CHAT_ID": "ai-space-chat", "TELEGRAM_CHAT_ID": "ai-space-chat"},
+            {"TELEGRAM_HQ_CHAT_ID": "my-life-agent-hq", "TELEGRAM_DM_CHAT_ID": "my-life-agent-hq"},
+            {"TELEGRAM_HQ_CHAT_ID": "as_hakimo-channel", "TELEGRAM_CHANNEL_ID": "as_hakimo-channel"},
+        ):
+            with self.subTest(env=env):
+                sent, _ = self._run_send_content_case(
+                    queue_text, env=env, include_drafted=True, force_latest=1
+                )
+                self.assertEqual(sent, [])
+
+    def test_content_cli_accepts_include_drafted_and_force_latest(self):
+        import sys
+        old_argv = sys.argv
+        old_send_content = st.send_content
+        calls = []
+        st.send_content = lambda **kwargs: calls.append(kwargs) or 0
+        try:
+            sys.argv = ["send_telegram.py", "--mode", "content", "--include-drafted"]
+            self.assertEqual(st.main(), 0)
+            sys.argv = ["send_telegram.py", "--mode", "content", "--force-latest", "3"]
+            self.assertEqual(st.main(), 0)
+        finally:
+            sys.argv = old_argv
+            st.send_content = old_send_content
+        self.assertEqual(calls[0], {"include_drafted": True, "force_latest": None})
+        self.assertEqual(calls[1], {"include_drafted": False, "force_latest": 3})
+
+
 if __name__ == "__main__":
     unittest.main()

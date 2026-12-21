@@ -71,6 +71,28 @@ def warn(msg: str) -> None:
     print(f"[telegram][WARN] {msg}", file=sys.stderr, flush=True)
 
 
+def clean_env_value(value: object) -> str:
+    """Trim env/config values and strip accidental surrounding quotes."""
+    s = str(value or "").strip()
+    while True:
+        cleaned = s.strip().strip("\"'").strip()
+        if cleaned == s:
+            return cleaned
+        s = cleaned
+
+
+def mask_chat_id(chat_id: object) -> str:
+    """Safe log representation of a Telegram target chat id."""
+    s = clean_env_value(chat_id)
+    if not s:
+        return "(unset)"
+    if len(s) <= 4:
+        return "*" * len(s)
+    if len(s) <= 8:
+        return f"{s[:1]}...{s[-2:]}"
+    return f"{s[:4]}...{s[-4:]}"
+
+
 def load_state() -> dict:
     if STATE_FILE.exists():
         try:
@@ -179,10 +201,14 @@ def send_message(
     if respect_quiet_hours and eat.quiet_hours_blocked(now):
         log("Suppressed Telegram send during night mute (20:00-05:00 EAT); queued for morning package.")
         return False
-    token = os.getenv("TELEGRAM_BOT_TOKEN")
-    chat_id = chat_id or os.getenv("TELEGRAM_CHAT_ID")
+    token = clean_env_value(os.getenv("TELEGRAM_BOT_TOKEN"))
+    explicit_chat_id = clean_env_value(chat_id)
+    chat_id = explicit_chat_id or clean_env_value(os.getenv("TELEGRAM_CHAT_ID"))
     if not token or not chat_id:
-        warn("TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID not set. Printing message instead of sending.")
+        warn(
+            "TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID not set. Printing message instead of sending "
+            f"(chat_id={mask_chat_id(chat_id)})."
+        )
         import sys as _sys
         def _p(s: str) -> None:
             try:
@@ -211,25 +237,37 @@ def send_message(
             payload["reply_markup"] = json.dumps(reply_markup, ensure_ascii=False)
         data = urllib.parse.urlencode(payload).encode("utf-8")
         req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/x-www-form-urlencoded"})
+        target = mask_chat_id(chat_id)
         try:
             pace_telegram_send()
+            log(f"Telegram API sendMessage target chat_id={target} chunk={idx + 1}/{len(parts)}")
             with urllib.request.urlopen(req, timeout=20) as resp:
                 body = resp.read().decode("utf-8", errors="replace")
                 if resp.status >= 200 and resp.status < 300:
                     ok_any = True
+                    log(
+                        f"Telegram API sendMessage OK chat_id={target} "
+                        f"status={resp.status} response={body[:300]}"
+                    )
                 else:
-                    warn(f"Telegram API non-2xx: {resp.status} {body}")
+                    warn(
+                        f"Telegram API sendMessage non-2xx chat_id={target} "
+                        f"status={resp.status} response={body[:300]}"
+                    )
         except urllib.error.HTTPError as e:
             detail = ""
             try:
                 detail = e.read().decode("utf-8", errors="replace").strip()
             except Exception:
                 pass
-            warn(f"Telegram API HTTP {e.code}: {detail or e.reason}")
+            warn(
+                f"Telegram API sendMessage HTTP {e.code} chat_id={target} "
+                f"response={(detail or str(e.reason))[:300]}"
+            )
             if e.code == 400 and "chat not found" in (detail or "").lower():
                 warn("Hint: add this bot to the target group/channel (or make it admin for channels), or set TELEGRAM_CHAT_ID to a chat the bot has already seen.")
         except Exception as e:
-            warn(f"Failed to send Telegram message: {e}")
+            warn(f"Telegram API sendMessage FAILED chat_id={target} error={e}")
     return ok_any
 
 
@@ -250,8 +288,12 @@ def send_voice(
     if respect_quiet_hours and eat.quiet_hours_blocked(now):
         log("Suppressed voice send during night mute (20:00-05:00 EAT).")
         return False
-    token = os.getenv("TELEGRAM_BOT_TOKEN")
-    chat_id = chat_id or os.getenv("TELEGRAM_CHANNEL_ID") or os.getenv("TELEGRAM_CHAT_ID")
+    token = clean_env_value(os.getenv("TELEGRAM_BOT_TOKEN"))
+    chat_id = (
+        clean_env_value(chat_id)
+        or clean_env_value(os.getenv("TELEGRAM_CHANNEL_ID"))
+        or clean_env_value(os.getenv("TELEGRAM_CHAT_ID"))
+    )
     path = Path(audio_path)
     if not token or not chat_id:
         warn("TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID not set. Skipping voice send.")
@@ -489,7 +531,7 @@ def send_digest(force: bool = False) -> int:
 
 def _social_target_name() -> str:
     """Public channel handle from config, with env override winning."""
-    env_name = (os.getenv("TELEGRAM_CHANNEL_NAME") or "").strip()
+    env_name = clean_env_value(os.getenv("TELEGRAM_CHANNEL_NAME"))
     if env_name:
         return env_name
     cfg_path = ROOT / os.getenv("SOCIAL_CHANNELS_FILE", "data/social-channels.json")
@@ -535,13 +577,17 @@ def _select_content_rows(
 ) -> list[tuple[int, dict[str, str]]]:
     """Pick preview rows without resending anything already in posted_content.
 
-    Normal mode keeps the historical Ready/Approved/Drafted selection.
-    include_drafted adds DraftedInBuffer rows (already queued in Buffer) so HQ can
-    still review newer drafts. force_latest N narrows that to the newest N
-    DraftedInBuffer rows by Date (ties keep CSV order, newest row last).
+    Normal mode keeps the historical Ready/Approved/Drafted selection. If none of
+    those are waiting for preview (e.g. Buffer already drafted every row in
+    draft-only mode, or the only rows are DraftedInBuffer), fall back to the newest
+    unposted DraftedInBuffer row so HQ still gets one review card.
+    include_drafted adds all unposted DraftedInBuffer rows so HQ can still review
+    newer drafts. force_latest N narrows that to the newest N DraftedInBuffer rows
+    by Date (ties keep CSV order, newest row last).
     """
     normal_statuses = {"ready", "approved", "drafted"}
     selected: list[tuple[int, dict[str, str]]] = []
+    drafted_buffer: list[tuple[int, dict[str, str]]] = []
     if force_latest is not None:
         drafted = [
             (idx, row)
@@ -558,18 +604,19 @@ def _select_content_rows(
         text = (row.get("Telegram Text") or "").strip()
         if not text:
             continue
+        key = _content_preview_key(row)
+        if key in posted:
+            continue
         status = (row.get("Status") or "").strip().lower()
         if status in normal_statuses:
-            allowed = True
-        elif include_drafted and status == "draftedinbuffer":
-            allowed = True
-        else:
-            allowed = False
-        if not allowed:
-            continue
-        if _content_preview_key(row) in posted:
-            continue
-        selected.append((idx, row))
+            selected.append((idx, row))
+        elif status == "draftedinbuffer":
+            drafted_buffer.append((idx, row))
+            if include_drafted:
+                selected.append((idx, row))
+    if not selected and drafted_buffer:
+        drafted_buffer.sort(key=lambda pair: ((pair[1].get("Date") or "").strip(), pair[0]), reverse=True)
+        selected = [drafted_buffer[0]]
     return selected
 
 
@@ -600,24 +647,32 @@ def send_content(
     state = load_state()
     posted = set(state.get("posted_content", []))
     social_action_map = state.get("social_action_map", {})  # short_id -> {key,topic,track}
-    hq_chat = (os.getenv("TELEGRAM_HQ_CHAT_ID") or "").strip()
+    hq_chat = clean_env_value(os.getenv("TELEGRAM_HQ_CHAT_ID"))
     if not hq_chat:
         warn("TELEGRAM_HQ_CHAT_ID not set; refusing to send HQ social previews to any fallback chat.")
         return 0
-    public_channel = (os.getenv("TELEGRAM_CHANNEL_ID") or "").strip()
+    public_channel = clean_env_value(os.getenv("TELEGRAM_CHANNEL_ID"))
     other_chats = {
-        str(os.getenv(k) or "").strip()
+        clean_env_value(os.getenv(k))
         for k in ("TELEGRAM_CHAT_ID", "TELEGRAM_DM_CHAT_ID", "TELEGRAM_WATCHDOG_CHAT_ID")
     }
     other_chats.discard("")
     if (public_channel and hq_chat == public_channel) or hq_chat in other_chats:
         # Never send HQ previews/approval buttons to the public channel, AI SPACE,
         # or My Life & Agent HQ even if env values are misconfigured.
-        warn("HQ preview chat resolves to a non-HQ target (channel/AI SPACE/HQ DM); refusing to send previews.")
+        warn(
+            "HQ preview chat resolves to a non-HQ target (channel/AI SPACE/HQ DM); "
+            f"refusing to send previews (target_chat_id={mask_chat_id(hq_chat)})."
+        )
         return 0
-    for _idx, r in _select_content_rows(
+    selected = _select_content_rows(
         rows, posted, include_drafted=include_drafted, force_latest=force_latest
-    ):
+    )
+    log(
+        f"HQ content preview target_chat_id={mask_chat_id(hq_chat)} "
+        f"(source=TELEGRAM_HQ_CHAT_ID) candidates={len(selected)}"
+    )
+    for _idx, r in selected:
         status = (r.get("Status") or "").strip().lower()
         text = (r.get("Telegram Text") or "").strip()
         if not text or status not in {"ready", "approved", "drafted", "draftedinbuffer"}:
@@ -634,12 +689,16 @@ def send_content(
             "status": (r.get("Status") or "").strip(),
         }
         hook, visual = _social_hook_notes(r)
+        ig_tiktok = (r.get("IG_TikTok Caption") or "").strip()
+        linkedin = (r.get("LinkedIn Draft") or "").strip()
         preview = (
             "HQ SOCIAL PREVIEW (draft only - not published)\n"
             f"Target: {_social_target_name()}\n"
             f"Track: {(r.get('Skill Track') or 'general').strip()}\n"
             f"Topic: {(r.get('Topic or Certificate') or '').strip()[:160]}\n\n"
-            f"Draft:\n{text}\n\n"
+            f"Telegram draft:\n{text}\n\n"
+            f"TikTok/IG draft:\n{ig_tiktok or '(no TikTok/IG draft)'}\n\n"
+            f"LinkedIn draft:\n{linkedin or '(no LinkedIn draft)'}\n\n"
             f"{hook}\n{visual}\n\n"
             "Approve = mark ready for manual publish. Skip = drop this draft. Rewrite = request changes."
         )
@@ -652,8 +711,11 @@ def send_content(
             send_kwargs["respect_quiet_hours"] = False
         if send_message(preview, **send_kwargs):
             posted.add(key)
+            log(f"HQ preview recorded id={sid} target_chat_id={mask_chat_id(hq_chat)}")
             # Do not change Status here: Buffer still needs this row to remain queue-eligible.
             # Duplicate previews are prevented by posted_content state, not by Status.
+        else:
+            log(f"HQ preview not sent id={sid} target_chat_id={mask_chat_id(hq_chat)}")
     if posted:
         state["posted_content"] = sorted(posted)[-500:]
         state["social_action_map"] = {k: v for k, v in social_action_map.items() if v.get("key") in set(state["posted_content"])}

@@ -63,6 +63,27 @@ def warn(msg: str) -> None:
     print(f"[telegram-callback][WARN] {msg}", file=sys.stderr, flush=True)
 
 
+def clean_env_value(value: object) -> str:
+    """Trim env/config values and strip accidental surrounding quotes."""
+    s = str(value or "").strip()
+    while True:
+        cleaned = s.strip().strip("\"'").strip()
+        if cleaned == s:
+            return cleaned
+        s = cleaned
+
+
+def mask_chat_id(chat_id: object) -> str:
+    s = clean_env_value(chat_id)
+    if not s:
+        return "(unset)"
+    if len(s) <= 4:
+        return "*" * len(s)
+    if len(s) <= 8:
+        return f"{s[:1]}...{s[-2:]}"
+    return f"{s[:4]}...{s[-4:]}"
+
+
 def load_json(path: Path) -> dict:
     if not path.exists():
         return {}
@@ -333,33 +354,44 @@ def _content_key(row: dict[str, str]) -> str:
 
 
 def direct_publish_enabled() -> bool:
-    return os.getenv("TELEGRAM_DIRECT_PUBLISH_ON_APPROVE", "false").strip().lower() in {"1", "true", "yes", "on"}
+    return clean_env_value(os.getenv("TELEGRAM_DIRECT_PUBLISH_ON_APPROVE")).lower() in {"1", "true", "yes", "on"}
 
 
 def approval_from_hq(source_chat_id: str | None) -> bool:
     # Match send_telegram HQ preview target ONLY (TELEGRAM_HQ_CHAT_ID; no fallback
     # to AI SPACE / My Life & Agent HQ chats), and never accept the public channel.
-    hq = (os.getenv("TELEGRAM_HQ_CHAT_ID") or "").strip()
-    public = (os.getenv("TELEGRAM_CHANNEL_ID") or "").strip()
+    hq = clean_env_value(os.getenv("TELEGRAM_HQ_CHAT_ID"))
+    public = clean_env_value(os.getenv("TELEGRAM_CHANNEL_ID"))
     non_hq = {
-        str(os.getenv(k) or "").strip()
+        clean_env_value(os.getenv(k))
         for k in ("TELEGRAM_CHAT_ID", "TELEGRAM_DM_CHAT_ID", "TELEGRAM_WATCHDOG_CHAT_ID")
     }
     non_hq.discard("")
-    src = str(source_chat_id or "").strip()
+    src = clean_env_value(source_chat_id)
     if not hq or not src or hq in non_hq or (public and hq == public):
         return False
     return hq == src
 
 
 def publish_social_to_telegram(row: dict[str, str]) -> tuple[bool, str]:
-    """Publish one approved social draft to TELEGRAM_CHANNEL_ID. Never Buffer."""
-    token = (os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
-    channel = (os.getenv("TELEGRAM_CHANNEL_ID") or "").strip()
+    """Publish one approved social draft to TELEGRAM_CHANNEL_ID. Never Buffer/AI SPACE."""
+    token = clean_env_value(os.getenv("TELEGRAM_BOT_TOKEN"))
+    channel = clean_env_value(os.getenv("TELEGRAM_CHANNEL_ID"))
     text = (row.get("Telegram Text") or "").strip()
     if not token or not channel:
         warn("Direct publish skipped: TELEGRAM_BOT_TOKEN or TELEGRAM_CHANNEL_ID missing.")
         return False, "missing_env"
+    non_channel = {
+        clean_env_value(os.getenv(k))
+        for k in ("TELEGRAM_CHAT_ID", "TELEGRAM_DM_CHAT_ID", "TELEGRAM_WATCHDOG_CHAT_ID")
+    }
+    non_channel.discard("")
+    if channel in non_channel:
+        warn(
+            "Direct publish refused: TELEGRAM_CHANNEL_ID resolves to a non-channel chat "
+            "(AI SPACE/HQ DM); not publishing."
+        )
+        return False, "channel_is_non_public_chat"
     if not text:
         warn("Direct publish skipped: empty Telegram Text.")
         return False, "empty_text"
@@ -373,12 +405,39 @@ def publish_social_to_telegram(row: dict[str, str]) -> tuple[bool, str]:
         data=payload,
         headers={"Content-Type": "application/x-www-form-urlencoded"},
     )
+    target = mask_chat_id(channel)
     try:
+        log(f"Telegram direct publish target channel={target} source=TELEGRAM_CHANNEL_ID")
         with urllib.request.urlopen(req, timeout=20) as resp:
+            body = ""
+            try:
+                body = resp.read().decode("utf-8", errors="replace")
+            except Exception:
+                pass
             if 200 <= resp.status < 300:
+                log(
+                    f"Telegram direct publish OK channel={target} "
+                    f"status={resp.status} response={body[:300]}"
+                )
                 return True, "ok"
+            warn(
+                f"Telegram direct publish non-2xx channel={target} "
+                f"status={resp.status} response={body[:300]}"
+            )
             return False, f"http_{resp.status}"
+    except urllib.error.HTTPError as e:
+        detail = ""
+        try:
+            detail = e.read().decode("utf-8", errors="replace").strip()
+        except Exception:
+            pass
+        warn(
+            f"Telegram direct publish HTTP {e.code} channel={target} "
+            f"response={(detail or str(e.reason))[:300]}"
+        )
+        return False, str(e)[:200]
     except Exception as e:
+        warn(f"Telegram direct publish FAILED channel={target} error={e}")
         return False, str(e)[:200]
 
 
@@ -408,10 +467,20 @@ def handle_social(action: str, item_id: str, source_chat_id: str | None = None, 
     status = (row.get("Status") or "").strip().lower()
     if action == "approve":
         existing_bs = (row.get("Buffer Status") or "").strip()
-        if status in {"approved", "queued", "posted", "draftedinbuffer"} or existing_bs.startswith(
+        buffer_locked = status == "draftedinbuffer" or existing_bs.startswith(
             ("Drafted:", "Queued:", "PartialQueueError:")
-        ):
-            log(f"Social row already sent to Buffer ({row.get('Status') or existing_bs}); approve ignored (id={item_id}).")
+        )
+        if status in {"approved", "queued", "posted"}:
+            log(f"Social row already {row.get('Status') or status} (id={item_id}); approve ignored.")
+            return False
+        can_direct_publish = (
+            direct_publish_enabled() and allow_direct_publish and approval_from_hq(source_chat_id)
+        )
+        if buffer_locked and not can_direct_publish:
+            log(
+                f"Social row already sent to Buffer ({row.get('Status') or existing_bs}); "
+                f"approve ignored (id={item_id})."
+            )
             return False
         row["Status"] = "Approved"
         bs = (row.get("Buffer Status") or "").strip()
@@ -427,7 +496,11 @@ def handle_social(action: str, item_id: str, source_chat_id: str | None = None, 
                 if ok:
                     row["Status"] = "Posted"
                     row["Buffer Status"] = "TelegramDirectPublished"
-                    log(f"Approved draft published directly to Telegram channel (id={item_id}).")
+                    log(
+                        f"Approved draft published directly to Telegram channel "
+                        f"(id={item_id}, hq={mask_chat_id(source_chat_id)}, "
+                        f"channel={mask_chat_id(os.getenv('TELEGRAM_CHANNEL_ID'))})."
+                    )
                 else:
                     warn(f"Direct Telegram publish failed ({info}); draft stays Approved, not retried automatically.")
     elif action == "skip":

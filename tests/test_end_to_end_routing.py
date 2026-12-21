@@ -1,0 +1,316 @@
+import contextlib
+import csv
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+import urllib.error
+import urllib.parse
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import handle_telegram_callback as cb
+import prepare_content_fallback as pcf
+import publish_buffer as pb
+import send_telegram as st
+
+CONTENT_HEADER = (
+    "Date,Skill Track,Topic or Certificate,Reference URL,"
+    "LinkedIn Draft,IG_TikTok Caption,Telegram Text,"
+    "Buffer Status,Status\n"
+)
+
+ENV_KEYS = (
+    "TELEGRAM_HQ_CHAT_ID",
+    "TELEGRAM_CHAT_ID",
+    "TELEGRAM_DM_CHAT_ID",
+    "TELEGRAM_WATCHDOG_CHAT_ID",
+    "TELEGRAM_CHANNEL_ID",
+    "TELEGRAM_BOT_TOKEN",
+    "TELEGRAM_DIRECT_PUBLISH_ON_APPROVE",
+    "BUFFER_API_KEY",
+    "CALLBACK_PAYLOAD_JSON",
+    "CALLBACK_EVENT_NAME",
+    "SOCIAL_CHANNELS_FILE",
+)
+
+
+class _Resp:
+    def __init__(self, status=200, body=b'{"ok":true,"result":{"message_id":1}}'):
+        self.status = status
+        self._body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def read(self):
+        return self._body
+
+
+class RoutingEndToEndTests(unittest.TestCase):
+    def _env(self, updates=None):
+        old = {k: os.environ.get(k) for k in ENV_KEYS}
+        for k in ENV_KEYS:
+            os.environ.pop(k, None)
+        os.environ.update(updates or {})
+        return old
+
+    def _restore(self, old):
+        for k, v in old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+    def _read_rows(self, path):
+        with path.open("r", encoding="utf-8-sig", newline="") as f:
+            return list(csv.DictReader(f))
+
+    def _queue(self, root, rows_text):
+        q = root / "data/content-queue.csv"
+        q.parent.mkdir(parents=True, exist_ok=True)
+        q.write_text(CONTENT_HEADER + rows_text, encoding="utf-8")
+        return q
+
+    def test_content_reads_quoted_hq_chat_logs_masked_target_and_response(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            queue = self._queue(
+                root,
+                "2026-12-21,ai-ml-data,Quoted HQ,,LinkedIn draft text,"
+                "TikTok caption text,Telegram draft text,NotQueued,Drafted\n",
+            )
+            state = root / "data/.telegram_state.json"
+            old_env = self._env({
+                "TELEGRAM_HQ_CHAT_ID": '  "-1005742341908"  ',
+                "TELEGRAM_CHAT_ID": "ai-space-chat",
+                "TELEGRAM_CHANNEL_ID": "@as_hakimo",
+                "TELEGRAM_BOT_TOKEN": "tok",
+            })
+            old_q, old_s, old_open = st.CONTENT_QUEUE, st.STATE_FILE, st.urllib.request.urlopen
+            st.CONTENT_QUEUE, st.STATE_FILE = queue, state
+            requests = []
+            st.urllib.request.urlopen = lambda req, timeout=20: (requests.append(req), _Resp())[1]
+            out, err = io.StringIO(), io.StringIO()
+            try:
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    st.send_content(now=datetime(2026, 12, 20, 10, 30, tzinfo=timezone.utc))
+            finally:
+                st.CONTENT_QUEUE, st.STATE_FILE, st.urllib.request.urlopen = old_q, old_s, old_open
+                self._restore(old_env)
+            logs = out.getvalue() + err.getvalue()
+            self.assertEqual(len(requests), 1)
+            body = urllib.parse.parse_qs(requests[0].data.decode("utf-8"))
+            self.assertEqual(body["chat_id"], ["-1005742341908"])
+            text = body["text"][0]
+            self.assertIn("Telegram draft text", text)
+            self.assertIn("TikTok caption text", text)
+            self.assertIn("social:approve", body["reply_markup"][0])
+            self.assertIn("-100...1908", logs)
+            self.assertIn('{"ok":true', logs)
+            self.assertNotIn("-1005742341908", logs)
+            self.assertNotIn("ai-space-chat", logs)
+
+    def test_content_logs_failure_response_and_never_falls_back(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            queue = self._queue(
+                root,
+                "2026-12-21,ai-ml-data,Failure topic,,li,ig,Telegram failure text,NotQueued,Drafted\n",
+            )
+            state = root / "data/.telegram_state.json"
+            old_env = self._env({
+                "TELEGRAM_HQ_CHAT_ID": '"-1005742341908"',
+                "TELEGRAM_CHAT_ID": "ai-space-chat",
+                "TELEGRAM_BOT_TOKEN": "tok",
+            })
+            old_q, old_s, old_open = st.CONTENT_QUEUE, st.STATE_FILE, st.urllib.request.urlopen
+            st.CONTENT_QUEUE, st.STATE_FILE = queue, state
+            requests = []
+
+            def fail(req, timeout=20):
+                requests.append(req)
+                raise urllib.error.HTTPError(
+                    req.full_url,
+                    400,
+                    "Bad Request",
+                    {},
+                    io.BytesIO(b'{"ok":false,"description":"Bad Request: chat not found"}'),
+                )
+
+            st.urllib.request.urlopen = fail
+            out, err = io.StringIO(), io.StringIO()
+            try:
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    st.send_content(now=datetime(2026, 12, 20, 10, 30, tzinfo=timezone.utc))
+            finally:
+                st.CONTENT_QUEUE, st.STATE_FILE, st.urllib.request.urlopen = old_q, old_s, old_open
+                self._restore(old_env)
+            logs = out.getvalue() + err.getvalue()
+            self.assertEqual(len(requests), 1)
+            self.assertNotIn("ai-space-chat", requests[0].data.decode("utf-8"))
+            self.assertIn("-100...1908", logs)
+            self.assertIn("chat not found", logs)
+            saved = json.loads(state.read_text(encoding="utf-8")) if state.exists() else {}
+            self.assertEqual(saved.get("posted_content", []), [])
+
+    def test_fallback_ready_row_previews_after_buffer_draft_only_and_failure(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            queue = self._queue(
+                root,
+                "2026-12-21,ai-ml-data,Grounded pending topic,,,,,NotQueued,Pending\n",
+            )
+            old_q = pcf.QUEUE
+            pcf.QUEUE = queue
+            try:
+                pcf.main()
+            finally:
+                pcf.QUEUE = old_q
+            rows = self._read_rows(queue)
+            self.assertEqual(rows[0]["Status"], "Ready")
+            self.assertTrue(rows[0]["LinkedIn Draft"].strip())
+            self.assertTrue(rows[0]["IG_TikTok Caption"].strip())
+            self.assertTrue(rows[0]["Telegram Text"].strip())
+
+            cfg = root / "data/social-channels.json"
+            cfg.write_text(json.dumps({"channels": [
+                {"id": "b1", "kind": "buffer", "channel_id": "chan1", "platform": "linkedin"}
+            ]}), encoding="utf-8")
+            old_env = self._env({"BUFFER_API_KEY": "key"})
+            old_c = pb.create_post
+            old_paths = (pb.CONTENT_QUEUE, pb.STATE_FILE, pb.SOCIAL_CHANNELS_FILE)
+            pb.create_post = lambda key, cid, text, *, draft_only=True: (True, "post1", "draft")
+            pb.CONTENT_QUEUE = queue
+            pb.STATE_FILE = root / "data/.buffer_state.json"
+            pb.SOCIAL_CHANNELS_FILE = cfg
+            try:
+                pb.main()
+            finally:
+                pb.create_post = old_c
+                pb.CONTENT_QUEUE, pb.STATE_FILE, pb.SOCIAL_CHANNELS_FILE = old_paths
+                self._restore(old_env)
+            rows = self._read_rows(queue)
+            self.assertEqual(rows[0]["Status"], "DraftedInBuffer")
+
+            # Draft-only Buffer rows are still promoted to Ready for HQ preview,
+            # preserving Buffer post IDs so Buffer will not duplicate them.
+            old_q = pcf.QUEUE
+            pcf.QUEUE = queue
+            try:
+                pcf.main()
+            finally:
+                pcf.QUEUE = old_q
+            rows = self._read_rows(queue)
+            self.assertEqual(rows[0]["Status"], "Ready")
+            self.assertIn("Drafted:b1=post1:draft", rows[0]["Buffer Status"])
+
+            old_env = self._env({"TELEGRAM_HQ_CHAT_ID": "-1005742341908", "TELEGRAM_CHAT_ID": "ai-space-chat"})
+            old_send, old_q, old_s = st.send_message, st.CONTENT_QUEUE, st.STATE_FILE
+            sent = []
+            st.send_message = lambda text, **kw: (sent.append((text, kw)), True)[1]
+            st.CONTENT_QUEUE = queue
+            st.STATE_FILE = root / "data/.telegram_state.json"
+            try:
+                st.send_content(respect_quiet_hours=False)
+            finally:
+                st.send_message, st.CONTENT_QUEUE, st.STATE_FILE = old_send, old_q, old_s
+                self._restore(old_env)
+            self.assertEqual(len(sent), 1)
+            self.assertEqual(sent[0][1]["chat_id"], "-1005742341908")
+            self.assertIn(rows[0]["IG_TikTok Caption"], sent[0][0])
+            self.assertIn(rows[0]["Telegram Text"], sent[0][0])
+            kb = json.dumps(sent[0][1]["reply_markup"])
+            self.assertIn("social:approve", kb)
+            self.assertIn("social:skip", kb)
+
+            # Buffer failure keeps the row Ready and previewable.
+            q2 = self._queue(
+                root / "fail",
+                "2026-12-21,ai-ml-data,Failure grounded,,li,ig,TG failure grounded,NotQueued,Ready\n",
+            )
+            cfg2 = root / "fail/data/social-channels.json"
+            cfg2.write_text(json.dumps({"channels": [
+                {"id": "b1", "kind": "buffer", "channel_id": "chan1", "platform": "linkedin"}
+            ]}), encoding="utf-8")
+            old_env = self._env({"BUFFER_API_KEY": "key"})
+            old_c = pb.create_post
+            old_paths = (pb.CONTENT_QUEUE, pb.STATE_FILE, pb.SOCIAL_CHANNELS_FILE)
+            pb.create_post = lambda *a, **kw: (False, "boom", "error")
+            pb.CONTENT_QUEUE = q2
+            pb.STATE_FILE = root / "fail/data/.buffer_state.json"
+            pb.SOCIAL_CHANNELS_FILE = cfg2
+            try:
+                pb.main()
+            finally:
+                pb.create_post = old_c
+                pb.CONTENT_QUEUE, pb.STATE_FILE, pb.SOCIAL_CHANNELS_FILE = old_paths
+                self._restore(old_env)
+            row2 = self._read_rows(q2)[0]
+            self.assertEqual(row2["Status"], "Ready")
+            self.assertIn("QueueError", row2["Buffer Status"])
+
+    def test_callback_hq_approve_publishes_to_channel_not_ai_space(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            queue = self._queue(
+                root,
+                "2026-12-21,ai-ml-data,Buffer drafted direct,,li,ig,"
+                "Direct channel text,Drafted:b1=post1:draft,DraftedInBuffer\n",
+            )
+            row = {
+                "Date": "2026-12-21",
+                "Topic or Certificate": "Buffer drafted direct",
+                "Telegram Text": "Direct channel text",
+            }
+            key = cb._content_key(row)
+            sid = cb.short_id(key)
+            state = root / "data/.telegram_state.json"
+            state.write_text(json.dumps({"social_action_map": {sid: {"key": key}}}), encoding="utf-8")
+            old_env = self._env({
+                "CALLBACK_PAYLOAD_JSON": json.dumps({
+                    "domain": "social",
+                    "action": "approve",
+                    "id": sid,
+                    "telegram": {"chat_id": -1005742341908},
+                }),
+                "CALLBACK_EVENT_NAME": "repository_dispatch",
+                "TELEGRAM_DIRECT_PUBLISH_ON_APPROVE": "true",
+                "TELEGRAM_BOT_TOKEN": "tok",
+                "TELEGRAM_HQ_CHAT_ID": '  "-1005742341908"  ',
+                "TELEGRAM_CHANNEL_ID": ' "@as_hakimo" ',
+                "TELEGRAM_CHAT_ID": "ai-space-chat",
+            })
+            old = (cb.CONTENT_QUEUE, cb.STATE_FILE, cb.urllib.request.urlopen)
+            cb.CONTENT_QUEUE, cb.STATE_FILE = queue, state
+            requests = []
+            cb.urllib.request.urlopen = lambda req, timeout=20: (requests.append(req), _Resp())[1]
+            out, err = io.StringIO(), io.StringIO()
+            try:
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    self.assertEqual(cb.main(), 0)
+            finally:
+                cb.CONTENT_QUEUE, cb.STATE_FILE, cb.urllib.request.urlopen = old
+                self._restore(old_env)
+            rows = self._read_rows(queue)
+            self.assertEqual(rows[0]["Status"], "Posted")
+            self.assertEqual(rows[0]["Buffer Status"], "TelegramDirectPublished")
+            self.assertEqual(len(requests), 1)
+            body = urllib.parse.parse_qs(requests[0].data.decode("utf-8"))
+            self.assertEqual(body["chat_id"], ["@as_hakimo"])
+            self.assertEqual(body["text"], ["Direct channel text"])
+            self.assertNotIn("ai-space-chat", requests[0].data.decode("utf-8"))
+            self.assertIn("@as_...kimo", out.getvalue())
+            self.assertIn('{"ok":true', out.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

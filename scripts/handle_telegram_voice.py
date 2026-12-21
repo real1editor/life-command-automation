@@ -294,12 +294,16 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     audio_path = None
+    temp_fd = None
+    temp_path = None
     transcript_fallback = caption
     try:
         if file_id:
-            fd, name = tempfile.mkstemp(prefix='tg-voice-', suffix='.ogg')
-            os.close(fd)
-            audio_path = Path(name)
+            temp_fd, name = tempfile.mkstemp(prefix='tg-voice-', suffix='.ogg')
+            temp_path = Path(name)
+            os.close(temp_fd)
+            temp_fd = None
+            audio_path = temp_path
             if not telegram_get_file(file_id, audio_path):
                 error(f"voice download failed (check file_id validity/expiry, bot token, and 20MB limit); {ctx}")
                 telegram_reply(chat_id, message_id, 'I could not download that voice note. Please resend it.')
@@ -355,9 +359,18 @@ def main(argv: list[str] | None = None) -> int:
         append_audit({"ts": datetime.now(timezone.utc).isoformat(), "intent": result.get('intent'), "changed": changed})
         return 0
     finally:
-        if audio_path and audio_path.exists():
-            try: audio_path.unlink()
-            except Exception: pass
+        if temp_fd is not None:
+            try:
+                os.close(temp_fd)
+            except OSError:
+                pass
+        if temp_path is not None:
+            try:
+                os.remove(temp_path)
+            except FileNotFoundError:
+                pass
+            except OSError as e:
+                warn(f"could not remove temp voice file {temp_path}: {type(e).__name__}: {e}")
 
 
 if __name__ == '__main__':

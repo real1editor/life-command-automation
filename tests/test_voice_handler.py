@@ -1,4 +1,5 @@
 import contextlib
+import inspect
 import io
 import os
 import sys
@@ -61,6 +62,8 @@ class VoiceHandlerMainTests(unittest.TestCase):
                 os.environ[key] = value
 
     def test_voice_file_id_uses_module_tempfile_without_shadowing(self):
+        main_source = inspect.getsource(hv.main)
+        self.assertNotIn("import tempfile", main_source)
         rc = hv.main([
             "--chat-id", "123",
             "--message-id", "9",
@@ -70,9 +73,24 @@ class VoiceHandlerMainTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual(len(self.downloads), 1)
         self.assertEqual(self.downloads[0][0], "file-abc")
+        self.assertFalse(Path(self.downloads[0][1]).exists())
         self.assertTrue(self.replies)
         self.assertIn("Transcript: hello from voice", self.replies[-1])
         self.assertEqual(self.audits[-1]["intent"], "read_status")
+
+    def test_temp_file_is_removed_when_download_raises(self):
+        temp_paths = []
+
+        def broken_download(file_id, dest, max_bytes=20 * 1024 * 1024):
+            temp_paths.append(Path(dest))
+            dest.write_bytes(b"partial")
+            raise RuntimeError("network down")
+
+        hv.telegram_get_file = broken_download
+        with self.assertRaises(RuntimeError):
+            hv.main(["--chat-id", "123", "--message-id", "9", "--file-id", "file-abc"])
+        self.assertEqual(len(temp_paths), 1)
+        self.assertFalse(temp_paths[0].exists())
 
     def test_missing_inputs_print_clear_error_context(self):
         stderr = io.StringIO()

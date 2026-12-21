@@ -26,13 +26,13 @@ jobs:
       GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-      # AI SPACE (-5632504727 / TELEGRAM_CHAT_ID): private life-command hub for email
+      # AI SPACE (-1005632504727 / TELEGRAM_CHAT_ID): private life-command hub for email
       # priorities, tracked work/job leads, and schedule/focus reminders; never public previews.
-      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      TELEGRAM_CHAT_ID: '-1005632504727'
       # @as_hakimo (TELEGRAM_CHANNEL_ID): approved callback publishes only; never digests/previews.
-      TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+      TELEGRAM_CHANNEL_ID: '-1006031780707'
       # HQ review chat only for --mode content draft previews (no fallback).
-      TELEGRAM_HQ_CHAT_ID: ${{ secrets.TELEGRAM_HQ_CHAT_ID }}
+      TELEGRAM_HQ_CHAT_ID: '-1005742341908'
       TELEGRAM_CHANNEL_NAME: ${{ vars.TELEGRAM_CHANNEL_NAME }}
       BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
       BUFFER_CHANNEL_IDS: ${{ secrets.BUFFER_CHANNEL_IDS }}
@@ -127,7 +127,7 @@ jobs:
           # OpenCode-sent previews are not repeated). prepare_content_fallback guarantees
           # complete Ready drafts across all formats (Telegram, TikTok, Instagram,
           # LinkedIn, YouTube Shorts + Long-Form hook/outline) even when the LLM is down.
-          # --mode content targets ONLY TELEGRAM_HQ_CHAT_ID: AI SPACE (-5632504727,
+          # --mode content targets ONLY TELEGRAM_HQ_CHAT_ID: AI SPACE (-1005632504727,
           # private digests/jobs/focus) and @as_hakimo (approved callbacks) never receive
           # social previews. If Buffer already drafted every row (draft-only mode),
           # send_content still previews the newest unposted DraftedInBuffer row.
@@ -168,7 +168,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_WATCHDOG_CHAT_ID: ${{ secrets.TELEGRAM_WATCHDOG_CHAT_ID }}
           TELEGRAM_DM_CHAT_ID: ${{ secrets.TELEGRAM_DM_CHAT_ID }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_CHAT_ID: '-1005632504727'
         run: |
           python scripts/failure_watchdog.py \
             --workflow "${{ github.workflow }}" \

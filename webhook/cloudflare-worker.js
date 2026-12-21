@@ -13,6 +13,7 @@
  */
 
 const GITHUB_API = "https://api.github.com";
+const DEFAULT_ALLOWED_TELEGRAM_USER_ID = "6103310477";
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -22,7 +23,9 @@ function json(body, status = 200) {
 }
 
 function isAllowedUser(env, fromId) {
-  const allowed = String(env.ALLOWED_TELEGRAM_USER_ID || "").trim();
+  const allowed = String(
+    (env && env.ALLOWED_TELEGRAM_USER_ID) || DEFAULT_ALLOWED_TELEGRAM_USER_ID
+  ).trim();
   if (!allowed) return false;
   return String(fromId) === allowed;
 }

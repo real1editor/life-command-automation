@@ -13,9 +13,9 @@ Modes:
 
 Env:
   TELEGRAM_BOT_TOKEN (required to actually send)
-  TELEGRAM_CHAT_ID   (AI SPACE private hub -5632504727: digests/jobs/focus destination)
-  TELEGRAM_HQ_CHAT_ID (required for HQ social draft previews; no fallback)
-  TELEGRAM_CHANNEL_ID (public channel id; never used by --mode content)
+  TELEGRAM_CHAT_ID   (AI SPACE private hub -1005632504727: digests/jobs/focus destination)
+  TELEGRAM_HQ_CHAT_ID (Social HQ -1005742341908; required for HQ social draft previews; no fallback)
+  TELEGRAM_CHANNEL_ID (AI post @as_hakimo -1006031780707; never used by --mode content)
   JOB_TRACKER, CONTENT_QUEUE, DAILY_EMAILS_JSON, REPORTS_DIR
 """
 from __future__ import annotations

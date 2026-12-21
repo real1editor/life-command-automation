@@ -21,8 +21,8 @@ jobs:
       RUN_MODE: flash
       ENABLE_AUDIO_BRIEFING: 'false'
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-      TELEGRAM_HQ_CHAT_ID: ${{ secrets.TELEGRAM_HQ_CHAT_ID }}
+      TELEGRAM_CHAT_ID: '-1005632504727'
+      TELEGRAM_HQ_CHAT_ID: '-1005742341908'
       IMAP_HOST: ${{ secrets.IMAP_HOST }}
       IMAP_USER: ${{ secrets.IMAP_USER }}
       IMAP_PASS: ${{ secrets.IMAP_PASS }}
@@ -61,7 +61,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_WATCHDOG_CHAT_ID: ${{ secrets.TELEGRAM_WATCHDOG_CHAT_ID }}
           TELEGRAM_DM_CHAT_ID: ${{ secrets.TELEGRAM_DM_CHAT_ID }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_CHAT_ID: '-1005632504727'
         run: |
           python scripts/failure_watchdog.py \
             --workflow "${{ github.workflow }}" --job "flash-radar" \

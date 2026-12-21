@@ -19,8 +19,8 @@ jobs:
     timeout-minutes: 15
     env:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-      TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+      TELEGRAM_CHAT_ID: '-1005632504727'
+      TELEGRAM_CHANNEL_ID: '-1006031780707'
       # Optional: set repo variable WEEKLY_RETRO_SEND_TELEGRAM=true to send summary.
       WEEKLY_RETRO_SEND_TELEGRAM: ${{ vars.WEEKLY_RETRO_SEND_TELEGRAM || 'false' }}
 
@@ -57,7 +57,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_WATCHDOG_CHAT_ID: ${{ secrets.TELEGRAM_WATCHDOG_CHAT_ID }}
           TELEGRAM_DM_CHAT_ID: ${{ secrets.TELEGRAM_DM_CHAT_ID }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_CHAT_ID: '-1005632504727'
         run: |
           python scripts/failure_watchdog.py \
             --workflow "${{ github.workflow }}" \

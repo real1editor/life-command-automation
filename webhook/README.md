@@ -17,7 +17,7 @@ Set these as Worker **Secrets/Variables** (never commit them):
 - `TELEGRAM_WEBHOOK_SECRET` — random secret string; must match the `secret_token` passed to `setWebhook`.
 - `TELEGRAM_BOT_TOKEN` — Telegram bot token (same bot used by `scripts/send_telegram.py`).
 - `GITHUB_PAT` — fine-grained GitHub PAT with **Actions: Read and write** (or permission to create repository dispatches) for `real1editor/life-command-automation`.
-- `ALLOWED_TELEGRAM_USER_ID` — your numeric Telegram user id (only this user can trigger actions).
+- `ALLOWED_TELEGRAM_USER_ID` — your numeric Telegram user id (defaults to owner `6103310477`; only this user can trigger actions).
 - `GITHUB_REPO` — optional, default `real1editor/life-command-automation`.
 - `GITHUB_EVENT_TYPE` — optional, default `telegram_callback`.
 - `GITHUB_TOKEN` (or `GH_DISPATCH_TOKEN` / existing `GITHUB_PAT`) — optional for the **exact-05:00-EAT cron backup** (`0 2 * * *` UTC in `wrangler.toml`). The scheduled handler checks whether `morning-command.yml` already ran today (EAT) and dispatches it only if missing. It never sends Telegram messages. Leave unset to disable the backup.

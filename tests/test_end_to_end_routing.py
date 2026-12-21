@@ -278,7 +278,7 @@ class RoutingEndToEndTests(unittest.TestCase):
             sent = []
             old_env = self._env({
                 "TELEGRAM_HQ_CHAT_ID": "-1005742341908",
-                "TELEGRAM_CHAT_ID": "-5632504727",
+                "TELEGRAM_CHAT_ID": "-1005632504727",
                 "TELEGRAM_CHANNEL_ID": "@as_hakimo",
             })
             old_send, old_q, old_s = st.send_message, st.CONTENT_QUEUE, st.STATE_FILE
@@ -299,7 +299,7 @@ class RoutingEndToEndTests(unittest.TestCase):
             ):
                 self.assertIn(body, text)
             self.assertIn("social:approve", json.dumps(kwargs["reply_markup"]))
-            self.assertNotIn("-5632504727", text)
+            self.assertNotIn("-1005632504727", text)
 
     def test_public_content_config_has_no_personal_sources_or_broken_reddit_feed(self):
         cfg = json.loads((ROOT / "data/social-channels.example.json").read_text(encoding="utf-8"))

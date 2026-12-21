@@ -19,6 +19,7 @@ globalThis.fetch = async (url, init = {}) => {
 
 const { default: worker } = await import("./cloudflare-worker.js");
 
+// Default owner: 6103310477 (Social HQ -1005742341908; AI SPACE -1005632504727; AI post @as_hakimo -1006031780707).
 const env = {
   TELEGRAM_WEBHOOK_SECRET: "mock-secret",
   TELEGRAM_BOT_TOKEN: "mock-bot-token",
@@ -79,6 +80,15 @@ badUser.callback_query.from.id = 999;
 res = await worker.fetch(makeRequest("mock-secret", badUser), env);
 assert.equal(res.status, 403);
 assert.ok(!calls.some((c) => c.url.includes("/dispatches")));
+
+// Missing ALLOWED_TELEGRAM_USER_ID defaults to the confirmed owner 6103310477.
+calls.length = 0;
+const ownerEnv = { ...env, ALLOWED_TELEGRAM_USER_ID: "" };
+const ownerUpdate = structuredClone(callbackUpdate);
+ownerUpdate.callback_query.from.id = 6103310477;
+res = await worker.fetch(makeRequest("mock-secret", ownerUpdate), ownerEnv);
+assert.equal(res.status, 200);
+assert.ok(calls.some((c) => c.url.includes("/dispatches")));
 
 // Voice note with file_id -> dispatches telegram-voice-handler.yml with file_id.
 calls.length = 0;

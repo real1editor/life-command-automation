@@ -35,7 +35,9 @@ class WorkflowTests(unittest.TestCase):
 
     def test_daily_digest_has_deterministic_hq_social_preview_step(self):
         text = (WORKFLOWS / "daily-digest-social.yml").read_text(encoding="utf-8")
-        self.assertIn("TELEGRAM_HQ_CHAT_ID: ${{ secrets.TELEGRAM_HQ_CHAT_ID }}", text)
+        self.assertIn("TELEGRAM_HQ_CHAT_ID: '-1005742341908'", text)
+        self.assertIn("TELEGRAM_CHAT_ID: '-1005632504727'", text)
+        self.assertIn("TELEGRAM_CHANNEL_ID: '-1006031780707'", text)
         m = re.search(
             r"- name: Send HQ social previews[^\n]*\n\s+if: always\(\)\n\s+run: \|\n(?:(?!\n\s{6}- name:).)*python scripts/send_telegram\.py --mode content",
             text,

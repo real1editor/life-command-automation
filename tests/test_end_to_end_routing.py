@@ -90,7 +90,7 @@ class RoutingEndToEndTests(unittest.TestCase):
             )
             state = root / "data/.telegram_state.json"
             old_env = self._env({
-                "TELEGRAM_HQ_CHAT_ID": '  "-1005742341908"  ',
+                "TELEGRAM_HQ_CHAT_ID": '  "-1005806441225"  ',
                 "TELEGRAM_CHAT_ID": "ai-space-chat",
                 "TELEGRAM_CHANNEL_ID": "@as_hakimo",
                 "TELEGRAM_BOT_TOKEN": "tok",
@@ -109,14 +109,14 @@ class RoutingEndToEndTests(unittest.TestCase):
             logs = out.getvalue() + err.getvalue()
             self.assertEqual(len(requests), 1)
             body = urllib.parse.parse_qs(requests[0].data.decode("utf-8"))
-            self.assertEqual(body["chat_id"], ["-1005742341908"])
+            self.assertEqual(body["chat_id"], ["-1005806441225"])
             text = body["text"][0]
             self.assertIn("Telegram draft text", text)
             self.assertIn("TikTok caption text", text)
             self.assertIn("social:approve", body["reply_markup"][0])
-            self.assertIn("-100...1908", logs)
+            self.assertIn("-100...1225", logs)
             self.assertIn('{"ok":true', logs)
-            self.assertNotIn("-1005742341908", logs)
+            self.assertNotIn("-1005806441225", logs)
             self.assertNotIn("ai-space-chat", logs)
 
     def test_content_logs_failure_response_and_never_falls_back(self):
@@ -128,7 +128,7 @@ class RoutingEndToEndTests(unittest.TestCase):
             )
             state = root / "data/.telegram_state.json"
             old_env = self._env({
-                "TELEGRAM_HQ_CHAT_ID": '"-1005742341908"',
+                "TELEGRAM_HQ_CHAT_ID": '"-1005806441225"',
                 "TELEGRAM_CHAT_ID": "ai-space-chat",
                 "TELEGRAM_BOT_TOKEN": "tok",
             })
@@ -157,7 +157,7 @@ class RoutingEndToEndTests(unittest.TestCase):
             logs = out.getvalue() + err.getvalue()
             self.assertEqual(len(requests), 1)
             self.assertNotIn("ai-space-chat", requests[0].data.decode("utf-8"))
-            self.assertIn("-100...1908", logs)
+            self.assertIn("-100...1225", logs)
             self.assertIn("chat not found", logs)
             saved = json.loads(state.read_text(encoding="utf-8")) if state.exists() else {}
             self.assertEqual(saved.get("posted_content", []), [])
@@ -213,7 +213,7 @@ class RoutingEndToEndTests(unittest.TestCase):
             self.assertEqual(rows[0]["Status"], "Ready")
             self.assertIn("Drafted:b1=post1:draft", rows[0]["Buffer Status"])
 
-            old_env = self._env({"TELEGRAM_HQ_CHAT_ID": "-1005742341908", "TELEGRAM_CHAT_ID": "ai-space-chat"})
+            old_env = self._env({"TELEGRAM_HQ_CHAT_ID": "-1005806441225", "TELEGRAM_CHAT_ID": "ai-space-chat"})
             old_send, old_q, old_s = st.send_message, st.CONTENT_QUEUE, st.STATE_FILE
             sent = []
             st.send_message = lambda text, **kw: (sent.append((text, kw)), True)[1]
@@ -225,7 +225,7 @@ class RoutingEndToEndTests(unittest.TestCase):
                 st.send_message, st.CONTENT_QUEUE, st.STATE_FILE = old_send, old_q, old_s
                 self._restore(old_env)
             self.assertEqual(len(sent), 1)
-            self.assertEqual(sent[0][1]["chat_id"], "-1005742341908")
+            self.assertEqual(sent[0][1]["chat_id"], "-1005806441225")
             self.assertIn(rows[0]["IG_TikTok Caption"], sent[0][0])
             self.assertIn(rows[0]["Telegram Text"], sent[0][0])
             kb = json.dumps(sent[0][1]["reply_markup"])
@@ -277,7 +277,7 @@ class RoutingEndToEndTests(unittest.TestCase):
             )
             sent = []
             old_env = self._env({
-                "TELEGRAM_HQ_CHAT_ID": "-1005742341908",
+                "TELEGRAM_HQ_CHAT_ID": "-1005806441225",
                 "TELEGRAM_CHAT_ID": "-1005632504727",
                 "TELEGRAM_CHANNEL_ID": "@as_hakimo",
             })
@@ -292,7 +292,7 @@ class RoutingEndToEndTests(unittest.TestCase):
                 self._restore(old_env)
             self.assertEqual(len(sent), 1)
             text, kwargs = sent[0]
-            self.assertEqual(kwargs["chat_id"], "-1005742341908")
+            self.assertEqual(kwargs["chat_id"], "-1005806441225")
             self.assertIn("Telegram draft:\nTELEGRAM_BODY", text)
             self.assertIn("TikTok draft:\nTIKTOK_BODY", text)
             self.assertIn("Instagram draft:\nINSTAGRAM_BODY", text)
@@ -387,12 +387,12 @@ class RoutingEndToEndTests(unittest.TestCase):
                     "domain": "social",
                     "action": "approve",
                     "id": sid,
-                    "telegram": {"chat_id": -1005742341908},
+                    "telegram": {"chat_id": -1005806441225},
                 }),
                 "CALLBACK_EVENT_NAME": "repository_dispatch",
                 "TELEGRAM_DIRECT_PUBLISH_ON_APPROVE": "true",
                 "TELEGRAM_BOT_TOKEN": "tok",
-                "TELEGRAM_HQ_CHAT_ID": '  "-1005742341908"  ',
+                "TELEGRAM_HQ_CHAT_ID": '  "-1005806441225"  ',
                 "TELEGRAM_CHANNEL_ID": ' "@as_hakimo" ',
                 "TELEGRAM_CHAT_ID": "ai-space-chat",
             })

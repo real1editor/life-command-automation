@@ -19,7 +19,7 @@ globalThis.fetch = async (url, init = {}) => {
 
 const { default: worker } = await import("./cloudflare-worker.js");
 
-// Default owner: 6103310477 (Social HQ -1005742341908; AI SPACE -1005632504727; AI post @as_hakimo -1006031780707).
+// Default owner: 6103310477 (Social HQ -1005806441225; AI SPACE -1005632504727; AI post @as_hakimo -1006031780707).
 const env = {
   TELEGRAM_WEBHOOK_SECRET: "mock-secret",
   TELEGRAM_BOT_TOKEN: "mock-bot-token",

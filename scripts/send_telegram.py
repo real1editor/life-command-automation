@@ -423,10 +423,10 @@ def _digest_hash(items: list[dict[str, str]]) -> str:
     for it in items[:8]:
         if isinstance(it, dict):
             norm.append({
-                "from": (it.get("from") or "").strip(),
-                "subject": (it.get("subject") or "").strip(),
-                "snippet": (it.get("snippet") or "").strip(),
-                "suggested_action": (it.get("suggested_action") or "").strip(),
+                "from": fi.clean_text(str(it.get("from") or ""), 120).strip(),
+                "subject": fi.clean_text(str(it.get("subject") or ""), 180).strip(),
+                "snippet": fi.clean_text(str(it.get("snippet") or ""), 160).strip(),
+                "suggested_action": fi.clean_text(str(it.get("suggested_action") or ""), 200).strip(),
             })
     raw = json.dumps(norm, ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
@@ -460,14 +460,16 @@ def send_digest(force: bool = False) -> int:
     else:
         lines = ["ADHD-Friendly Priority Email Digest", "", "Top items (act small):"]
         for i, it in enumerate(visible[:8], 1):
-            subj = (it.get("subject") or "(no subject)").strip()
-            frm = (it.get("from") or "").strip()
-            snippet = (it.get("snippet") or "").strip()
+            subj = fi.clean_text(str(it.get("subject") or ""), 180).strip() or "(no subject)"
+            frm = fi.clean_text(str(it.get("from") or ""), 120).strip()
+            snippet = fi.clean_text(str(it.get("snippet") or ""), 160).strip()
             bucket = (it.get("bucket") or "PRIORITY").strip()
-            action = (it.get("suggested_action") or "Decide: reply / archive / schedule (2 min).").strip()
+            action = fi.clean_text(
+                str(it.get("suggested_action") or "Decide: reply / archive / schedule (2 min)."), 200
+            ).strip() or "Decide: reply / archive / schedule (2 min)."
             lines.append(f"{i}. [{bucket}] {subj} - {frm}")
             if snippet:
-                lines.append(f"   - {snippet[:160]}")
+                lines.append(f"   - {snippet}")
             lines.append(f"   - Next: {action}")
         if noise_count:
             lines.append(f"\n({noise_count} noise item(s) dropped: receipts/2FA/newsletters/promos)")

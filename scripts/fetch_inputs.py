@@ -251,10 +251,25 @@ def dedupe_key(url: str, title: str = "", source: str = "") -> str:
     return f"title:{normalize_title_key(title)}|source:{(source or '').strip().lower()}"
 
 
+_HTML_BLOCK_RE = re.compile(r"(?is)<(style|script)\b[^>]*>.*?</\1\s*>")
+_HTML_OPEN_BLOCK_RE = re.compile(r"(?is)<(style|script)\b[^>]*>.*$")
+_HTML_COMMENT_RE = re.compile(r"(?s)<!--.*?-->")
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+_INVISIBLE_RE = re.compile(r"[\u00ad\u200b-\u200f\u2060\ufeff]")
+
+
 def clean_text(s: str, limit: int = 500) -> str:
-    s = unescape(re.sub(r"<[^>]+>", " ", s or ""))
-    s = re.sub(r"\s+", " ", s).strip()
-    return s[:limit]
+    """Strip style/script blocks, tags, entities, and invisible padding."""
+    text = _HTML_BLOCK_RE.sub(" ", s or "")
+    # Unclosed <style>/<script> blocks would otherwise leak CSS/JS as body text.
+    text = _HTML_OPEN_BLOCK_RE.sub(" ", text)
+    text = _HTML_COMMENT_RE.sub(" ", text)
+    text = _HTML_TAG_RE.sub(" ", text)
+    text = unescape(text)
+    text = _INVISIBLE_RE.sub("", text)
+    text = text.replace("\xa0", " ")
+    text = re.sub(r"\s+", " ", text).strip()
+    return text[:limit]
 
 
 def decode_mime(value: str | None) -> str:
@@ -409,6 +424,40 @@ GMAIL_URGENT_RE = re.compile(
     r"(?i)\b(urgent|asap|deadline|expires? (today|tomorrow|within 24)|within 24 hours|"
     r"today|tomorrow|final reminder|action required)\b"
 )
+# Marketing / lifecycle drip signals (course-platform re-engagement nudges,
+# webinar/podcast promos, generic university degree ads). These never outrank
+# a real scholarship/grant/fellowship opportunity.
+GMAIL_PROMO_RE = re.compile(
+    r"(?i)("
+    r"\b\d{1,2}%\s*off\b|\bpromo(tion(al)?)?\b|\bdiscount\b|\bsale\b|\boffer\b|"
+    r"\bwebinar\b|\bpodcast\b|\bepisode\b|\bebook\b|\bdownload (now|dossier)\b|"
+    r"\benrol(l)? now\b|\bupgrade\b|\bsubscribe\b|\blimited[- ]time\b|\bspecial\b|"
+    r"\bmaster['’]?s\b|\bbachelor['’]?s\b|\bdegree\b|\buniversity\b|\bfaculty\b|"
+    r"\badmissions?\b|\bapply now\b"
+    r")"
+)
+GMAIL_LEARNING_STRONG_RE = re.compile(
+    r"(?i)\b("
+    r"scholarship|fellowship|\bgrant\b|fully[- ]funded|tuition|bursary|stipend|"
+    r"mentorship|ambassador|eligib(le|ility)|application deadline|"
+    r"admitted|acceptance"
+    r")\b"
+)
+GMAIL_LEARNING_DRIP_RE = re.compile(
+    r"(?i)("
+    r"spend (friday|the weekend) with you|your course wants|"
+    r"guess you['’]?re ignoring|we['’]?ll stop these emails|"
+    r"got a (minute|little free time)|turn it into a learning moment|"
+    r"pick up a new hobby|binge[- ]watch|strengthen your cv|"
+    r"wondering how credible|wonder no more|still (thinking|interested)|"
+    r"don['’]?t you\?|come back|miss you"
+    r")"
+)
+# Senders whose "learning" branding is lifecycle marketing unless paired with
+# a concrete scholarship/grant/fellowship signal.
+GMAIL_LEARNING_MARKETING_SENDER_RE = re.compile(
+    r"(?i)\b(alison|elearning industry|tech global university|techtitute)\b"
+)
 
 
 def _gmail_text(item: dict | str) -> str:
@@ -425,13 +474,14 @@ def _gmail_text(item: dict | str) -> str:
 
 def classify_gmail_item(item: dict | str) -> str:
     """Strictly bucket a Gmail/priority item into one of the four buckets."""
-    text = _gmail_text(item)
-    subject = str(item.get("subject") or "") if isinstance(item, dict) else text[:200]
+    text = clean_text(_gmail_text(item), 4000)
+    subject = clean_text(str(item.get("subject") or ""), 300) if isinstance(item, dict) else text[:200]
+    sender = clean_text(str(item.get("from") or ""), 200) if isinstance(item, dict) else ""
     # Receipts / security / newsletters / promos are dropped before alerting,
     # except an explicit new-order/client-request message that merely contains
     # a noisy word (e.g. "New order on Telega.io for @sarfzmp").
     if GMAIL_NOISE_RE.search(text):
-        strong_scope = subject + "\n" + (str(item.get("from") or "") if isinstance(item, dict) else "")
+        strong_scope = subject + "\n" + sender
         if GMAIL_MONEY_STRONG_RE.search(strong_scope):
             return "MONEY_CLIENT"
         return "NOISE_DROP"
@@ -441,7 +491,17 @@ def classify_gmail_item(item: dict | str) -> str:
         return "INTERVIEW_INVITE"
     if GMAIL_MONEY_RE.search(text):
         return "MONEY_CLIENT"
-    if GMAIL_LEARNING_RE.search(text):
+    learning = GMAIL_LEARNING_RE.search(text)
+    strong_learning = GMAIL_LEARNING_STRONG_RE.search(text)
+    if learning or strong_learning:
+        # Re-engagement drips and generic degree/podcast/webinar marketing are
+        # promo noise unless backed by a concrete scholarship/grant signal.
+        if GMAIL_LEARNING_DRIP_RE.search(text):
+            return "NOISE_DROP"
+        if not strong_learning and GMAIL_LEARNING_MARKETING_SENDER_RE.search(sender or subject):
+            return "NOISE_DROP"
+        if GMAIL_PROMO_RE.search(text) and not strong_learning:
+            return "NOISE_DROP"
         return "LEARNING_GRANT"
     # Unknown priority items are treated as noise so they never ping the user.
     return "NOISE_DROP"

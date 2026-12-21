@@ -456,8 +456,8 @@ def build_morning_package(
             continue
         any_mail = True
         for it in items[:3]:
-            subj = _html_escape_plain(it.get("subject") or "(no subject)")[:90]
-            frm = _html_escape_plain(it.get("from") or "")[:50]
+            subj = _html_escape_plain(fi.clean_text(str(it.get("subject") or ""), 90).strip() or "(no subject)")
+            frm = _html_escape_plain(fi.clean_text(str(it.get("from") or ""), 50).strip())
             lines.append(f"- {icon} {bucket}: {subj} — {frm}")
     if not any_mail:
         lines.append("- Gmail: no actionable MONEY_CLIENT/INTERVIEW_INVITE/LEARNING_GRANT items.")
@@ -664,11 +664,12 @@ def run_flash(now=None, *, send_fn=None) -> int:
     if trig["gmails"]:
         lines = [f"⚡ FLASH: URGENT GMAIL ({len(trig['gmails'])})"]
         for it in trig["gmails"]:
+            subj = _html_escape_plain(fi.clean_text(str(it.get("subject") or ""), 100).strip() or "(no subject)")
+            frm = _html_escape_plain(fi.clean_text(str(it.get("from") or ""), 50).strip())
             lines.append(
-                f"• [{it.get('bucket')}] {_html_escape_plain(it.get('subject') or '(no subject)')[:100]} — "
-                f"{_html_escape_plain(it.get('from') or '')[:50]}"
+                f"• [{it.get('bucket')}] {subj} — {frm}"
             )
-            snip = _html_escape_plain(it.get("snippet") or "")[:140]
+            snip = _html_escape_plain(fi.clean_text(str(it.get("snippet") or ""), 140).strip())
             if snip:
                 lines.append(f"  {snip}")
         lines.append("Review and reply manually. No auto-send.")

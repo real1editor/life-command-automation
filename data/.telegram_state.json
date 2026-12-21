@@ -3,7 +3,9 @@
   "last_digest_sent_at": "2026-12-20T12:42:36.685552+00:00",
   "alerted_jobs": [
     "http://www.youtube.com/watch?v=FqrjCdVR_XQ&feature=em-lbrm",
-    "https://weworkremotely.com/remote-jobs/cockroach-labs-member-of-technical-staff-storage"
+    "https://t.me/one_jobs/23777",
+    "https://weworkremotely.com/remote-jobs/cockroach-labs-member-of-technical-staff-storage",
+    "url:https://t.me/one_jobs/23777"
   ],
   "posted_content": [
     "2026-04-18|AI workflow lesson: fail-fast model fallback for reliable automations|I added a fail-fast model fallback to my automation pipeline",
@@ -44,15 +46,13 @@
       "track": "ai-ml-data"
     }
   },
-  "overnight_jobs": [
-    {
-      "key": "url:https://t.me/one_jobs/23777",
-      "item_id": "ca5a6fe2073227da",
-      "title": "📢 COOL AI – 10 AI/ML Engineer Vacancies | Remote",
-      "url": "https://t.me/one_jobs/23777",
-      "platform": "Telegram",
-      "score": 7,
-      "queued_at": "2026-12-20T20:56:41.195991+00:00"
-    }
-  ]
+  "overnight_jobs": [],
+  "last_morning_date": "2026-12-21",
+  "last_morning_sent_at": "2026-12-21T02:01:36.216700+00:00",
+  "alerted_gmail": [
+    "23e9f109c54af080",
+    "40971a9a9ffc48ab",
+    "c0231b75f3898f8a"
+  ],
+  "overnight_alerts": []
 }

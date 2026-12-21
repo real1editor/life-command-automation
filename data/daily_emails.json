@@ -1,13 +1,5 @@
 [
   {
-    "id": "48",
-    "from": "Team Unstop",
-    "subject": "Paytm is hiring interns!",
-    "snippet": "Unstop .h_text_color:hover {color:#0073e6 !important;text-decoration:underline !important} @media (max-width: 600px) { .full { width: 100% !important } .pdng { padding: 30px 16px !important } .hedr { padding: 12px !important } .hedr .title { font-size: 20px !important } .footer_ui .footer_pdng { pad",
-    "suggested_action": "",
-    "received_at": "Fri, 18 Dec 2026 19:29:00 +0530"
-  },
-  {
     "id": "49",
     "from": "eLearning Industry",
     "subject": "eLearning Unscripted - When AI Takes the Sandbox: How Emerging Professionals Will Learn Real Judgment",
@@ -318,6 +310,16 @@
     "snippet": "Abdrezak, got a minute? Turn it into a learning moment! 👏🏼 div, p, a, li, td { -webkit-text-size-adjust: none; } a img { border: 0 } img { border: 0 } ul li { text-align: left; } * { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; } .ReadMsgBody { width: 100%; background-col",
     "suggested_action": "",
     "received_at": "Sun, 20 Dec 2026 19:01:57 +0000",
+    "bucket": "LEARNING_GRANT",
+    "urgent": false
+  },
+  {
+    "id": "86",
+    "from": "Datanomics Technologies",
+    "subject": "[Datanomics Technologies] Weekly Progress Reminder",
+    "snippet": "Datanomics Technologies Hi ABDREZAK! It looks like you are making progress on your Datanomics Technologies courses! Keep going! Datanomics: Pre-Work is 0% complete. Resume this course. Login to your account | Edit notification settings",
+    "suggested_action": "",
+    "received_at": "Sun, 20 Dec 2026 11:27:06 +0000",
     "bucket": "LEARNING_GRANT",
     "urgent": false
   }

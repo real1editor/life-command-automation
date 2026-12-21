@@ -3,6 +3,8 @@ import inspect
 import io
 import os
 import sys
+import tempfile
+import types
 import unittest
 from pathlib import Path
 
@@ -162,6 +164,66 @@ class VoiceHandlerMainTests(unittest.TestCase):
         self.assertEqual(self.downloads, [])
         self.assertTrue(self.replies)
         self.assertIn("Transcript: hello from voice", self.replies[-1])
+
+    def test_default_model_is_current_gemini_flash_lite(self):
+        self.assertEqual(hv.DEFAULT_GEMINI_MODEL, "gemini-3.5-flash-lite")
+        source = Path(hv.__file__).read_text(encoding="utf-8")
+        self.assertNotIn("gemini-2" + ".5", source)
+
+    def test_transcribe_voice_uses_new_model_for_audio_and_text(self):
+        calls = []
+
+        class FakeResponse:
+            text = '{"transcript":"ok","intent":"unknown","reply_text":"done"}'
+
+        class FakeModels:
+            def generate_content(self, *, model, contents, config):
+                calls.append((model, len(contents)))
+                return FakeResponse()
+
+        class FakeClient:
+            def __init__(self, api_key):
+                self.models = FakeModels()
+
+        class FakePart:
+            @staticmethod
+            def from_bytes(data, mime_type):
+                return {"data": data, "mime_type": mime_type}
+
+        fake_google = types.ModuleType("google")
+        fake_genai = types.ModuleType("google.genai")
+        fake_types = types.ModuleType("google.genai.types")
+        fake_genai.Client = FakeClient
+        fake_types.Part = FakePart
+        fake_types.GenerateContentConfig = lambda **kwargs: kwargs
+        fake_google.genai = fake_genai
+        saved = {k: sys.modules.get(k) for k in ("google", "google.genai", "google.genai.types")}
+        sys.modules.update({
+            "google": fake_google,
+            "google.genai": fake_genai,
+            "google.genai.types": fake_types,
+        })
+        old_model = os.environ.pop("GEMINI_MODEL", None)
+        hv.transcribe_voice = self.old["transcribe_voice"]
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                audio = Path(td) / "voice.ogg"
+                audio.write_bytes(b"audio")
+                voice_result = hv.transcribe_voice("voice prompt", audio)
+            text_result = hv.transcribe_voice("text prompt", None)
+        finally:
+            if old_model is not None:
+                os.environ["GEMINI_MODEL"] = old_model
+            for key, value in saved.items():
+                if value is None:
+                    sys.modules.pop(key, None)
+                else:
+                    sys.modules[key] = value
+        self.assertEqual(voice_result["transcript"], "ok")
+        self.assertEqual(text_result["transcript"], "ok")
+        self.assertEqual([c[0] for c in calls], ["gemini-3.5-flash-lite", "gemini-3.5-flash-lite"])
+        self.assertEqual(calls[0][1], 2)  # prompt + audio
+        self.assertEqual(calls[1][1], 1)  # text only
 
     def test_transcribe_voice_requires_gemini_key(self):
         os.environ.pop("GEMINI_API_KEY", None)

@@ -68,6 +68,8 @@ def grounding_context() -> str:
     return "\n\n".join(parts) or "(no local context available)"
 
 
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+# Kept in module scope so tests and the workflow can assert/reuse the current model.
 VOICE_RESULT_SCHEMA = {
     "type": "object",
     "properties": {
@@ -122,7 +124,7 @@ def transcribe_voice(prompt: str, audio_path: Path | None = None) -> dict[str, A
     if audio_path and audio_path.exists():
         contents.append(types.Part.from_bytes(data=audio_path.read_bytes(), mime_type='audio/ogg'))
     resp = client.models.generate_content(
-        model=os.getenv('GEMINI_MODEL', 'gemini-2.5-flash'),
+        model=os.getenv('GEMINI_MODEL', DEFAULT_GEMINI_MODEL),
         contents=contents,
         config=types.GenerateContentConfig(
             response_mime_type='application/json',

@@ -31,8 +31,9 @@ OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
 
 # Ordered cascade. Direct Google first (per-model quotas), then OpenRouter.
 # Google AI Studio enforces separate free-tier quotas per model.
-# Dead/410/retired slugs removed (e.g. gemini-2.5-flash-lite, gemini-3.1-flash-lite, @preset/free-cascade).
+# Retired 2.5 slugs are not used; keep current free-tier models only.
 DEFAULT_MODEL_CASCADE: list[tuple[str, str]] = [
+    ("google", "gemini-3.5-flash-lite"),
     ("google", "gemma-4-31b-it"),
     ("openrouter", "nvidia/nemotron-3-ultra-550b-a55b:free"),
     ("openrouter", "google/gemma-4-31b-it:free"),

@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""Trend-aware social draft studio (Batch 3, draft-only).
+"""Public, trend-aware social draft studio (Batch 3, draft-only).
 
-Grounds drafts in:
-  - niche RSS/Atom feeds from data/social-channels.json
-  - latest reports/*.md (focus check-ins / weekly reviews)
-  - data/activity-log.csv (recent Done/Partial work)
+Privacy wall: public drafts are grounded STRICTLY in external public tech
+feeds/docs configured in data/social-channels.json:
+  - sources.niche_feeds  (HN/tech news RSS/Atom)
+  - sources.release_feeds (project release Atom feeds)
+  - optional sources.doc_feeds (external public tech docs/changelogs)
 
+This script NEVER reads private email digests, job-tracker data, activity logs,
+reports, calendars, schedule/focus state, or any other personal/private state.
 Writes grounded drafts to data/content-queue.csv with Status=Drafted.
 NEVER publishes. HQ preview is sent separately via send_telegram.py --mode content.
 
 Env:
   SOCIAL_CHANNELS_FILE (default: data/social-channels.json)
   CONTENT_QUEUE        (default: data/content-queue.csv)
-  REPORTS_DIR          (default: reports)
   MAX_POSTS_PER_RUN    (default: 1; from config defaults if absent)
 """
 from __future__ import annotations
@@ -21,6 +23,7 @@ import csv
 import json
 import os
 import re
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -28,11 +31,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SOCIAL_CHANNELS_FILE = ROOT / os.getenv("SOCIAL_CHANNELS_FILE", "data/social-channels.json")
 CONTENT_QUEUE = ROOT / os.getenv("CONTENT_QUEUE", "data/content-queue.csv")
-REPORTS_DIR = ROOT / os.getenv("REPORTS_DIR", "reports")
 
 HEADERS = [
     "Date", "Skill Track", "Topic or Certificate", "Reference URL",
-    "LinkedIn Draft", "IG_TikTok Caption", "Telegram Text",
+    "LinkedIn Draft", "IG_TikTok Caption", "TikTok Caption", "Instagram Caption",
+    "Telegram Text",
+    "YouTube Shorts Hook", "YouTube Shorts Outline",
+    "YouTube Long-Form Hook", "YouTube Long-Form Outline",
     "Buffer Status", "Status",
 ]
 
@@ -75,6 +80,15 @@ def clean(s: str, limit: int = 300) -> str:
     return s[:limit]
 
 
+def is_external_http_url(url: str) -> bool:
+    """Only public http(s) tech sources are allowed (never local/personal paths)."""
+    try:
+        parsed = urllib.parse.urlparse((url or "").strip())
+    except Exception:
+        return False
+    return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
+
+
 ATOM_NS = "{http://www.w3.org/2005/Atom}"
 
 
@@ -103,8 +117,12 @@ def _entry_link(entry: ET.Element) -> str:
 
 
 def read_feed_signals(feeds: list[str], timeout: int = 12) -> list[dict[str, str]]:
+    """Read public external tech RSS/Atom feeds/docs only."""
     signals: list[dict[str, str]] = []
-    for url in feeds[:8]:
+    for url in feeds[:10]:
+        if not is_external_http_url(url):
+            warn(f"Skipping non-external feed source: {url!r}")
+            continue
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (life-agent)"})
             with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -120,65 +138,19 @@ def read_feed_signals(feeds: list[str], timeout: int = 12) -> list[dict[str, str
     return signals
 
 
-def read_report_signals(limit: int = 3, reports_dir: str | None = None) -> list[dict[str, str]]:
-    base = REPORTS_DIR
-    if reports_dir:
-        p = Path(reports_dir)
-        base = p if p.is_absolute() else (ROOT / p)
-    if not base.exists():
-        return []
-    files = sorted(base.glob("*.md"), reverse=True)[:limit]
-    out: list[dict[str, str]] = []
-    for p in files:
-        for line in p.read_text(encoding="utf-8", errors="replace").splitlines():
-            s = line.strip().lstrip("-* ").strip()
-            if s and not s.startswith("#") and len(s) >= 16:
-                out.append({"kind": "report", "text": clean(s, 180), "url": ""})
-                if len(out) >= 12:
-                    return out
-    return out
-
-
-def read_activity_signals(path: str = "data/activity-log.csv", limit: int = 5) -> list[dict[str, str]]:
-    p = Path(path)
-    if not p.is_absolute():
-        p = ROOT / p
-    if not p.exists():
-        return []
-    out: list[dict[str, str]] = []
-    with p.open("r", encoding="utf-8-sig", newline="") as f:
-        rows = list(csv.DictReader(f))
-    # Most recent work first: the log is append-only, so reading forward would
-    # ground drafts in the oldest rows.
-    rows.sort(key=lambda r: (r.get("Date") or "").strip(), reverse=True)
-    for row in rows:
-        status = (row.get("Status (Done/Partial/Dropped/Missed)") or "").strip().lower()
-        if status not in {"done", "partial"}:
-            continue
-        task = clean(row.get("Planned_Task") or "", 140)
-        outcome = clean(row.get("Actual_Outcome") or "", 140)
-        if task:
-            out.append({"kind": "activity", "text": f"{task}: {outcome}".strip(": "), "url": ""})
-            if len(out) >= limit:
-                break
-    return out
-
-
 def pick_topic(signals: list[dict[str, str]], keywords: list[str]) -> dict[str, str]:
-    """Pick a grounded signal that overlaps niche keywords; prefer activity/report over feed."""
-    order = {"activity": 0, "report": 1, "feed": 2}
-    ranked = sorted(signals, key=lambda s: order.get(s.get("kind", "feed"), 3))
+    """Pick a grounded external signal that overlaps niche keywords."""
     kw = [k.lower() for k in keywords]
-    for s in ranked:
-        text = s["text"].lower()
+    for s in signals:
+        text = (s.get("text") or "").lower()
         if any(k in text for k in kw):
             return s
-    return ranked[0] if ranked else {"kind": "none", "text": "small shipped step", "url": ""}
+    return signals[0] if signals else {"kind": "feed", "text": "small shipped step", "url": ""}
 
 
 def draft_from_signal(signal: dict[str, str], track: str, tone: str, ref: str) -> dict[str, str]:
     topic = clean(signal.get("text") or "small shipped step", 180)
-    source = signal.get("kind", "work log")
+    source = "public tech feed" if signal.get("kind", "feed") == "feed" else "public tech source"
     link = ref or (signal.get("url") or "")
     link_line = f" Reference: {link}" if link else ""
     li = (
@@ -188,11 +160,30 @@ def draft_from_signal(signal: dict[str, str], track: str, tone: str, ref: str) -
         "first before shipping? #BuildInPublic #Automation" + link_line
     )
     ig = f"{topic}. Real work, small steps. #buildinpublic" + link_line
+    tiktok = f"{topic}. The practical takeaway in 30 seconds. #buildinpublic #tech" + link_line
     tg = f"Update ({track}): {topic}. Grounded in {source}; next step is a small tested milestone." + link_line
+    shorts_hook = f"{topic}: the one takeaway builders should know."
+    shorts_outline = (
+        f"0-2s hook: {topic} | 2-20s: 3 concrete takeaways grounded in this public tech update "
+        f"| 20-30s: one next step and follow CTA."
+    )
+    long_hook = f"{topic} - what it means for practical {track} work."
+    long_outline = (
+        f"1) Context: {topic}\n"
+        f"2) Why it matters for {track} builders\n"
+        f"3) Practical walkthrough and example\n"
+        f"4) Next step + CTA"
+    )
     return {
         "LinkedIn Draft": li.strip(),
         "IG_TikTok Caption": ig.strip(),
+        "TikTok Caption": tiktok.strip(),
+        "Instagram Caption": ig.strip(),
         "Telegram Text": tg.strip(),
+        "YouTube Shorts Hook": shorts_hook.strip(),
+        "YouTube Shorts Outline": shorts_outline.strip(),
+        "YouTube Long-Form Hook": long_hook.strip(),
+        "YouTube Long-Form Outline": long_outline.strip(),
     }
 
 
@@ -206,16 +197,14 @@ def main() -> int:
     tone = str(niche.get("tone") or "practical, honest, builder-focused")
     sources = cfg.get("sources") if isinstance(cfg.get("sources"), dict) else {}
     feeds = [str(u) for u in (sources.get("niche_feeds") or [])]
-    # Curated release/trend feeds (Atom: GitHub releases, project changelogs) add
-    # current niche signal without drowning out real build proof.
+    # Curated release/trend feeds (Atom: project releases, changelogs) add
+    # current public tech signal without touching personal state.
     feeds += [str(u) for u in (sources.get("release_feeds") or [])]
-    activity_path = str(sources.get("activity_log") or "data/activity-log.csv")
+    feeds += [str(u) for u in (sources.get("doc_feeds") or [])]
 
     signals = read_feed_signals(feeds)
-    signals += read_report_signals(reports_dir=str(sources.get("reports_dir") or "") or None)
-    signals += read_activity_signals(activity_path)
     if not signals:
-        log("No grounded signals found; nothing drafted.")
+        log("No grounded external tech signals found; nothing drafted.")
         return 0
 
     rows = []
@@ -253,6 +242,8 @@ def main() -> int:
             break
         signal, topic = chosen
         ref = signal.get("url") or ""
+        if ref and not is_external_http_url(ref):
+            ref = ""
         drafts = draft_from_signal(signal, track, tone, ref)
         rows.append({
             "Date": now_date(),

@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """Draft Pending content rows without an LLM.
 
-Deterministic fallback drafts are grounded in the queued topic/track/reference and
-ready for HQ preview (Status=Ready, with LinkedIn, TikTok/IG, and Telegram text).
+Privacy wall: this script only reads/writes data/content-queue.csv. It NEVER reads
+private email digests, job-tracker data, activity logs, reports, calendars,
+schedule/focus state, or other personal state. Public drafts are formatted from
+the queued external tech topic/track/reference with full platform coverage
+(LinkedIn, TikTok, Instagram, Telegram, YouTube Shorts, YouTube Long-Form).
+
+Deterministic fallback drafts are ready for HQ preview (Status=Ready).
 Buffer failures or draft-only mode do not prevent these rows from being previewed:
 if every row was already drafted in Buffer, the newest grounded row is promoted to
 Ready for HQ review (Buffer Status keeps its post IDs so Buffer will not duplicate).
@@ -17,7 +22,10 @@ ROOT = Path(__file__).resolve().parents[1]
 QUEUE = ROOT / os.getenv("CONTENT_QUEUE", "data/content-queue.csv")
 HEADERS = [
     "Date", "Skill Track", "Topic or Certificate", "Reference URL",
-    "LinkedIn Draft", "IG_TikTok Caption", "Telegram Text",
+    "LinkedIn Draft", "IG_TikTok Caption", "TikTok Caption", "Instagram Caption",
+    "Telegram Text",
+    "YouTube Shorts Hook", "YouTube Shorts Outline",
+    "YouTube Long-Form Hook", "YouTube Long-Form Outline",
     "Buffer Status", "Status",
 ]
 
@@ -47,11 +55,37 @@ def ensure_draft_fields(row: dict[str, str]) -> bool:
             draft = " ".join(draft.split()[:180])
         row["LinkedIn Draft"] = draft
         changed = True
+    ig = f"{topic}. Small steps, real progress.{link} #buildinpublic"
     if not (row.get("IG_TikTok Caption") or "").strip():
-        row["IG_TikTok Caption"] = f"{topic}. Small steps, real progress.{link} #buildinpublic"
+        row["IG_TikTok Caption"] = ig
+        changed = True
+    if not (row.get("TikTok Caption") or "").strip():
+        row["TikTok Caption"] = f"{topic}. Quick practical takeaway for builders.{link} #tech #buildinpublic"
+        changed = True
+    if not (row.get("Instagram Caption") or "").strip():
+        row["Instagram Caption"] = ig
         changed = True
     if not (row.get("Telegram Text") or "").strip():
         row["Telegram Text"] = f"Update ({track}): {topic}. Practical lesson plus next step.{link}"
+        changed = True
+    if not (row.get("YouTube Shorts Hook") or "").strip():
+        row["YouTube Shorts Hook"] = f"{topic}: the one takeaway builders should know."
+        changed = True
+    if not (row.get("YouTube Shorts Outline") or "").strip():
+        row["YouTube Shorts Outline"] = (
+            f"0-2s hook: {topic} | 2-20s: 3 concrete takeaways | 20-30s: next step + follow CTA."
+        )
+        changed = True
+    if not (row.get("YouTube Long-Form Hook") or "").strip():
+        row["YouTube Long-Form Hook"] = f"{topic} - what it means for practical {track} work."
+        changed = True
+    if not (row.get("YouTube Long-Form Outline") or "").strip():
+        row["YouTube Long-Form Outline"] = (
+            f"1) Context: {topic}\n"
+            f"2) Why it matters for {track} builders\n"
+            f"3) Practical walkthrough and example\n"
+            f"4) Next step + CTA"
+        )
         changed = True
     return changed
 
@@ -85,7 +119,11 @@ def main() -> int:
     if changed == 0:
         has_ready = any(
             (r.get("Status") or "").strip().lower() in {"ready", "approved"}
-            and ((r.get("Telegram Text") or "").strip() or (r.get("IG_TikTok Caption") or "").strip())
+            and (
+                (r.get("Telegram Text") or "").strip()
+                or (r.get("IG_TikTok Caption") or "").strip()
+                or (r.get("YouTube Shorts Hook") or "").strip()
+            )
             for r in rows
         )
         if not has_ready:

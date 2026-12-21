@@ -13,7 +13,7 @@ Modes:
 
 Env:
   TELEGRAM_BOT_TOKEN (required to actually send)
-  TELEGRAM_CHAT_ID   (fallback destination)
+  TELEGRAM_CHAT_ID   (AI SPACE private hub -5632504727: digests/jobs/focus destination)
   TELEGRAM_HQ_CHAT_ID (required for HQ social draft previews; no fallback)
   TELEGRAM_CHANNEL_ID (public channel id; never used by --mode content)
   JOB_TRACKER, CONTENT_QUEUE, DAILY_EMAILS_JSON, REPORTS_DIR
@@ -558,13 +558,37 @@ def _social_hook_notes(row: dict[str, str]) -> tuple[str, str]:
     return hook, visual
 
 
+def _row_field(row: dict[str, str], *names: str) -> str:
+    """Read the first populated field among names (supports schema variants)."""
+    for name in names:
+        value = (row.get(name) or "").strip()
+        if value:
+            return value
+    return ""
+
+
+def _row_has_draft_text(row: dict[str, str]) -> bool:
+    return bool(
+        _row_field(row, "Telegram Text")
+        or _row_field(row, "IG_TikTok Caption", "TikTok Caption", "Instagram Caption")
+        or _row_field(row, "YouTube Shorts Hook", "YouTube Shorts Outline")
+        or _row_field(row, "YouTube Long-Form Hook", "YouTube Long Form Hook", "YouTube Long-Form Outline", "YouTube Long Form Outline")
+        or _row_field(row, "LinkedIn Draft")
+    )
+
+
 def _content_preview_key(row: dict[str, str]) -> str:
+    body = (
+        _row_field(row, "Telegram Text")
+        or _row_field(row, "IG_TikTok Caption", "TikTok Caption", "Instagram Caption")
+        or _row_field(row, "YouTube Shorts Hook")
+    )
     return (
         (row.get("Date") or "")
         + "|"
         + (row.get("Topic or Certificate") or "")
         + "|"
-        + (row.get("Telegram Text") or "")[:60]
+        + body[:60]
     ).strip()
 
 
@@ -593,7 +617,7 @@ def _select_content_rows(
             (idx, row)
             for idx, row in enumerate(rows)
             if (row.get("Status") or "").strip().lower() == "draftedinbuffer"
-            and (row.get("Telegram Text") or "").strip()
+            and _row_has_draft_text(row)
             and _content_preview_key(row) not in posted
         ]
         drafted.sort(key=lambda pair: ((pair[1].get("Date") or "").strip(), pair[0]), reverse=True)
@@ -601,8 +625,7 @@ def _select_content_rows(
         selected = sorted(drafted[:limit], key=lambda pair: pair[0])
         return selected
     for idx, row in enumerate(rows):
-        text = (row.get("Telegram Text") or "").strip()
-        if not text:
+        if not _row_has_draft_text(row):
             continue
         key = _content_preview_key(row)
         if key in posted:
@@ -674,8 +697,7 @@ def send_content(
     )
     for _idx, r in selected:
         status = (r.get("Status") or "").strip().lower()
-        text = (r.get("Telegram Text") or "").strip()
-        if not text or status not in {"ready", "approved", "drafted", "draftedinbuffer"}:
+        if not _row_has_draft_text(r) or status not in {"ready", "approved", "drafted", "draftedinbuffer"}:
             continue
         key = _content_preview_key(r)
         if key in posted:
@@ -689,16 +711,33 @@ def send_content(
             "status": (r.get("Status") or "").strip(),
         }
         hook, visual = _social_hook_notes(r)
-        ig_tiktok = (r.get("IG_TikTok Caption") or "").strip()
-        linkedin = (r.get("LinkedIn Draft") or "").strip()
+        text = _row_field(r, "Telegram Text")
+        combined_caption = _row_field(r, "IG_TikTok Caption")
+        tiktok = _row_field(r, "TikTok Caption") or combined_caption
+        instagram = _row_field(r, "Instagram Caption") or combined_caption
+        linkedin = _row_field(r, "LinkedIn Draft")
+        shorts_hook = _row_field(r, "YouTube Shorts Hook")
+        shorts_outline = _row_field(r, "YouTube Shorts Outline")
+        long_hook = _row_field(r, "YouTube Long-Form Hook", "YouTube Long Form Hook", "YouTube Longform Hook")
+        long_outline = _row_field(
+            r,
+            "YouTube Long-Form Outline",
+            "YouTube Long Form Outline",
+            "YouTube Longform Outline",
+        )
         preview = (
             "HQ SOCIAL PREVIEW (draft only - not published)\n"
             f"Target: {_social_target_name()}\n"
             f"Track: {(r.get('Skill Track') or 'general').strip()}\n"
             f"Topic: {(r.get('Topic or Certificate') or '').strip()[:160]}\n\n"
-            f"Telegram draft:\n{text}\n\n"
-            f"TikTok/IG draft:\n{ig_tiktok or '(no TikTok/IG draft)'}\n\n"
+            f"Telegram draft:\n{text or '(no Telegram draft)'}\n\n"
+            f"TikTok draft:\n{tiktok or '(no TikTok draft)'}\n\n"
+            f"Instagram draft:\n{instagram or '(no Instagram draft)'}\n\n"
             f"LinkedIn draft:\n{linkedin or '(no LinkedIn draft)'}\n\n"
+            f"YouTube Shorts hook:\n{shorts_hook or '(no YouTube Shorts hook)'}\n\n"
+            f"YouTube Shorts outline:\n{shorts_outline or '(no YouTube Shorts outline)'}\n\n"
+            f"YouTube Long-Form hook:\n{long_hook or '(no YouTube Long-Form hook)'}\n\n"
+            f"YouTube Long-Form outline:\n{long_outline or '(no YouTube Long-Form outline)'}\n\n"
             f"{hook}\n{visual}\n\n"
             "Approve = mark ready for manual publish. Skip = drop this draft. Rewrite = request changes."
         )

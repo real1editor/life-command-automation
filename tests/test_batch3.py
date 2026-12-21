@@ -324,24 +324,13 @@ class Batch3Tests(unittest.TestCase):
             finally:
                 cb.CONTENT_QUEUE, cb.STATE_FILE, cb.ROOT = old_q, old_s, old_r
 
-    def test_activity_signals_prefer_most_recent(self):
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            (root / "data").mkdir()
-            (root / "data/activity-log.csv").write_text(
-                "Date,Area_or_Track,Planned_Task,Actual_Outcome,Status (Done/Partial/Dropped/Missed),Energy_or_Focus_Note,Next_Step\n"
-                "2026-01-01,python-automation,Old Python task,old,Done,,Done\n"
-                "2026-12-20,python-automation,Newest Python task,new,Done,,Done\n",
-                encoding="utf-8",
-            )
-            old_root = sds.ROOT
-            sds.ROOT = root
-            try:
-                signals = sds.read_activity_signals("data/activity-log.csv", limit=1)
-            finally:
-                sds.ROOT = old_root
-            self.assertEqual(len(signals), 1)
-            self.assertIn("Newest Python task", signals[0]["text"])
+    def test_public_sourcing_is_external_only_and_no_personal_readers(self):
+        self.assertTrue(sds.is_external_http_url("https://github.blog/feed/"))
+        self.assertFalse(sds.is_external_http_url("data/activity-log.csv"))
+        self.assertFalse(sds.is_external_http_url("data/daily_emails.json"))
+        self.assertFalse(sds.is_external_http_url("C:/private/calendar.ics"))
+        self.assertFalse(hasattr(sds, "read_activity_signals"))
+        self.assertFalse(hasattr(sds, "read_report_signals"))
 
 
     def test_target_handle_defaults_to_as_hakimo_and_env_wins(self):

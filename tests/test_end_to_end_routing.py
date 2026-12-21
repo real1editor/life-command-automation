@@ -258,6 +258,59 @@ class RoutingEndToEndTests(unittest.TestCase):
             self.assertEqual(row2["Status"], "Ready")
             self.assertIn("QueueError", row2["Buffer Status"])
 
+    def test_hq_preview_includes_all_formats_and_youtube_fields(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            queue = root / "data/content-queue.csv"
+            queue.parent.mkdir(parents=True)
+            queue.write_text(
+                "Date,Skill Track,Topic or Certificate,Reference URL,"
+                "LinkedIn Draft,IG_TikTok Caption,TikTok Caption,Instagram Caption,"
+                "Telegram Text,YouTube Shorts Hook,YouTube Shorts Outline,"
+                "YouTube Long-Form Hook,YouTube Long-Form Outline,"
+                "Buffer Status,Status\n"
+                "2026-12-21,ai-ml-data,Full format topic,https://example.com/ref,"
+                "LINKEDIN_BODY,COMBINED_CAPTION,TIKTOK_BODY,INSTAGRAM_BODY,"
+                "TELEGRAM_BODY,SHORTS_HOOK_BODY,SHORTS_OUTLINE_BODY,"
+                "LONG_HOOK_BODY,LONG_OUTLINE_BODY,NotQueued,Ready\n",
+                encoding="utf-8",
+            )
+            sent = []
+            old_env = self._env({
+                "TELEGRAM_HQ_CHAT_ID": "-1005742341908",
+                "TELEGRAM_CHAT_ID": "-5632504727",
+                "TELEGRAM_CHANNEL_ID": "@as_hakimo",
+            })
+            old_send, old_q, old_s = st.send_message, st.CONTENT_QUEUE, st.STATE_FILE
+            st.send_message = lambda text, **kw: (sent.append((text, kw)), True)[1]
+            st.CONTENT_QUEUE = queue
+            st.STATE_FILE = root / "data/.telegram_state.json"
+            try:
+                st.send_content(respect_quiet_hours=False)
+            finally:
+                st.send_message, st.CONTENT_QUEUE, st.STATE_FILE = old_send, old_q, old_s
+                self._restore(old_env)
+            self.assertEqual(len(sent), 1)
+            text, kwargs = sent[0]
+            self.assertEqual(kwargs["chat_id"], "-1005742341908")
+            for body in (
+                "TELEGRAM_BODY", "TIKTOK_BODY", "INSTAGRAM_BODY", "LINKEDIN_BODY",
+                "SHORTS_HOOK_BODY", "SHORTS_OUTLINE_BODY", "LONG_HOOK_BODY", "LONG_OUTLINE_BODY",
+            ):
+                self.assertIn(body, text)
+            self.assertIn("social:approve", json.dumps(kwargs["reply_markup"]))
+            self.assertNotIn("-5632504727", text)
+
+    def test_public_content_config_has_no_personal_sources_or_broken_reddit_feed(self):
+        cfg = json.loads((ROOT / "data/social-channels.example.json").read_text(encoding="utf-8"))
+        sources = cfg.get("sources") or {}
+        self.assertNotIn("reports_dir", sources)
+        self.assertNotIn("activity_log", sources)
+        urls = list(sources.get("niche_feeds") or []) + list(sources.get("release_feeds") or [])
+        self.assertTrue(urls)
+        self.assertTrue(all(u.startswith(("http://", "https://")) for u in urls))
+        self.assertFalse(any("r/SideProject" in u for u in urls))
+
     def test_callback_hq_approve_publishes_to_channel_not_ai_space(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)

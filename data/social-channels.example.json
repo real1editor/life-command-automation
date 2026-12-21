@@ -9,15 +9,19 @@
     "max_posts_per_run": 1
   },
   "niche": {
-    "keywords": ["AI automation", "Next.js", "Python", "freelancing", "build in public"],
+    "keywords": [
+      "AI automation",
+      "Next.js",
+      "Python",
+      "freelancing",
+      "build in public"
+    ],
     "tone": "practical, honest, builder-focused"
   },
   "sources": {
-    "reports_dir": "reports",
-    "activity_log": "data/activity-log.csv",
     "niche_feeds": [
       "https://hnrss.org/frontpage?q=AI+automation",
-      "https://www.reddit.com/r/SideProject/.rss"
+      "https://github.blog/feed/"
     ],
     "release_feeds": [
       "https://github.com/vercel/next.js/releases.atom",

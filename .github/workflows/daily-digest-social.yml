@@ -26,7 +26,8 @@ jobs:
       GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-      # AI SPACE (TELEGRAM_CHAT_ID): email digests only; never social previews or posts.
+      # AI SPACE (-5632504727 / TELEGRAM_CHAT_ID): private life-command hub for email
+      # priorities, tracked work/job leads, and schedule/focus reminders; never public previews.
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       # @as_hakimo (TELEGRAM_CHANNEL_ID): approved callback publishes only; never digests/previews.
       TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
@@ -58,7 +59,7 @@ jobs:
       - name: Fetch inputs (email/feeds)
         run: python scripts/fetch_inputs.py
 
-      - name: Draft grounded social posts (draft-only; HQ preview before publish)
+      - name: Draft grounded social posts from external tech feeds (privacy wall; draft-only)
         run: python scripts/social_draft_studio.py
 
       - name: Install OpenCode CLI
@@ -89,7 +90,7 @@ jobs:
             safe_name="${m//[^A-Za-z0-9._-]/_}"
             log_file="$log_dir/digest-${safe_name}.log"
             echo "[cascade] trying $m (timeout 90s, non-interactive)"
-            if timeout -k 10 90s opencode run --model "$m" --agent orchestrator "Run the daily digest and social pipeline. 1) Read data/daily_emails.json and send an ADHD-friendly priority digest via: python scripts/send_telegram.py --mode digest (it is deduped by content hash; do not resend same digest). 2) Read data/content-queue.csv and process at most 1-2 rows with Status=Pending (ignore Example); do NOT spawn nested subagent chains—do the work directly in this run to avoid free-tier per-minute rate limits. 3) For each selected Pending row generate LinkedIn (120-180 words, 3 hashtags, CTA), IG_TikTok (<50 words), Telegram (2-4 sentences) using BRAND_VOICE.md and matching profiles/<track>.md, QA-check grounding/limits, then write the row back to data/content-queue.csv immediately (Status=Ready only if PASS). 4) Post Telegram-ready items via: python scripts/send_telegram.py --mode content. 5) Queue approved posts to Buffer via: python scripts/publish_buffer.py. Never invent facts and never copy viral posts verbatim. Do not ask questions." >"$log_file" 2>&1; then
+            if timeout -k 10 90s opencode run --model "$m" --agent orchestrator "Run the daily digest and social pipeline. 1) Read data/daily_emails.json ONLY for the private AI SPACE digest and send it via: python scripts/send_telegram.py --mode digest (it is deduped by content hash; do not resend same digest). 2) Read data/content-queue.csv and process at most 1-2 rows with Status=Pending (ignore Example); do NOT spawn nested subagent chains—do the work directly in this run to avoid free-tier per-minute rate limits. 3) Public social drafts must stay grounded ONLY in the row's external public tech feed/doc topic and Reference URL; NEVER source public drafts from email, job-tracker, activity-log, reports, calendar, or other personal state. For each selected Pending row generate ALL formats: LinkedIn Draft (120-180 words, 3 hashtags, CTA), TikTok Caption (<50 words), Instagram Caption (<50 words), IG_TikTok Caption (<50 words), Telegram Text (2-4 sentences), YouTube Shorts Hook, YouTube Shorts Outline, YouTube Long-Form Hook, YouTube Long-Form Outline using BRAND_VOICE.md and matching profiles/<track>.md, QA-check grounding/limits, then write the row back to data/content-queue.csv immediately (Status=Ready only if PASS). 4) Send HQ previews via: python scripts/send_telegram.py --mode content. 5) Queue approved posts to Buffer via: python scripts/publish_buffer.py (draft-only saveToDraft:true). Never invent facts and never copy viral posts verbatim. Do not ask questions." >"$log_file" 2>&1; then
               echo "[cascade] succeeded with $m"
               tail -n 40 "$log_file" || true
               ok=1
@@ -124,11 +125,12 @@ jobs:
         run: |
           # Always run outside the OpenCode prompt (deduped by posted_content state so
           # OpenCode-sent previews are not repeated). prepare_content_fallback guarantees
-          # complete Ready drafts (TikTok + Telegram text) even when the LLM is down.
-          # --mode content targets ONLY TELEGRAM_HQ_CHAT_ID: AI SPACE (digests) and
-          # @as_hakimo (approved callbacks) never receive social previews. If Buffer
-          # already drafted every row (draft-only mode), send_content still previews
-          # the newest unposted DraftedInBuffer row.
+          # complete Ready drafts across all formats (Telegram, TikTok, Instagram,
+          # LinkedIn, YouTube Shorts + Long-Form hook/outline) even when the LLM is down.
+          # --mode content targets ONLY TELEGRAM_HQ_CHAT_ID: AI SPACE (-5632504727,
+          # private digests/jobs/focus) and @as_hakimo (approved callbacks) never receive
+          # social previews. If Buffer already drafted every row (draft-only mode),
+          # send_content still previews the newest unposted DraftedInBuffer row.
           python scripts/prepare_content_fallback.py || true
           python scripts/send_telegram.py --mode content || true
 

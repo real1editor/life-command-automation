@@ -134,7 +134,7 @@ class Batch2Tests(unittest.TestCase):
             pb.gql = old
 
     def test_social_draft_studio_grounding_and_draft_only(self):
-        """Drafts are grounded in activity/report signals and never published."""
+        """Drafts are grounded strictly in external tech feeds and never published."""
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             (root / "data").mkdir()
@@ -142,22 +142,42 @@ class Batch2Tests(unittest.TestCase):
             (root / "data/social-channels.json").write_text(json.dumps({
                 "defaults": {"draft_only": True, "never_auto_publish": True, "max_posts_per_run": 1},
                 "niche": {"keywords": ["Python", "automation"]},
-                "sources": {"niche_feeds": [], "activity_log": "data/activity-log.csv"},
+                "sources": {
+                    "niche_feeds": ["https://example.com/tech-feed.xml"],
+                    "release_feeds": ["https://example.com/releases.atom"],
+                },
             }), encoding="utf-8")
+            # Personal/private files must never be read or leak into public drafts.
+            (root / "data/daily_emails.json").write_text(json.dumps([
+                {"subject": "PRIVATE_EMAIL_SENTINEL"}
+            ]), encoding="utf-8")
+            (root / "data/job-tracker.csv").write_text(
+                "Date,Skill Track,Platform,Job Title\n2026-12-20,ai-ml-data,Upwork,PRIVATE_JOB_SENTINEL\n",
+                encoding="utf-8",
+            )
             (root / "data/activity-log.csv").write_text(
                 "Date,Area_or_Track,Planned_Task,Actual_Outcome,Status (Done/Partial/Dropped/Missed),Energy_or_Focus_Note,Next_Step\n"
-                "2026-12-20,python-automation,Ship a Python automation script,Scripted a CSV cleanup and tested it,Done,,Done\n",
+                "2026-12-20,python-automation,PRIVATE_ACTIVITY_SENTINEL,Done,Done,,Done\n",
                 encoding="utf-8",
             )
             (root / "reports/focus-2026-12-20.md").write_text(
-                "# Focus Check-in\n- Shipped Python automation cleanup with tests.\n", encoding="utf-8"
+                "# Focus Check-in\n- PRIVATE_REPORT_SENTINEL\n", encoding="utf-8"
             )
             queue = root / "data/content-queue.csv"
-            old_cfg, old_queue, old_reports, old_root = sds.SOCIAL_CHANNELS_FILE, sds.CONTENT_QUEUE, sds.REPORTS_DIR, sds.ROOT
+            old_cfg, old_queue, old_root = sds.SOCIAL_CHANNELS_FILE, sds.CONTENT_QUEUE, sds.ROOT
+            old_reader = sds.read_feed_signals
+            feeds_seen = []
+            def fake_feed(feeds):
+                feeds_seen.extend(feeds)
+                return [{
+                    "kind": "feed",
+                    "text": "Python automation release improves build pipelines",
+                    "url": "https://example.com/release",
+                }]
             sds.SOCIAL_CHANNELS_FILE = root / "data/social-channels.json"
             sds.CONTENT_QUEUE = queue
-            sds.REPORTS_DIR = root / "reports"
             sds.ROOT = root
+            sds.read_feed_signals = fake_feed
             try:
                 sds.main()
                 with queue.open("r", encoding="utf-8", newline="") as f:
@@ -167,11 +187,23 @@ class Batch2Tests(unittest.TestCase):
                 self.assertIn("Python", rows[0]["LinkedIn Draft"])
                 self.assertIn("not a recycled trend", rows[0]["LinkedIn Draft"])
                 self.assertNotIn("Published", rows[0]["Buffer Status"])
+                joined = json.dumps(rows[0])
+                self.assertNotIn("PRIVATE_", joined)
+                self.assertEqual(feeds_seen, [
+                    "https://example.com/tech-feed.xml",
+                    "https://example.com/releases.atom",
+                ])
+                for field in (
+                    "TikTok Caption", "Instagram Caption",
+                    "YouTube Shorts Hook", "YouTube Shorts Outline",
+                    "YouTube Long-Form Hook", "YouTube Long-Form Outline",
+                ):
+                    self.assertTrue(rows[0][field].strip(), field)
             finally:
                 sds.SOCIAL_CHANNELS_FILE = old_cfg
                 sds.CONTENT_QUEUE = old_queue
-                sds.REPORTS_DIR = old_reports
                 sds.ROOT = old_root
+                sds.read_feed_signals = old_reader
 
     def test_canonical_job_key_matches_between_senders(self):
         """Sender's canonical/legacy keys resolve in the callback handler."""
@@ -211,24 +243,24 @@ class Batch2Tests(unittest.TestCase):
             (root / "data/social-channels.json").write_text(json.dumps({
                 "defaults": {"draft_only": True, "never_auto_publish": True, "max_posts_per_run": 1},
                 "niche": {"keywords": ["Python"]},
-                "sources": {"niche_feeds": [], "activity_log": "data/activity-log.csv"},
+                "sources": {"niche_feeds": ["https://example.com/feed.xml"]},
             }), encoding="utf-8")
-            (root / "data/activity-log.csv").write_text(
-                "Date,Area_or_Track,Planned_Task,Actual_Outcome,Status (Done/Partial/Dropped/Missed),Energy_or_Focus_Note,Next_Step\n"
-                "2026-12-20,python-automation,Python cleanup shipped,Tested the script,Done,,Done\n",
-                encoding="utf-8",
-            )
             queue = root / "data/content-queue.csv"
             queue.write_text(
                 "Date,Skill Track,Topic or Certificate,Telegram Text,CustomColumn,Status\n"
                 "2026-01-01,general,Old topic,old text,keep-me,Ready\n",
                 encoding="utf-8",
             )
-            old_cfg, old_queue, old_reports, old_root = sds.SOCIAL_CHANNELS_FILE, sds.CONTENT_QUEUE, sds.REPORTS_DIR, sds.ROOT
+            old_cfg, old_queue, old_root = sds.SOCIAL_CHANNELS_FILE, sds.CONTENT_QUEUE, sds.ROOT
+            old_reader = sds.read_feed_signals
             sds.SOCIAL_CHANNELS_FILE = root / "data/social-channels.json"
             sds.CONTENT_QUEUE = queue
-            sds.REPORTS_DIR = root / "reports"
             sds.ROOT = root
+            sds.read_feed_signals = lambda feeds: [{
+                "kind": "feed",
+                "text": "Python cleanup shipped in public release",
+                "url": "https://example.com/release",
+            }]
             try:
                 sds.main()
                 with queue.open("r", encoding="utf-8", newline="") as f:
@@ -239,8 +271,8 @@ class Batch2Tests(unittest.TestCase):
             finally:
                 sds.SOCIAL_CHANNELS_FILE = old_cfg
                 sds.CONTENT_QUEUE = old_queue
-                sds.REPORTS_DIR = old_reports
                 sds.ROOT = old_root
+                sds.read_feed_signals = old_reader
 
     def test_content_hq_preview_never_posts_to_channel(self):
         with tempfile.TemporaryDirectory() as td:

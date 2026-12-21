@@ -46,7 +46,10 @@ def dedupe_key(url: str, title: str = "", source: str = "") -> str:
     return f"title:{t}|source:{s}"
 CONTENT_HEADERS = [
     "Date", "Skill Track", "Topic or Certificate", "Reference URL",
-    "LinkedIn Draft", "IG_TikTok Caption", "Telegram Text",
+    "LinkedIn Draft", "IG_TikTok Caption", "TikTok Caption", "Instagram Caption",
+    "Telegram Text",
+    "YouTube Shorts Hook", "YouTube Shorts Outline",
+    "YouTube Long-Form Hook", "YouTube Long-Form Outline",
     "Buffer Status", "Status",
 ]
 ACT_HEADERS = [

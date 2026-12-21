@@ -9,7 +9,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMAS = {
     "data/job-tracker.csv": ["Date", "Skill Track", "Platform", "Job Title", "Job URL", "Description", "Match Score", "Missing Requirements", "Tailored Cover Letter", "Status"],
-    "data/content-queue.csv": ["Date", "Skill Track", "Topic or Certificate", "Reference URL", "LinkedIn Draft", "IG_TikTok Caption", "Telegram Text", "Buffer Status", "Status"],
+    "data/content-queue.csv": [
+        "Date", "Skill Track", "Topic or Certificate", "Reference URL",
+        "LinkedIn Draft", "IG_TikTok Caption", "TikTok Caption", "Instagram Caption",
+        "Telegram Text",
+        "YouTube Shorts Hook", "YouTube Shorts Outline",
+        "YouTube Long-Form Hook", "YouTube Long-Form Outline",
+        "Buffer Status", "Status",
+    ],
     "data/activity-log.csv": ["Date", "Area_or_Track", "Planned_Task", "Actual_Outcome", "Status (Done/Partial/Dropped/Missed)", "Energy_or_Focus_Note", "Next_Step"],
 }
 FOCUS_SECTIONS = ["# Focus Check-in", "## #1 Priority", "## Next 5-minute step"]

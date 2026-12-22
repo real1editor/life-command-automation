@@ -433,6 +433,75 @@ class RoutingEndToEndTests(unittest.TestCase):
             self.assertIn("@as_...kimo", out.getvalue())
             self.assertIn('{"ok":true', out.getvalue())
 
+    def test_callback_hq_approve_falls_back_to_public_handle_when_channel_id_not_found(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            queue = self._queue(
+                root,
+                "2026-12-21,ai-ml-data,Buffer drafted direct,,li,ig,"
+                "Direct channel text,Drafted:b1=post1:draft,DraftedInBuffer\n",
+            )
+            row = {
+                "Date": "2026-12-21",
+                "Topic or Certificate": "Buffer drafted direct",
+                "Telegram Text": "Direct channel text",
+            }
+            key = cb._content_key(row)
+            sid = cb.short_id(key)
+            state = root / "data/.telegram_state.json"
+            state.write_text(json.dumps({"social_action_map": {sid: {"key": key}}}), encoding="utf-8")
+            old_env = self._env({
+                "CALLBACK_PAYLOAD_JSON": json.dumps({
+                    "domain": "social",
+                    "action": "approve",
+                    "id": sid,
+                    "telegram": {"chat_id": -1005611854271},
+                }),
+                "CALLBACK_EVENT_NAME": "repository_dispatch",
+                "TELEGRAM_DIRECT_PUBLISH_ON_APPROVE": "true",
+                "TELEGRAM_BOT_TOKEN": "tok",
+                "TELEGRAM_HQ_CHAT_ID": "-1005611854271",
+                "TELEGRAM_CHANNEL_ID": "-1006031780707",
+                "TELEGRAM_CHAT_ID": "ai-space-chat",
+            })
+            old = (cb.CONTENT_QUEUE, cb.STATE_FILE, cb.urllib.request.urlopen)
+            cb.CONTENT_QUEUE, cb.STATE_FILE = queue, state
+            requests = []
+
+            def fake_open(req, timeout=20):
+                requests.append(req)
+                chat_id = urllib.parse.parse_qs(req.data.decode("utf-8"))["chat_id"][0]
+                if chat_id == "-1006031780707":
+                    raise urllib.error.HTTPError(
+                        req.full_url,
+                        400,
+                        "Bad Request",
+                        {},
+                        io.BytesIO(b'{"ok":false,"description":"Bad Request: chat not found"}'),
+                    )
+                return _Resp()
+
+            cb.urllib.request.urlopen = fake_open
+            out, err = io.StringIO(), io.StringIO()
+            try:
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    self.assertEqual(cb.main(), 0)
+            finally:
+                cb.CONTENT_QUEUE, cb.STATE_FILE, cb.urllib.request.urlopen = old
+                self._restore(old_env)
+            rows = self._read_rows(queue)
+            self.assertEqual(rows[0]["Status"], "Posted")
+            self.assertEqual(rows[0]["Buffer Status"], "TelegramDirectPublished")
+            self.assertEqual(len(requests), 2)
+            chat_ids = [
+                urllib.parse.parse_qs(req.data.decode("utf-8"))["chat_id"][0]
+                for req in requests
+            ]
+            self.assertEqual(chat_ids, ["-1006031780707", "@as_hakimo"])
+            logs = out.getvalue() + err.getvalue()
+            self.assertIn("retrying with @as_hakimo", logs)
+            self.assertIn("@as_...kimo", logs)
+
 
 if __name__ == "__main__":
     unittest.main()

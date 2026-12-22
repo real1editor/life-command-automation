@@ -33,6 +33,8 @@ CONTENT_QUEUE = ROOT / os.getenv("CONTENT_QUEUE", "data/content-queue.csv")
 ACTIVITY_LOG = ROOT / "data/activity-log.csv"
 REPORTS_DIR = ROOT / "reports"
 SOCIAL_HQ_CHAT_ID = "-1005611854271"
+AI_POST_CHANNEL_ID = "-1006031780707"
+AI_POST_CHANNEL_HANDLE = "@as_hakimo"
 
 JOB_HEADERS = [
     "Date", "Skill Track", "Platform", "Job Title", "Job URL", "Description",
@@ -403,50 +405,69 @@ def publish_social_to_telegram(row: dict[str, str]) -> tuple[bool, str]:
     if not text:
         warn("Direct publish skipped: empty Telegram Text.")
         return False, "empty_text"
-    payload = urllib.parse.urlencode({
-        "chat_id": channel,
-        "text": text[:4000],
-        "disable_web_page_preview": "true",
-    }).encode("utf-8")
-    req = urllib.request.Request(
-        f"https://api.telegram.org/bot{token}/sendMessage",
-        data=payload,
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
-    )
-    target = mask_chat_id(channel)
-    try:
-        log(f"Telegram direct publish target channel={target} source=TELEGRAM_CHANNEL_ID")
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            body = ""
-            try:
-                body = resp.read().decode("utf-8", errors="replace")
-            except Exception:
-                pass
-            if 200 <= resp.status < 300:
-                log(
-                    f"Telegram direct publish OK channel={target} "
+    targets = [channel]
+    if channel == AI_POST_CHANNEL_ID:
+        targets.append(AI_POST_CHANNEL_HANDLE)
+    last_error = ""
+    for idx, target_chat in enumerate(targets):
+        payload = urllib.parse.urlencode({
+            "chat_id": target_chat,
+            "text": text[:4000],
+            "disable_web_page_preview": "true",
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            data=payload,
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        target = mask_chat_id(target_chat)
+        try:
+            log(f"Telegram direct publish target channel={target} source=TELEGRAM_CHANNEL_ID")
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                body = ""
+                try:
+                    body = resp.read().decode("utf-8", errors="replace")
+                except Exception:
+                    pass
+                if 200 <= resp.status < 300:
+                    log(
+                        f"Telegram direct publish OK channel={target} "
+                        f"status={resp.status} response={body[:300]}"
+                    )
+                    return True, "ok"
+                warn(
+                    f"Telegram direct publish non-2xx channel={target} "
                     f"status={resp.status} response={body[:300]}"
                 )
-                return True, "ok"
+                last_error = f"http_{resp.status}"
+        except urllib.error.HTTPError as e:
+            detail = ""
+            try:
+                detail = e.read().decode("utf-8", errors="replace").strip()
+            except Exception:
+                pass
             warn(
-                f"Telegram direct publish non-2xx channel={target} "
-                f"status={resp.status} response={body[:300]}"
+                f"Telegram direct publish HTTP {e.code} channel={target} "
+                f"response={(detail or str(e.reason))[:300]}"
             )
-            return False, f"http_{resp.status}"
-    except urllib.error.HTTPError as e:
-        detail = ""
-        try:
-            detail = e.read().decode("utf-8", errors="replace").strip()
-        except Exception:
-            pass
-        warn(
-            f"Telegram direct publish HTTP {e.code} channel={target} "
-            f"response={(detail or str(e.reason))[:300]}"
-        )
-        return False, str(e)[:200]
-    except Exception as e:
-        warn(f"Telegram direct publish FAILED channel={target} error={e}")
-        return False, str(e)[:200]
+            last_error = str(e)[:200]
+            chat_not_found = e.code == 400 and "chat not found" in (detail or "").lower()
+            if chat_not_found and idx + 1 < len(targets):
+                warn(
+                    f"Direct publish chat not found for pinned channel id; retrying with "
+                    f"{AI_POST_CHANNEL_HANDLE} (bot must be channel admin)."
+                )
+                continue
+            if chat_not_found:
+                warn(
+                    f"Hint: add the bot to {AI_POST_CHANNEL_HANDLE} as an admin with post rights, "
+                    "or verify TELEGRAM_CHANNEL_ID."
+                )
+            return False, last_error
+        except Exception as e:
+            warn(f"Telegram direct publish FAILED channel={target} error={e}")
+            return False, str(e)[:200]
+    return False, last_error
 
 
 def handle_social(action: str, item_id: str, source_chat_id: str | None = None, allow_direct_publish: bool = True) -> bool:

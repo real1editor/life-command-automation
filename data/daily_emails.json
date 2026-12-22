@@ -1,13 +1,5 @@
 [
   {
-    "id": "52",
-    "from": "vidIQ",
-    "subject": "Track 50 channels with MAX, now 40% off",
-    "snippet": "Your next video idea might come from a channel outside your niche. vidIQ DECEMBER SPECIAL 40% off MAX for 6 months Thumbnail of vidIQ's video It's Boring, But These 7 Habits Make You Dangerously Good at YouTube ( https://link.vidiq.com/26decembermax40?utm_campaign=20261218_promo_max_track_channels_b",
-    "suggested_action": "",
-    "received_at": "Fri, 18 Dec 2026 16:58:06 +0000"
-  },
-  {
     "id": "53",
     "from": "\"TECH Global University\"",
     "subject": "NEW Grand Master's in Psychological Management and Intervention in Learning Difficulties",
@@ -328,5 +320,15 @@
     "received_at": "Tue, 22 Dec 2026 12:26:14 +0000",
     "bucket": "MONEY_CLIENT",
     "urgent": true
+  },
+  {
+    "id": "133",
+    "from": "Team Unstop",
+    "subject": "Earn INR 17 LPA!",
+    "snippet": "Unstop You're eligible! ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ UIDAI Young Professional Nat",
+    "suggested_action": "",
+    "received_at": "Tue, 22 Dec 2026 20:42:46 +0530",
+    "bucket": "LEARNING_GRANT",
+    "urgent": false
   }
 ]

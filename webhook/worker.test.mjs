@@ -51,7 +51,7 @@ const callbackUpdate = {
   update_id: 1,
   callback_query: {
     id: "cb1",
-    from: { id: 12345, username: "tester" },
+    from: { id: 6103310477, username: "owner" },
     message: { message_id: 10, chat: { id: -1005632504727 }, text: "Job alert" },
     data: "job:apply:0123456789abcdef",
   },
@@ -81,6 +81,25 @@ res = await worker.fetch(makeRequest("mock-secret", badUser), env);
 assert.equal(res.status, 403);
 assert.ok(!calls.some((c) => c.url.includes("/dispatches")));
 
+// Stale ALLOWED_TELEGRAM_USER_ID neither locks out the hardcoded owner nor grants callback access.
+calls.length = 0;
+const staleAllowedCallback = structuredClone(callbackUpdate);
+staleAllowedCallback.callback_query.from.id = 12345;
+staleAllowedCallback.callback_query.message.chat.id = -1005611854271;
+res = await worker.fetch(makeRequest("mock-secret", staleAllowedCallback), env);
+assert.equal(res.status, 403);
+assert.equal((await res.json()).error, "forbidden_user");
+assert.ok(!calls.some((c) => c.url.includes("/dispatches")));
+
+// Numeric/string type coercion: string owner id and string chat id still authorize.
+calls.length = 0;
+const stringOwnerUpdate = structuredClone(callbackUpdate);
+stringOwnerUpdate.callback_query.from.id = "6103310477";
+stringOwnerUpdate.callback_query.message.chat.id = "-1005611854271";
+res = await worker.fetch(makeRequest("mock-secret", stringOwnerUpdate), env);
+assert.equal(res.status, 200);
+assert.equal((await res.json()).dispatched, true);
+
 // Missing ALLOWED_TELEGRAM_USER_ID defaults to the confirmed owner 6103310477.
 calls.length = 0;
 const ownerEnv = { ...env, ALLOWED_TELEGRAM_USER_ID: "" };
@@ -93,8 +112,8 @@ assert.ok(calls.some((c) => c.url.includes("/dispatches")));
 // Telegram anonymous group admin bot is allowed only in Social HQ (-1005611854271).
 calls.length = 0;
 const hqAnonymousUpdate = structuredClone(callbackUpdate);
-hqAnonymousUpdate.callback_query.from.id = 1087968824;
-hqAnonymousUpdate.callback_query.message.chat.id = -1005611854271;
+hqAnonymousUpdate.callback_query.from.id = "1087968824";
+hqAnonymousUpdate.callback_query.message.chat.id = "-1005611854271";
 res = await worker.fetch(makeRequest("mock-secret", hqAnonymousUpdate), ownerEnv);
 assert.equal(res.status, 200);
 const hqAnonymousBody = await res.json();
@@ -103,8 +122,8 @@ assert.equal(hqAnonymousBody.dispatched, true);
 const hqAnonymousDispatch = calls.find((c) => c.url.includes("/repos/real1editor/life-command-automation/dispatches"));
 assert.ok(hqAnonymousDispatch);
 const hqAnonymousPayload = JSON.parse(hqAnonymousDispatch.init.body);
-assert.equal(hqAnonymousPayload.client_payload.telegram.from_id, 1087968824);
-assert.equal(hqAnonymousPayload.client_payload.telegram.chat_id, -1005611854271);
+assert.equal(hqAnonymousPayload.client_payload.telegram.from_id, "1087968824");
+assert.equal(hqAnonymousPayload.client_payload.telegram.chat_id, "-1005611854271");
 
 // Anonymous admin bot is rejected in AI SPACE and any other non-HQ chat.
 calls.length = 0;

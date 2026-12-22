@@ -13,7 +13,8 @@
  */
 
 const GITHUB_API = "https://api.github.com";
-const DEFAULT_ALLOWED_TELEGRAM_USER_ID = "6103310477";
+const OWNER_TELEGRAM_USER_ID = "6103310477";
+const DEFAULT_ALLOWED_TELEGRAM_USER_ID = OWNER_TELEGRAM_USER_ID;
 const ANONYMOUS_ADMIN_BOT_ID = "1087968824";
 const SOCIAL_HQ_CHAT_ID = "-1005611854271";
 
@@ -24,19 +25,24 @@ function json(body, status = 200) {
   });
 }
 
+function normalizeTelegramId(value) {
+  if (value === null || value === undefined) return "";
+  return String(value).trim();
+}
+
 function isAllowedUser(env, fromId) {
   const allowed = String(
     (env && env.ALLOWED_TELEGRAM_USER_ID) || DEFAULT_ALLOWED_TELEGRAM_USER_ID
   ).trim();
   if (!allowed) return false;
-  return String(fromId) === allowed;
+  return normalizeTelegramId(fromId) === allowed;
 }
 
-function isAllowedCallbackUser(env, fromId, chatId) {
-  if (String(fromId) === ANONYMOUS_ADMIN_BOT_ID) {
-    return String(chatId) === SOCIAL_HQ_CHAT_ID;
-  }
-  return isAllowedUser(env, fromId);
+function isAllowedCallbackUser(fromId, chatId) {
+  const uid = normalizeTelegramId(fromId);
+  const cid = normalizeTelegramId(chatId);
+  if (uid === OWNER_TELEGRAM_USER_ID) return true;
+  return uid === ANONYMOUS_ADMIN_BOT_ID && cid === SOCIAL_HQ_CHAT_ID;
 }
 
 async function telegramApi(env, method, payload) {
@@ -432,8 +438,9 @@ export default {
     const messageId = cq.message && cq.message.message_id;
     const data = String(cq.data || "");
 
-    // Enforce allowed user (anonymous group admins are only allowed in Social HQ)
-    if (!isAllowedCallbackUser(env, fromId, chatId)) {
+    // Enforce callback owner (hardcoded, independent of ALLOWED_TELEGRAM_USER_ID);
+    // Telegram's anonymous group admin bot is allowed only inside Social HQ.
+    if (!isAllowedCallbackUser(fromId, chatId)) {
       try {
         await telegramApi(env, "answerCallbackQuery", {
           callback_query_id: cq.id,

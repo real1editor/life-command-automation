@@ -1,6 +1,6 @@
 {
-  "last_digest_hash": "2a1f5876dcbcf816024de4c88dea5e70e449c41246a2aea3b4e1ac6a87e863c1",
-  "last_digest_sent_at": "2026-12-22T09:50:03.872437+00:00",
+  "last_digest_hash": "f5efccdfb6a0e9cfe029e08adc8e14989031707f42e075bdb6f855d67391a80c",
+  "last_digest_sent_at": "2026-12-22T12:47:26.009884+00:00",
   "alerted_jobs": [
     "http://www.youtube.com/watch?v=FqrjCdVR_XQ&feature=em-lbrm",
     "https://t.me/one_jobs/23777",
@@ -16,7 +16,8 @@
     "2026-12-20|Ship one small portfolio improvement: Edited hero section but did not deploy|Update (ai-ml-data): Ship one small portfolio improvement: E",
     "2026-12-21|No recent Done entries logged yet. Use the log to build momentum.|Update (ai-ml-data): No recent Done entries logged yet. Use",
     "2026-12-21|v16.6.0-canary.27|Update (ai-ml-data): v16.6.0-canary.27. Grounded in public t",
-    "2026-12-21|v16.6.0-canary.28|Update (ai-ml-data): v16.6.0-canary.28. Grounded in public t"
+    "2026-12-21|v16.6.0-canary.28|Update (ai-ml-data): v16.6.0-canary.28. Grounded in public t",
+    "2026-12-22|v16.6.0-canary.26|Update (ai-ml-data): v16.6.0-canary.26. Grounded in public t"
   ],
   "social_action_map": {
     "ba0b9df044e4bc73": {
@@ -46,6 +47,13 @@
       "topic": "No recent Done entries logged yet. Use the log to build momentum.",
       "track": "ai-ml-data",
       "status": "Ready"
+    },
+    "5932b4306a8c3c40": {
+      "key": "2026-12-22|v16.6.0-canary.26|Update (ai-ml-data): v16.6.0-canary.26. Grounded in public t",
+      "date": "2026-12-22",
+      "topic": "v16.6.0-canary.26",
+      "track": "ai-ml-data",
+      "status": "Drafted"
     }
   },
   "job_action_map": {

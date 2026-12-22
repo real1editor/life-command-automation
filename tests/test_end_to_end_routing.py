@@ -404,6 +404,21 @@ class RoutingEndToEndTests(unittest.TestCase):
             try:
                 with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                     self.assertEqual(cb.main(), 0)
+                # Clear callback dedupe state: the row's Posted status must still prevent a duplicate publish.
+                state_data = json.loads(state.read_text(encoding="utf-8"))
+                state_data.pop("processed_callbacks", None)
+                state.write_text(json.dumps(state_data), encoding="utf-8")
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    self.assertEqual(cb.main(), 0)
+                # Even a stale DraftedInBuffer status must not republish when Buffer Status records direct publish.
+                rows_for_guard = cb.read_csv(queue)
+                rows_for_guard[0]["Status"] = "DraftedInBuffer"
+                cb.write_csv(queue, rows_for_guard, cb.CONTENT_HEADERS)
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    self.assertEqual(cb.main(), 0)
+                self.assertEqual(cb.read_csv(queue)[0]["Status"], "DraftedInBuffer")
+                rows_for_guard[0]["Status"] = "Posted"
+                cb.write_csv(queue, rows_for_guard, cb.CONTENT_HEADERS)
             finally:
                 cb.CONTENT_QUEUE, cb.STATE_FILE, cb.urllib.request.urlopen = old
                 self._restore(old_env)

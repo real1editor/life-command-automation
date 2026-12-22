@@ -478,12 +478,15 @@ def handle_social(action: str, item_id: str, source_chat_id: str | None = None, 
         buffer_locked = status == "draftedinbuffer" or existing_bs.startswith(
             ("Drafted:", "Queued:", "PartialQueueError:")
         )
-        if status in {"approved", "queued", "posted"}:
-            log(f"Social row already {row.get('Status') or status} (id={item_id}); approve ignored.")
+        telegram_direct_published = existing_bs.startswith("TelegramDirectPublished")
+        if status in {"approved", "queued", "posted"} or telegram_direct_published:
+            log(f"Social row already {row.get('Status') or existing_bs} (id={item_id}); approve ignored.")
             return False
         can_direct_publish = (
             direct_publish_enabled() and allow_direct_publish and approval_from_hq(source_chat_id)
         )
+        # A Buffer draft lock must not block an HQ-approved direct Telegram publish.
+        # When direct publish is not eligible, keep the existing Buffer protection.
         if buffer_locked and not can_direct_publish:
             log(
                 f"Social row already sent to Buffer ({row.get('Status') or existing_bs}); "
@@ -494,23 +497,23 @@ def handle_social(action: str, item_id: str, source_chat_id: str | None = None, 
         bs = (row.get("Buffer Status") or "").strip()
         if not bs or bs.lower() == "notqueued":
             row["Buffer Status"] = "ApprovedByTelegram"
-        if direct_publish_enabled():
+        if can_direct_publish:
+            ok, info = publish_social_to_telegram(row)
+            if ok:
+                row["Status"] = "Posted"
+                row["Buffer Status"] = "TelegramDirectPublished"
+                log(
+                    f"Approved draft published directly to Telegram channel "
+                    f"(id={item_id}, hq={mask_chat_id(source_chat_id)}, "
+                    f"channel={mask_chat_id(os.getenv('TELEGRAM_CHANNEL_ID'))})."
+                )
+            else:
+                warn(f"Direct Telegram publish failed ({info}); draft stays Approved, not retried automatically.")
+        elif direct_publish_enabled():
             if not allow_direct_publish:
                 log("Direct publish ignored: only repository_dispatch (verified Telegram callback) may publish; draft stays Approved.")
             elif not approval_from_hq(source_chat_id):
                 log("Direct publish opt-in ignored: approve did not originate in TELEGRAM_HQ_CHAT_ID; draft stays Approved.")
-            else:
-                ok, info = publish_social_to_telegram(row)
-                if ok:
-                    row["Status"] = "Posted"
-                    row["Buffer Status"] = "TelegramDirectPublished"
-                    log(
-                        f"Approved draft published directly to Telegram channel "
-                        f"(id={item_id}, hq={mask_chat_id(source_chat_id)}, "
-                        f"channel={mask_chat_id(os.getenv('TELEGRAM_CHANNEL_ID'))})."
-                    )
-                else:
-                    warn(f"Direct Telegram publish failed ({info}); draft stays Approved, not retried automatically.")
     elif action == "skip":
         bs = (row.get("Buffer Status") or "").strip()
         if status in {"skipped", "posted", "queued", "draftedinbuffer"} or bs.startswith(

@@ -1,13 +1,5 @@
 [
   {
-    "id": "51",
-    "from": "\"Neil Patel\"",
-    "subject": "15% off 2026 prices on every Ubersuggest plan",
-    "snippet": "( https://e22d5796.click.convertkit-mail4.com/27u7v56340uohg863kqh3hggw6n29ughmn4v/wnh2hghx9x7gxxu7hx/aHR0cHM6Ly91YmVyc3VnZ2VzdC5jb20vZW4vcHJpY2luZz91dG1fc291cmNlPWtpdCZ1dG1fbWVkaXVtPWVtYWlsJnV0bV9jYW1wYWlnbj11cy1ta3QtY2FtcGFpZ25zLXVicy1ob2xpZGF5LTIwMjYmdXRtX2NvbnRlbnQ9a2l0LWVtYWlsMS1sYXVuY2gtZGVjMT",
-    "suggested_action": "",
-    "received_at": "Fri, 18 Dec 2026 16:42:56 +0000"
-  },
-  {
     "id": "52",
     "from": "vidIQ",
     "subject": "Track 50 channels with MAX, now 40% off",
@@ -326,5 +318,15 @@
     "received_at": "Tue, 22 Dec 2026 09:21:11 +0530",
     "bucket": "LEARNING_GRANT",
     "urgent": false
+  },
+  {
+    "id": "128",
+    "from": "Sabreen from Buffer",
+    "subject": "How to keep every client's channels in order",
+    "snippet": "Channel groups are how you stay organized at scale. Buffer ( https://account.buffer.com/channels?utm_campaign=Free_Onboarding_Q4-24_Experiment&utm_content=Day1_Channel_connection&utm_medium=email_action&utm_source=customer.io&utm_campaign=Onboarding_Product_Agency&utm_content=Onboarding_Product_Agen",
+    "suggested_action": "",
+    "received_at": "Tue, 22 Dec 2026 12:26:14 +0000",
+    "bucket": "MONEY_CLIENT",
+    "urgent": true
   }
 ]

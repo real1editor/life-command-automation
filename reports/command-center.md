@@ -1,14 +1,14 @@
 # Command Center
 
 <!-- COMMAND_CENTER:START -->
-## Daily Command Brief (2026-12-21)
+## Daily Command Brief (2026-12-22)
 
 Use this file as the first read for Gemini Live voice sessions.
 
 ### Focus
-- Latest report: `focus-2026-12-21.md`
-- #1 Priority: Resume: Apply to 2 matching jobs (ai-ml-data) - do the next 5-minute step.
-- Next 5-minute step: Set a 25-minute timer and do only the first tiny step of #1 Priority.
+- Latest report: `focus-2026-12-22.md`
+- #1 Priority: Pick one 25-minute priority from LIFE_GOALS.md.
+- Next 5-minute step: Open the priority file and write the first tiny physical step.
 - Activity status counts: Done=1, Missed=1, Partial=1
 
 ### Memory Hints
@@ -20,8 +20,8 @@ Use this file as the first read for Gemini Live voice sessions.
 - 📢 COOL AI – 10 AI/ML Engineer Vacancies | Remote | Telegram | 7/10 | Drafted
 
 ### Social Queue
-- Status counts: draftedinbuffer=19, example=1, ready=1
-- Active topics: No recent Done entries logged yet. Use the log to build momentum.
+- Status counts: approved=3, draftedinbuffer=18, example=1
+- Active topics: No recent Done entries logged yet. Use the log to build momentum.; v16.6.0-canary.28; v16.6.0-canary.27
 
 ### Recent Voice Actions
 - 2026-12-18 18:33:17 | get_latest_agent_reports | n/a | ok

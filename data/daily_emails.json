@@ -1,13 +1,5 @@
 [
   {
-    "id": "50",
-    "from": "\"Indeed\"",
-    "subject": "Customer Service Representative at Truckee Meadows Water Authority. 15 more jobs in Truckee, CA 96161",
-    "snippet": "Indeed Job Alert 16 new jobs in Truckee, CA 96161 Jobs 1-16 of 16 new jobs See matching results on Indeed: https://www.indeed.com/jobs?q=&hl=en&from=ja&l=Truckee%2C+CA+96161&radius=25&alid=63ad49f10c670a6d80cc21d0&tmtk=1ka4tejv12b6g003&utm_campaign=job_alerts&utm_medium=email&utm_source=jobseeker_em",
-    "suggested_action": "",
-    "received_at": "Fri, 18 Dec 2026 15:48:40 +0000"
-  },
-  {
     "id": "51",
     "from": "\"Neil Patel\"",
     "subject": "15% off 2026 prices on every Ubersuggest plan",
@@ -322,6 +314,16 @@
     "snippet": "Keep earning extra rewards for longer. ************************ More time. More rewards. ************************ Enjoy up to 5% extra rewards on eligible short trades, now with no end date. Switch to Instant ( https://api.evio-edc.co/email/click/ba7872fd-855d-4d60-a427-5b33fd34ed4a ) Dear Abdrezak,",
     "suggested_action": "",
     "received_at": "Mon, 21 Dec 2026 16:02:04 +0000",
+    "bucket": "LEARNING_GRANT",
+    "urgent": false
+  },
+  {
+    "id": "120",
+    "from": "Jia from Unstop",
+    "subject": "Earn stipend up to INR 35,000 per month!",
+    "snippet": "Recommended Opportunities Apply Now! ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ REC",
+    "suggested_action": "",
+    "received_at": "Tue, 22 Dec 2026 09:21:11 +0530",
     "bucket": "LEARNING_GRANT",
     "urgent": false
   }

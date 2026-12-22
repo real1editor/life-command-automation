@@ -90,6 +90,52 @@ res = await worker.fetch(makeRequest("mock-secret", ownerUpdate), ownerEnv);
 assert.equal(res.status, 200);
 assert.ok(calls.some((c) => c.url.includes("/dispatches")));
 
+// Telegram anonymous group admin bot is allowed only in Social HQ (-1005611854271).
+calls.length = 0;
+const hqAnonymousUpdate = structuredClone(callbackUpdate);
+hqAnonymousUpdate.callback_query.from.id = 1087968824;
+hqAnonymousUpdate.callback_query.message.chat.id = -1005611854271;
+res = await worker.fetch(makeRequest("mock-secret", hqAnonymousUpdate), ownerEnv);
+assert.equal(res.status, 200);
+const hqAnonymousBody = await res.json();
+assert.equal(hqAnonymousBody.ok, true);
+assert.equal(hqAnonymousBody.dispatched, true);
+const hqAnonymousDispatch = calls.find((c) => c.url.includes("/repos/real1editor/life-command-automation/dispatches"));
+assert.ok(hqAnonymousDispatch);
+const hqAnonymousPayload = JSON.parse(hqAnonymousDispatch.init.body);
+assert.equal(hqAnonymousPayload.client_payload.telegram.from_id, 1087968824);
+assert.equal(hqAnonymousPayload.client_payload.telegram.chat_id, -1005611854271);
+
+// Anonymous admin bot is rejected in AI SPACE and any other non-HQ chat.
+calls.length = 0;
+const aiSpaceAnonymousUpdate = structuredClone(callbackUpdate);
+aiSpaceAnonymousUpdate.callback_query.from.id = 1087968824;
+aiSpaceAnonymousUpdate.callback_query.message.chat.id = -1005632504727;
+res = await worker.fetch(makeRequest("mock-secret", aiSpaceAnonymousUpdate), ownerEnv);
+assert.equal(res.status, 403);
+assert.equal((await res.json()).error, "forbidden_user");
+assert.ok(!calls.some((c) => c.url.includes("/dispatches")));
+assert.ok(calls.some((c) => c.url.includes("answerCallbackQuery")));
+
+calls.length = 0;
+const otherChatAnonymousUpdate = structuredClone(callbackUpdate);
+otherChatAnonymousUpdate.callback_query.from.id = 1087968824;
+otherChatAnonymousUpdate.callback_query.message.chat.id = -1009999999999;
+res = await worker.fetch(makeRequest("mock-secret", otherChatAnonymousUpdate), ownerEnv);
+assert.equal(res.status, 403);
+assert.equal((await res.json()).error, "forbidden_user");
+assert.ok(!calls.some((c) => c.url.includes("/dispatches")));
+
+// Non-owner users remain locked out even inside Social HQ.
+calls.length = 0;
+const hqNonOwnerUpdate = structuredClone(callbackUpdate);
+hqNonOwnerUpdate.callback_query.from.id = 999;
+hqNonOwnerUpdate.callback_query.message.chat.id = -1005611854271;
+res = await worker.fetch(makeRequest("mock-secret", hqNonOwnerUpdate), ownerEnv);
+assert.equal(res.status, 403);
+assert.equal((await res.json()).error, "forbidden_user");
+assert.ok(!calls.some((c) => c.url.includes("/dispatches")));
+
 // Voice note with file_id -> dispatches telegram-voice-handler.yml with file_id.
 calls.length = 0;
 res = await worker.fetch(

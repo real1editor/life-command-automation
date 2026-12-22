@@ -5,7 +5,9 @@
     "http://www.youtube.com/watch?v=FqrjCdVR_XQ&feature=em-lbrm",
     "https://t.me/one_jobs/23777",
     "https://weworkremotely.com/remote-jobs/cockroach-labs-member-of-technical-staff-storage",
-    "url:https://t.me/one_jobs/23777"
+    "https://weworkremotely.com/remote-jobs/descript-software-engineer-product",
+    "url:https://t.me/one_jobs/23777",
+    "url:https://weworkremotely.com/remote-jobs/descript-software-engineer-product"
   ],
   "posted_content": [
     "2026-04-18|AI workflow lesson: fail-fast model fallback for reliable automations|I added a fail-fast model fallback to my automation pipeline",
@@ -54,23 +56,16 @@
       "track": "python-automation"
     }
   },
-  "overnight_jobs": [
-    {
-      "key": "url:https://weworkremotely.com/remote-jobs/descript-software-engineer-product",
-      "item_id": "b35f30ef8b4a4340",
-      "title": "Descript: Software Engineer, Product",
-      "url": "https://weworkremotely.com/remote-jobs/descript-software-engineer-product",
-      "platform": "WeWorkRemotely",
-      "score": 7,
-      "queued_at": "2026-12-21T19:29:47.239207+00:00"
-    }
-  ],
-  "last_morning_date": "2026-12-21",
-  "last_morning_sent_at": "2026-12-21T02:01:36.216700+00:00",
+  "overnight_jobs": [],
+  "last_morning_date": "2026-12-22",
+  "last_morning_sent_at": "2026-12-22T02:01:36.152628+00:00",
   "alerted_gmail": [
+    "1adfb7431475aff5",
     "23e9f109c54af080",
     "40971a9a9ffc48ab",
-    "c0231b75f3898f8a"
+    "82f3ebc9029856d6",
+    "c0231b75f3898f8a",
+    "ef7a324570ae731b"
   ],
   "overnight_alerts": []
 }

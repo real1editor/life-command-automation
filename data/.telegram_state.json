@@ -91,5 +91,8 @@
     "c0231b75f3898f8a",
     "ef7a324570ae731b"
   ],
-  "overnight_alerts": []
+  "overnight_alerts": [],
+  "processed_callbacks": [
+    "social:approve:9b6e15924e4af8ee"
+  ]
 }

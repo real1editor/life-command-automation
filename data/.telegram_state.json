@@ -1,6 +1,6 @@
 {
-  "last_digest_hash": "6c8ed974acdbd4324af1230efffef0b1974aa641f1afb7cf2b4e2b9b53a2dda9",
-  "last_digest_sent_at": "2026-12-21T20:11:28.068462+00:00",
+  "last_digest_hash": "2a1f5876dcbcf816024de4c88dea5e70e449c41246a2aea3b4e1ac6a87e863c1",
+  "last_digest_sent_at": "2026-12-22T09:50:03.872437+00:00",
   "alerted_jobs": [
     "http://www.youtube.com/watch?v=FqrjCdVR_XQ&feature=em-lbrm",
     "https://t.me/one_jobs/23777",
@@ -13,7 +13,10 @@
     "2026-04-18|AI workflow lesson: fail-fast model fallback for reliable automations|I added a fail-fast model fallback to my automation pipeline",
     "2026-04-18|Building a small automation dashboard with clear status states|Update (fullstack-web): Building a small automation dashboar",
     "2026-04-18|Short-form editing tip: hook in first 2 seconds|Update (video-editing): Short-form editing tip: hook in firs",
-    "2026-12-20|Ship one small portfolio improvement: Edited hero section but did not deploy|Update (ai-ml-data): Ship one small portfolio improvement: E"
+    "2026-12-20|Ship one small portfolio improvement: Edited hero section but did not deploy|Update (ai-ml-data): Ship one small portfolio improvement: E",
+    "2026-12-21|No recent Done entries logged yet. Use the log to build momentum.|Update (ai-ml-data): No recent Done entries logged yet. Use",
+    "2026-12-21|v16.6.0-canary.27|Update (ai-ml-data): v16.6.0-canary.27. Grounded in public t",
+    "2026-12-21|v16.6.0-canary.28|Update (ai-ml-data): v16.6.0-canary.28. Grounded in public t"
   ],
   "social_action_map": {
     "ba0b9df044e4bc73": {
@@ -22,6 +25,27 @@
       "topic": "Ship one small portfolio improvement: Edited hero section but did not deploy",
       "track": "ai-ml-data",
       "status": "Drafted"
+    },
+    "0023a4b4cbeb0358": {
+      "key": "2026-12-21|v16.6.0-canary.28|Update (ai-ml-data): v16.6.0-canary.28. Grounded in public t",
+      "date": "2026-12-21",
+      "topic": "v16.6.0-canary.28",
+      "track": "ai-ml-data",
+      "status": "DraftedInBuffer"
+    },
+    "e58f3fea283d7902": {
+      "key": "2026-12-21|v16.6.0-canary.27|Update (ai-ml-data): v16.6.0-canary.27. Grounded in public t",
+      "date": "2026-12-21",
+      "topic": "v16.6.0-canary.27",
+      "track": "ai-ml-data",
+      "status": "DraftedInBuffer"
+    },
+    "9b6e15924e4af8ee": {
+      "key": "2026-12-21|No recent Done entries logged yet. Use the log to build momentum.|Update (ai-ml-data): No recent Done entries logged yet. Use",
+      "date": "2026-12-21",
+      "topic": "No recent Done entries logged yet. Use the log to build momentum.",
+      "track": "ai-ml-data",
+      "status": "Ready"
     }
   },
   "job_action_map": {

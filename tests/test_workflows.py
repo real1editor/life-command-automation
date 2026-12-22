@@ -35,7 +35,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_daily_digest_has_deterministic_hq_social_preview_step(self):
         text = (WORKFLOWS / "daily-digest-social.yml").read_text(encoding="utf-8")
-        self.assertIn("TELEGRAM_HQ_CHAT_ID: '-1005806441225'", text)
+        self.assertIn("TELEGRAM_HQ_CHAT_ID: '-1005611854271'", text)
         self.assertIn("TELEGRAM_CHAT_ID: '-1005632504727'", text)
         self.assertIn("TELEGRAM_CHANNEL_ID: '-1006031780707'", text)
         m = re.search(
@@ -55,7 +55,7 @@ class WorkflowTests(unittest.TestCase):
                 for ref in hq_refs:
                     self.assertNotIn(ref, text)
                 if "TELEGRAM_HQ_CHAT_ID:" in text:
-                    self.assertIn("TELEGRAM_HQ_CHAT_ID: '-1005806441225'", text)
+                    self.assertIn("TELEGRAM_HQ_CHAT_ID: '-1005611854271'", text)
 
     def test_daily_digest_keeps_ai_space_for_digests_and_channel_for_callbacks(self):
         text = (WORKFLOWS / "daily-digest-social.yml").read_text(encoding="utf-8")

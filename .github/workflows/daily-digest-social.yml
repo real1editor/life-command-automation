@@ -32,7 +32,7 @@ jobs:
       # @as_hakimo (TELEGRAM_CHANNEL_ID): approved callback publishes only; never digests/previews.
       TELEGRAM_CHANNEL_ID: '-1006031780707'
       # HQ review chat only for --mode content draft previews (no fallback).
-      TELEGRAM_HQ_CHAT_ID: '-1005806441225'
+      TELEGRAM_HQ_CHAT_ID: '-1005611854271'
       TELEGRAM_CHANNEL_NAME: ${{ vars.TELEGRAM_CHANNEL_NAME }}
       BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
       BUFFER_CHANNEL_IDS: ${{ secrets.BUFFER_CHANNEL_IDS }}

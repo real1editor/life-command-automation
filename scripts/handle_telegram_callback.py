@@ -32,7 +32,7 @@ JOB_TRACKER = ROOT / os.getenv("JOB_TRACKER", "data/job-tracker.csv")
 CONTENT_QUEUE = ROOT / os.getenv("CONTENT_QUEUE", "data/content-queue.csv")
 ACTIVITY_LOG = ROOT / "data/activity-log.csv"
 REPORTS_DIR = ROOT / "reports"
-SOCIAL_HQ_CHAT_ID = "-1005806441225"
+SOCIAL_HQ_CHAT_ID = "-1005611854271"
 
 JOB_HEADERS = [
     "Date", "Skill Track", "Platform", "Job Title", "Job URL", "Description",

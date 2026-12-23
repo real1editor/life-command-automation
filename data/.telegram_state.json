@@ -4,10 +4,14 @@
   "alerted_jobs": [
     "http://www.youtube.com/watch?v=FqrjCdVR_XQ&feature=em-lbrm",
     "https://t.me/one_jobs/23777",
+    "https://t.me/one_jobs/24203",
     "https://weworkremotely.com/remote-jobs/cockroach-labs-member-of-technical-staff-storage",
     "https://weworkremotely.com/remote-jobs/descript-software-engineer-product",
+    "https://weworkremotely.com/remote-jobs/proxify-ab-senior-fullstack-developer-react-js-node-js-6",
     "url:https://t.me/one_jobs/23777",
-    "url:https://weworkremotely.com/remote-jobs/descript-software-engineer-product"
+    "url:https://t.me/one_jobs/24203",
+    "url:https://weworkremotely.com/remote-jobs/descript-software-engineer-product",
+    "url:https://weworkremotely.com/remote-jobs/proxify-ab-senior-fullstack-developer-react-js-node-js-6"
   ],
   "posted_content": [
     "2026-04-18|AI workflow lesson: fail-fast model fallback for reliable automations|I added a fail-fast model fallback to my automation pipeline",
@@ -134,27 +138,26 @@
       "title": "Proxify AB: Senior Fullstack Developer (React.js / Node.js)",
       "platform": "WeWorkRemotely",
       "track": "fullstack-web"
+    },
+    "4fb2f1cd279ac23a": {
+      "key": "url:https://t.me/one_jobs/24203",
+      "legacy_key": "https://t.me/one_jobs/24203",
+      "url": "https://t.me/one_jobs/24203",
+      "title": "Job Title: Social Media Host Paid Internship",
+      "platform": "Telegram",
+      "track": "python-automation"
     }
   },
-  "overnight_jobs": [
-    {
-      "key": "url:https://weworkremotely.com/remote-jobs/proxify-ab-senior-fullstack-developer-react-js-node-js-6",
-      "item_id": "22aec542aa891a96",
-      "title": "Proxify AB: Senior Fullstack Developer (React.js / Node.js)",
-      "url": "https://weworkremotely.com/remote-jobs/proxify-ab-senior-fullstack-developer-react-js-node-js-6",
-      "platform": "WeWorkRemotely",
-      "score": 7,
-      "queued_at": "2026-12-22T19:34:55.671009+00:00"
-    }
-  ],
-  "last_morning_date": "2026-12-22",
-  "last_morning_sent_at": "2026-12-22T02:01:36.152628+00:00",
+  "overnight_jobs": [],
+  "last_morning_date": "2026-12-23",
+  "last_morning_sent_at": "2026-12-23T02:01:32.618834+00:00",
   "alerted_gmail": [
     "1adfb7431475aff5",
     "23e9f109c54af080",
     "40971a9a9ffc48ab",
     "82f3ebc9029856d6",
     "c0231b75f3898f8a",
+    "d067f9b5392d58f7",
     "ef7a324570ae731b"
   ],
   "overnight_alerts": [],

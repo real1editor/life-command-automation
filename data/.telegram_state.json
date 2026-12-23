@@ -28,6 +28,7 @@
     "2026-12-22|v16.6.0-canary.29|Update (ai-ml-data): v16.6.0-canary.29. Grounded in public t",
     "2026-12-22|v16.6.0-canary.30|Update (ai-ml-data): v16.6.0-canary.30. Grounded in public t",
     "2026-12-22|v16.6.0-canary.31|Update (ai-ml-data): v16.6.0-canary.31. Grounded in public t",
+    "2026-12-23|langchain-anthropic==1.9.3|Update (ai-ml-data): langchain-anthropic==1.9.3. Grounded in",
     "2026-12-23|v16.6.0-canary.32|Update (ai-ml-data): v16.6.0-canary.32. Grounded in public t",
     "2026-12-23|v16.6.0-canary.33|Update (ai-ml-data): v16.6.0-canary.33. Grounded in public t",
     "2026-12-23|v16.6.0-canary.34|Update (ai-ml-data): v16.6.0-canary.34. Grounded in public t"
@@ -128,6 +129,13 @@
       "key": "2026-12-23|v16.6.0-canary.33|Update (ai-ml-data): v16.6.0-canary.33. Grounded in public t",
       "date": "2026-12-23",
       "topic": "v16.6.0-canary.33",
+      "track": "ai-ml-data",
+      "status": "Drafted"
+    },
+    "557055f6bef4615b": {
+      "key": "2026-12-23|langchain-anthropic==1.9.3|Update (ai-ml-data): langchain-anthropic==1.9.3. Grounded in",
+      "date": "2026-12-23",
+      "topic": "langchain-anthropic==1.9.3",
       "track": "ai-ml-data",
       "status": "Drafted"
     }

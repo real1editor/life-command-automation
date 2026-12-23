@@ -20,7 +20,7 @@ Use this file as the first read for Gemini Live voice sessions.
 - 📢 COOL AI – 10 AI/ML Engineer Vacancies | Remote | Telegram | 7/10 | Drafted
 
 ### Social Queue
-- Status counts: approved=7, draftedinbuffer=17, example=1, rewriterequested=1
+- Status counts: approved=7, draftedinbuffer=17, example=1, posted=3, rewriterequested=2
 - Active topics: No recent Done entries logged yet. Use the log to build momentum.; These are the Copilot skills GitHub employees use every day; v16.6.0-canary.28
 
 ### Recent Voice Actions

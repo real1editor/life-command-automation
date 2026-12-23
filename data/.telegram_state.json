@@ -20,6 +20,7 @@
     "2026-12-20|Ship one small portfolio improvement: Edited hero section but did not deploy|Update (ai-ml-data): Ship one small portfolio improvement: E",
     "2026-12-21|No recent Done entries logged yet. Use the log to build momentum.|Update (ai-ml-data): No recent Done entries logged yet. Use",
     "2026-12-21|These are the Copilot skills GitHub employees use every day|Update (ai-ml-data): These are the Copilot skills GitHub emp",
+    "2026-12-21|Update on the May 2026 GitHub security incident|Update (ai-ml-data): Update on the May 2026 GitHub security",
     "2026-12-21|v16.6.0-canary.27|Update (ai-ml-data): v16.6.0-canary.27. Grounded in public t",
     "2026-12-21|v16.6.0-canary.28|Update (ai-ml-data): v16.6.0-canary.28. Grounded in public t",
     "2026-12-22|What if your data analytics agent can learn in between requests?|Update (ai-ml-data): What if your data analytics agent can l",
@@ -27,7 +28,8 @@
     "2026-12-22|v16.6.0-canary.29|Update (ai-ml-data): v16.6.0-canary.29. Grounded in public t",
     "2026-12-22|v16.6.0-canary.30|Update (ai-ml-data): v16.6.0-canary.30. Grounded in public t",
     "2026-12-22|v16.6.0-canary.31|Update (ai-ml-data): v16.6.0-canary.31. Grounded in public t",
-    "2026-12-23|v16.6.0-canary.32|Update (ai-ml-data): v16.6.0-canary.32. Grounded in public t"
+    "2026-12-23|v16.6.0-canary.32|Update (ai-ml-data): v16.6.0-canary.32. Grounded in public t",
+    "2026-12-23|v16.6.0-canary.34|Update (ai-ml-data): v16.6.0-canary.34. Grounded in public t"
   ],
   "social_action_map": {
     "ba0b9df044e4bc73": {
@@ -106,6 +108,20 @@
       "topic": "v16.6.0-canary.32",
       "track": "ai-ml-data",
       "status": "Drafted"
+    },
+    "81950353b3f450eb": {
+      "key": "2026-12-23|v16.6.0-canary.34|Update (ai-ml-data): v16.6.0-canary.34. Grounded in public t",
+      "date": "2026-12-23",
+      "topic": "v16.6.0-canary.34",
+      "track": "ai-ml-data",
+      "status": "Drafted"
+    },
+    "3cc04dfa78b6e753": {
+      "key": "2026-12-21|Update on the May 2026 GitHub security incident|Update (ai-ml-data): Update on the May 2026 GitHub security",
+      "date": "2026-12-21",
+      "topic": "Update on the May 2026 GitHub security incident",
+      "track": "ai-ml-data",
+      "status": "DraftedInBuffer"
     }
   },
   "job_action_map": {

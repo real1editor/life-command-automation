@@ -396,7 +396,8 @@ def publish_social_to_telegram(row: dict[str, str]) -> tuple[bool, str]:
         for k in ("TELEGRAM_CHAT_ID", "TELEGRAM_DM_CHAT_ID", "TELEGRAM_WATCHDOG_CHAT_ID")
     }
     non_channel.discard("")
-    if channel in non_channel:
+    allow_dm_publish = clean_env_value(os.getenv("TELEGRAM_ALLOW_DM_PUBLISH")).lower() in {"1", "true", "yes", "on"}
+    if channel in non_channel and not allow_dm_publish:
         warn(
             "Direct publish refused: TELEGRAM_CHANNEL_ID resolves to a non-channel chat "
             "(AI SPACE/HQ DM); not publishing."

@@ -114,7 +114,7 @@ class RoutingEndToEndTests(unittest.TestCase):
             self.assertIn("Telegram draft text", text)
             self.assertIn("TikTok caption text", text)
             self.assertIn("social:approve", body["reply_markup"][0])
-            self.assertIn("-100...4271", logs)
+            self.assertIn("-100...0089", logs)
             self.assertIn('{"ok":true', logs)
             self.assertNotIn("-1005664780089", logs)
             self.assertNotIn("ai-space-chat", logs)
@@ -157,7 +157,7 @@ class RoutingEndToEndTests(unittest.TestCase):
             logs = out.getvalue() + err.getvalue()
             self.assertEqual(len(requests), 1)
             self.assertNotIn("ai-space-chat", requests[0].data.decode("utf-8"))
-            self.assertIn("-100...4271", logs)
+            self.assertIn("-100...0089", logs)
             self.assertIn("chat not found", logs)
             saved = json.loads(state.read_text(encoding="utf-8")) if state.exists() else {}
             self.assertEqual(saved.get("posted_content", []), [])

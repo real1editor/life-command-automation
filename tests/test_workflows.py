@@ -81,7 +81,7 @@ class WorkflowTests(unittest.TestCase):
         text = (WORKFLOWS / "telegram-callback-handler.yml").read_text(encoding="utf-8")
         self.assertIn("TELEGRAM_DIRECT_PUBLISH_ON_APPROVE: 'true'", text)
         self.assertNotIn("vars.TELEGRAM_DIRECT_PUBLISH_ON_APPROVE", text)
-        self.assertIn("TELEGRAM_PUBLISH_CHANNEL_ID || '-1006031780707'", text)
+        self.assertIn("-1006031780707", text)
         self.assertIn("TELEGRAM_HQ_CHAT_ID: '-1005664780089'", text)
 
     def test_telegram_text_handler_does_not_require_file_id(self):

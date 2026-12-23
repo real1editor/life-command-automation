@@ -21,7 +21,7 @@ PRE_DAWN = datetime(2026, 12, 21, 1, 55, tzinfo=timezone.utc)    # 04:55 EAT
 MORNING = datetime(2026, 12, 21, 2, 30, tzinfo=timezone.utc)     # 05:30 EAT
 
 AI_SPACE = "-1005632504727"
-SOCIAL_HQ = "-1005611854271"
+SOCIAL_HQ = "-1005664780089"
 AI_POST = "-1006031780707"
 
 CONTENT_HEADER = (
@@ -176,7 +176,7 @@ class NightDelivery24x7Tests(unittest.TestCase):
             self.assertEqual(body["chat_id"], [AI_SPACE])
             self.assertIn("Focus Check-in", body["text"][0])
 
-    # --- Social HQ (-1005611854271): preview cards 24/7 ---
+    # --- Social HQ (-1005664780089): preview cards 24/7 ---
 
     def test_social_hq_preview_delivers_immediately_during_night_mute(self):
         self.assertTrue(eat.quiet_hours_blocked(NIGHT))

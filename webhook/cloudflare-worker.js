@@ -16,7 +16,7 @@ const GITHUB_API = "https://api.github.com";
 const OWNER_TELEGRAM_USER_ID = "6103310477";
 const DEFAULT_ALLOWED_TELEGRAM_USER_ID = OWNER_TELEGRAM_USER_ID;
 const ANONYMOUS_ADMIN_BOT_ID = "1087968824";
-const SOCIAL_HQ_CHAT_ID = "-1005611854271";
+const SOCIAL_HQ_CHAT_ID = "-1005664780089";
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {

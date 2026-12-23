@@ -32,7 +32,7 @@ JOB_TRACKER = ROOT / os.getenv("JOB_TRACKER", "data/job-tracker.csv")
 CONTENT_QUEUE = ROOT / os.getenv("CONTENT_QUEUE", "data/content-queue.csv")
 ACTIVITY_LOG = ROOT / "data/activity-log.csv"
 REPORTS_DIR = ROOT / "reports"
-SOCIAL_HQ_CHAT_ID = "-1005611854271"
+SOCIAL_HQ_CHAT_ID = "-1005664780089"
 AI_POST_CHANNEL_ID = "-1006031780707"
 AI_POST_CHANNEL_HANDLE = "@as_hakimo"
 

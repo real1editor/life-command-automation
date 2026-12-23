@@ -20,7 +20,7 @@ Delivery:
 Env:
   TELEGRAM_BOT_TOKEN (required to actually send)
   TELEGRAM_CHAT_ID   (AI SPACE private hub -1005632504727: digests/jobs/focus destination)
-  TELEGRAM_HQ_CHAT_ID (Social HQ -1005611854271; required for HQ social draft previews; no fallback)
+  TELEGRAM_HQ_CHAT_ID (Social HQ -1005664780089; required for HQ social draft previews; no fallback)
   TELEGRAM_CHANNEL_ID (AI post @as_hakimo -1006031780707; never used by --mode content)
   JOB_TRACKER, CONTENT_QUEUE, DAILY_EMAILS_JSON, REPORTS_DIR
 """
@@ -54,7 +54,7 @@ STATE_FILE = ROOT / "data/.telegram_state.json"
 
 # Pinned routing IDs. HQ previews must never be redirected by a stale/deleted
 # repository secret or variable that happens to be named TELEGRAM_HQ_CHAT_ID.
-SOCIAL_HQ_CHAT_ID = "-1005611854271"
+SOCIAL_HQ_CHAT_ID = "-1005664780089"
 
 SEND_SPACING_SECONDS = 1.0
 _LAST_SEND_MONO = 0.0

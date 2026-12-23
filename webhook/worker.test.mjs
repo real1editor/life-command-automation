@@ -19,7 +19,7 @@ globalThis.fetch = async (url, init = {}) => {
 
 const { default: worker } = await import("./cloudflare-worker.js");
 
-// Default owner: 6103310477 (Social HQ -1005611854271; AI SPACE -1005632504727; AI post @as_hakimo -1006031780707).
+// Default owner: 6103310477 (Social HQ -1005664780089; AI SPACE -1005632504727; AI post @as_hakimo -1006031780707).
 const env = {
   TELEGRAM_WEBHOOK_SECRET: "mock-secret",
   TELEGRAM_BOT_TOKEN: "mock-bot-token",
@@ -85,7 +85,7 @@ assert.ok(!calls.some((c) => c.url.includes("/dispatches")));
 calls.length = 0;
 const staleAllowedCallback = structuredClone(callbackUpdate);
 staleAllowedCallback.callback_query.from.id = 12345;
-staleAllowedCallback.callback_query.message.chat.id = -1005611854271;
+staleAllowedCallback.callback_query.message.chat.id = -1005664780089;
 res = await worker.fetch(makeRequest("mock-secret", staleAllowedCallback), env);
 assert.equal(res.status, 403);
 assert.equal((await res.json()).error, "forbidden_user");
@@ -95,7 +95,7 @@ assert.ok(!calls.some((c) => c.url.includes("/dispatches")));
 calls.length = 0;
 const stringOwnerUpdate = structuredClone(callbackUpdate);
 stringOwnerUpdate.callback_query.from.id = "6103310477";
-stringOwnerUpdate.callback_query.message.chat.id = "-1005611854271";
+stringOwnerUpdate.callback_query.message.chat.id = "-1005664780089";
 res = await worker.fetch(makeRequest("mock-secret", stringOwnerUpdate), env);
 assert.equal(res.status, 200);
 assert.equal((await res.json()).dispatched, true);
@@ -109,11 +109,11 @@ res = await worker.fetch(makeRequest("mock-secret", ownerUpdate), ownerEnv);
 assert.equal(res.status, 200);
 assert.ok(calls.some((c) => c.url.includes("/dispatches")));
 
-// Telegram anonymous group admin bot is allowed only in Social HQ (-1005611854271).
+// Telegram anonymous group admin bot is allowed only in Social HQ (-1005664780089).
 calls.length = 0;
 const hqAnonymousUpdate = structuredClone(callbackUpdate);
 hqAnonymousUpdate.callback_query.from.id = "1087968824";
-hqAnonymousUpdate.callback_query.message.chat.id = "-1005611854271";
+hqAnonymousUpdate.callback_query.message.chat.id = "-1005664780089";
 res = await worker.fetch(makeRequest("mock-secret", hqAnonymousUpdate), ownerEnv);
 assert.equal(res.status, 200);
 const hqAnonymousBody = await res.json();
@@ -123,7 +123,7 @@ const hqAnonymousDispatch = calls.find((c) => c.url.includes("/repos/real1editor
 assert.ok(hqAnonymousDispatch);
 const hqAnonymousPayload = JSON.parse(hqAnonymousDispatch.init.body);
 assert.equal(hqAnonymousPayload.client_payload.telegram.from_id, "1087968824");
-assert.equal(hqAnonymousPayload.client_payload.telegram.chat_id, "-1005611854271");
+assert.equal(hqAnonymousPayload.client_payload.telegram.chat_id, "-1005664780089");
 
 // Anonymous admin bot is rejected in AI SPACE and any other non-HQ chat.
 calls.length = 0;
@@ -149,7 +149,7 @@ assert.ok(!calls.some((c) => c.url.includes("/dispatches")));
 calls.length = 0;
 const hqNonOwnerUpdate = structuredClone(callbackUpdate);
 hqNonOwnerUpdate.callback_query.from.id = 999;
-hqNonOwnerUpdate.callback_query.message.chat.id = -1005611854271;
+hqNonOwnerUpdate.callback_query.message.chat.id = -1005664780089;
 res = await worker.fetch(makeRequest("mock-secret", hqNonOwnerUpdate), ownerEnv);
 assert.equal(res.status, 403);
 assert.equal((await res.json()).error, "forbidden_user");

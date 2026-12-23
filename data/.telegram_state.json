@@ -1,6 +1,6 @@
 {
-  "last_digest_hash": "26153213c782ad059055ee097228e2771c5ab8ab987f281ad27ae7387a9aef07",
-  "last_digest_sent_at": "2026-12-22T19:47:19.860234+00:00",
+  "last_digest_hash": "54e42bfef36d844dcf75426d71077c3f6b19e314a752d5227bf3a457f45dac14",
+  "last_digest_sent_at": "2026-12-23T14:13:06.727301+00:00",
   "alerted_jobs": [
     "http://www.youtube.com/watch?v=FqrjCdVR_XQ&feature=em-lbrm",
     "https://t.me/one_jobs/23777",
@@ -26,7 +26,8 @@
     "2026-12-22|v16.6.0-canary.26|Update (ai-ml-data): v16.6.0-canary.26. Grounded in public t",
     "2026-12-22|v16.6.0-canary.29|Update (ai-ml-data): v16.6.0-canary.29. Grounded in public t",
     "2026-12-22|v16.6.0-canary.30|Update (ai-ml-data): v16.6.0-canary.30. Grounded in public t",
-    "2026-12-22|v16.6.0-canary.31|Update (ai-ml-data): v16.6.0-canary.31. Grounded in public t"
+    "2026-12-22|v16.6.0-canary.31|Update (ai-ml-data): v16.6.0-canary.31. Grounded in public t",
+    "2026-12-23|v16.6.0-canary.32|Update (ai-ml-data): v16.6.0-canary.32. Grounded in public t"
   ],
   "social_action_map": {
     "ba0b9df044e4bc73": {
@@ -96,6 +97,13 @@
       "key": "2026-12-22|v16.6.0-canary.31|Update (ai-ml-data): v16.6.0-canary.31. Grounded in public t",
       "date": "2026-12-22",
       "topic": "v16.6.0-canary.31",
+      "track": "ai-ml-data",
+      "status": "Drafted"
+    },
+    "1a53fca2e776d503": {
+      "key": "2026-12-23|v16.6.0-canary.32|Update (ai-ml-data): v16.6.0-canary.32. Grounded in public t",
+      "date": "2026-12-23",
+      "topic": "v16.6.0-canary.32",
       "track": "ai-ml-data",
       "status": "Drafted"
     }

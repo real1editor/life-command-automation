@@ -56,3 +56,5 @@ live_bridge/.cache/
 *.ogg
 
 # Local Batch 2 config (secrets/IDs)
+
+.wrangler/

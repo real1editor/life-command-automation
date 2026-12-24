@@ -32,6 +32,7 @@
     "2026-12-23|v16.6.0-canary.32|Update (ai-ml-data): v16.6.0-canary.32. Grounded in public t",
     "2026-12-23|v16.6.0-canary.33|Update (ai-ml-data): v16.6.0-canary.33. Grounded in public t",
     "2026-12-23|v16.6.0-canary.34|Update (ai-ml-data): v16.6.0-canary.34. Grounded in public t",
+    "2026-12-24|langchain-fireworks==1.8.3|Update (ai-ml-data): langchain-fireworks==1.8.3. Grounded in",
     "2026-12-24|langchain-openrouter==0.3.1|Update (ai-ml-data): langchain-openrouter==0.3.1. Grounded i"
   ],
   "social_action_map": {
@@ -144,6 +145,13 @@
       "key": "2026-12-24|langchain-openrouter==0.3.1|Update (ai-ml-data): langchain-openrouter==0.3.1. Grounded i",
       "date": "2026-12-24",
       "topic": "langchain-openrouter==0.3.1",
+      "track": "ai-ml-data",
+      "status": "Drafted"
+    },
+    "7d550bf1587ddf0e": {
+      "key": "2026-12-24|langchain-fireworks==1.8.3|Update (ai-ml-data): langchain-fireworks==1.8.3. Grounded in",
+      "date": "2026-12-24",
+      "topic": "langchain-fireworks==1.8.3",
       "track": "ai-ml-data",
       "status": "Drafted"
     }

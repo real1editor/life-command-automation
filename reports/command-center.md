@@ -9,7 +9,7 @@ Use this file as the first read for Gemini Live voice sessions.
 - Latest report: `focus-2026-12-24.md`
 - #1 Priority: Resume: Focus check-in #1 priority (focus) - do the next 5-minute step.
 - Next 5-minute step: Set a 25-minute timer and do only the first tiny step of #1 Priority.
-- Activity status counts: Done=2, Missed=1, Partial=2
+- Activity status counts: Done=3, Missed=1, Partial=2
 
 ### Memory Hints
 - No weekly retro memory yet. Run `python scripts/weekly_retro.py` once to seed it.
@@ -20,7 +20,7 @@ Use this file as the first read for Gemini Live voice sessions.
 - 📢 COOL AI – 10 AI/ML Engineer Vacancies | Remote | Telegram | 7/10 | Drafted
 
 ### Social Queue
-- Status counts: approved=7, draftedinbuffer=15, example=1, posted=4, rewriterequested=3
+- Status counts: approved=7, draftedinbuffer=16, example=1, posted=5, rewriterequested=3
 - Active topics: No recent Done entries logged yet. Use the log to build momentum.; These are the Copilot skills GitHub employees use every day; v16.6.0-canary.28
 
 ### Recent Voice Actions

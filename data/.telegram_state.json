@@ -194,9 +194,27 @@
       "title": "Job Title: Social Media Host Paid Internship",
       "platform": "Telegram",
       "track": "python-automation"
+    },
+    "5c995b0af2efb9ab": {
+      "key": "url:https://weworkremotely.com/remote-jobs/volga-partners-transcriptionist-reviewer-telugu-freelance",
+      "legacy_key": "https://weworkremotely.com/remote-jobs/volga-partners-transcriptionist-reviewer-telugu-freelance",
+      "url": "https://weworkremotely.com/remote-jobs/volga-partners-transcriptionist-reviewer-telugu-freelance",
+      "title": "Volga Partners: Transcriptionist Reviewer - Telugu (Freelance)",
+      "platform": "WeWorkRemotely",
+      "track": "python-automation"
     }
   },
-  "overnight_jobs": [],
+  "overnight_jobs": [
+    {
+      "key": "url:https://weworkremotely.com/remote-jobs/volga-partners-transcriptionist-reviewer-telugu-freelance",
+      "item_id": "5c995b0af2efb9ab",
+      "title": "Volga Partners: Transcriptionist Reviewer - Telugu (Freelance)",
+      "url": "https://weworkremotely.com/remote-jobs/volga-partners-transcriptionist-reviewer-telugu-freelance",
+      "platform": "WeWorkRemotely",
+      "score": 7,
+      "queued_at": "2026-12-24T19:09:34.935506+00:00"
+    }
+  ],
   "last_morning_date": "2026-12-24",
   "last_morning_sent_at": "2026-12-24T02:01:42.818806+00:00",
   "alerted_gmail": [

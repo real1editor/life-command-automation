@@ -8,10 +8,12 @@
     "https://weworkremotely.com/remote-jobs/cockroach-labs-member-of-technical-staff-storage",
     "https://weworkremotely.com/remote-jobs/descript-software-engineer-product",
     "https://weworkremotely.com/remote-jobs/proxify-ab-senior-fullstack-developer-react-js-node-js-6",
+    "https://weworkremotely.com/remote-jobs/volga-partners-transcriptionist-reviewer-telugu-freelance",
     "url:https://t.me/one_jobs/23777",
     "url:https://t.me/one_jobs/24203",
     "url:https://weworkremotely.com/remote-jobs/descript-software-engineer-product",
-    "url:https://weworkremotely.com/remote-jobs/proxify-ab-senior-fullstack-developer-react-js-node-js-6"
+    "url:https://weworkremotely.com/remote-jobs/proxify-ab-senior-fullstack-developer-react-js-node-js-6",
+    "url:https://weworkremotely.com/remote-jobs/volga-partners-transcriptionist-reviewer-telugu-freelance"
   ],
   "posted_content": [
     "2026-04-18|AI workflow lesson: fail-fast model fallback for reliable automations|I added a fail-fast model fallback to my automation pipeline",
@@ -212,19 +214,9 @@
       "track": "python-automation"
     }
   },
-  "overnight_jobs": [
-    {
-      "key": "url:https://weworkremotely.com/remote-jobs/volga-partners-transcriptionist-reviewer-telugu-freelance",
-      "item_id": "5c995b0af2efb9ab",
-      "title": "Volga Partners: Transcriptionist Reviewer - Telugu (Freelance)",
-      "url": "https://weworkremotely.com/remote-jobs/volga-partners-transcriptionist-reviewer-telugu-freelance",
-      "platform": "WeWorkRemotely",
-      "score": 7,
-      "queued_at": "2026-12-24T19:09:34.935506+00:00"
-    }
-  ],
-  "last_morning_date": "2026-12-24",
-  "last_morning_sent_at": "2026-12-24T02:01:42.818806+00:00",
+  "overnight_jobs": [],
+  "last_morning_date": "2026-12-25",
+  "last_morning_sent_at": "2026-12-25T02:01:31.815740+00:00",
   "alerted_gmail": [
     "1adfb7431475aff5",
     "23e9f109c54af080",

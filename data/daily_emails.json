@@ -1,21 +1,5 @@
 [
   {
-    "id": "54",
-    "from": "Alison Learning",
-    "subject": "Abdrezak, your course wants to spend Friday with you.💘 Don't you?",
-    "snippet": "Abdrezak, your course wants to spend Friday with you.💘 Don't you? div, p, a, li, td { -webkit-text-size-adjust: none; } a img { border: 0 } img { border: 0 } ul li { text-align: left; } * { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; } .ReadMsgBody { width: 100%; backgro",
-    "suggested_action": "",
-    "received_at": "Fri, 18 Dec 2026 19:03:41 +0000"
-  },
-  {
-    "id": "55",
-    "from": "TECH Global University",
-    "subject": "Welcome to Candidate environment of TECH",
-    "snippet": "Good morning, ABDREZAK, At TECH , we would like to welcome you to our Candidate environment . As you may already know, TECH is the world's largest online university . We are also the best online university according to the prestigious FORBES magazine. We are extremely proud of our achievements, and ",
-    "suggested_action": "",
-    "received_at": "Fri, 18 Dec 2026 19:50:16 +0000 (UTC)"
-  },
-  {
     "id": "56",
     "from": "TECH Global University",
     "subject": "TECH Global University | The world’s largest digital university",
@@ -332,5 +316,25 @@
     "received_at": "Wed, 23 Dec 2026 11:40:40 +0000 (UTC)",
     "bucket": "MONEY_CLIENT",
     "urgent": true
+  },
+  {
+    "id": "192",
+    "from": "\"edX\"",
+    "subject": "You've almost reached your goal in CS50's Introduction to Artificial Intelligence with Python",
+    "snippet": "You’re almost there, abdrezak_9! You set a goal of learning 3 times a week in CS50's Introduction to Artificial Intelligence with Python . Now it’s up to you to make those goals a reality. Jump back in Remember: the best goal is one that you can stick to. You can always change your learning goal if ",
+    "suggested_action": "",
+    "received_at": "Fri, 25 Dec 2026 06:54:58 +0000",
+    "bucket": "LEARNING_GRANT",
+    "urgent": false
+  },
+  {
+    "id": "193",
+    "from": "Silencio Voice AI",
+    "subject": "Reminder: Your campaign is live and ready for your contribution",
+    "snippet": "Reminder: Your campaign is live and ready for your contribution You are eligible to contribute to this campaign and start earning like your peers. Your Campaign Is Live You matched a newly launched campaign on Silencio Voice AI, but we have not received your first contribution yet. If you start now,",
+    "suggested_action": "",
+    "received_at": "Fri, 25 Dec 2026 07:05:03 +0000",
+    "bucket": "LEARNING_GRANT",
+    "urgent": false
   }
 ]

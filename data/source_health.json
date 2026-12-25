@@ -1,0 +1,81 @@
+{
+  "updated_at": "2026-12-25T18:56:13.560046+00:00",
+  "counts": {
+    "ok": 14,
+    "empty": 0,
+    "auth_err": 0,
+    "parse_err": 0
+  },
+  "sources": [
+    {
+      "id": "imap",
+      "status": "ok",
+      "items": 0
+    },
+    {
+      "id": "wwr-programming-rss",
+      "status": "ok",
+      "items": 25
+    },
+    {
+      "id": "tg-one_jobs",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-ethio_job_vacancy1",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-effoyjobs",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-arifjobs",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-HalalJobsEth",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-tech_revolution_world",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-ethiourgentjob",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-afriworkamharic",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-freelance_ethio",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-josad_software",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-CareerBridgeEthiopiaJobs",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-informationnegari",
+      "status": "ok",
+      "items": 7
+    }
+  ]
+}

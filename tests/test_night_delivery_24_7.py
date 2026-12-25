@@ -163,13 +163,14 @@ class NightDelivery24x7Tests(unittest.TestCase):
                 "TELEGRAM_BOT_TOKEN": "tok",
                 "TELEGRAM_CHAT_ID": AI_SPACE,
             })
-            old_open = st.urllib.request.urlopen
+            old_open, old_state = st.urllib.request.urlopen, st.STATE_FILE
+            st.STATE_FILE = Path(td) / ".telegram_state.json"
             requests = []
             st.urllib.request.urlopen = lambda req, timeout=20: (requests.append(req), _Resp())[1]
             try:
                 st.send_focus("Focus Check-in (2026-12-20)\n#1: tiny step", now=NIGHT)
             finally:
-                st.urllib.request.urlopen = old_open
+                st.urllib.request.urlopen, st.STATE_FILE = old_open, old_state
                 self._restore(old_env)
             self.assertEqual(len(requests), 1)
             body = urllib.parse.parse_qs(requests[0].data.decode("utf-8"))

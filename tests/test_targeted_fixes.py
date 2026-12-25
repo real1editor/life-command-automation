@@ -1,0 +1,272 @@
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+import urllib.error
+from contextlib import redirect_stderr
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import build_focus_report as bfr
+import content_safety as safety
+import fetch_inputs as fi
+import handle_telegram_voice as hv
+import morning_command as mc
+import publish_buffer as pb
+import send_telegram as st
+import social_draft_studio as sds
+
+
+class _Resp:
+    status = 200
+
+    def __init__(self, body=b'{"ok":true}'):
+        self._body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def read(self):
+        return self._body
+
+
+class SanitizationAndChannelSplitTests(unittest.TestCase):
+    def test_sanitize_post_text_strips_invisible_control_and_mojibake(self):
+        raw = "Hi\u200b\u200e\u200f\ufeff\u00ad there\x07 dY'~ \ufffd"
+        cleaned = safety.sanitize_post_text(raw)
+        self.assertEqual(cleaned, "Hi there")
+        for bad in ("\u200b", "\ufeff", "dY", "\ufffd", "\x07"):
+            self.assertNotIn(bad, cleaned)
+
+    def test_minified_js_code_blobs_are_rejected(self):
+        blobs = [
+            "var a=function(){var Visitor=extends(Mixin('x'))};" + "assocPath(['a','b'],1,x);" * 12,
+            "const x={" + "a" * 350 + "};",
+            "module.exports=" + "()=>{return 1;};" * 40,
+            "a={};b=[];c();d();e=>f;g&&h||i;j=1;k=2;l=3;" * 10,
+        ]
+        for blob in blobs:
+            with self.subTest(blob=blob[:40]):
+                self.assertTrue(safety.is_code_blob(blob))
+                with self.assertRaises(ValueError):
+                    safety.sanitize_post_text(blob)
+
+    def test_prose_is_not_rejected(self):
+        prose = "Adding custom CodeQL queries to Code Scanning gives a reproducible check for security regressions."
+        self.assertFalse(safety.is_code_blob(prose))
+        self.assertEqual(safety.sanitize_post_text(prose), prose)
+
+    def test_distinct_domain_authentic_channel_outputs(self):
+        signal = {
+            "kind": "feed",
+            "text": "Adding custom CodeQL queries to Code Scanning",
+            "url": "https://blog.github.com/security/adding-custom-codeql-queries-to-code-scanning/",
+        }
+        ref = signal["url"]
+        d = sds.draft_from_signal(signal, "ai-ml-data", "practical", ref)
+        tg, li, x, threads = d["Telegram Text"], d["LinkedIn Draft"], d["X Draft"], d["Threads Draft"]
+        self.assertEqual(len({tg, li, x, threads}), 4)
+        self.assertNotIn("Grounded in public tech feed", tg)
+        self.assertNotIn("not a recycled trend", li)
+        self.assertIn("Builder takeaway:", tg)
+        self.assertIn("Proof / source:", tg)
+        self.assertTrue(sum(tg.count(e) for e in ("\u2699\ufe0f", "\U0001f4e1", "\U0001f512")) <= 2)
+        self.assertIn("#AIEngineering", li)
+        self.assertIn("#SystemsEngineering", li)
+        self.assertIn("#Automation", li)
+        self.assertIn(ref, tg)
+        self.assertLess(len(x), 260)
+        self.assertLess(len(threads), 260)
+        self.assertIn(ref, x)
+        self.assertIn(ref, threads)
+        self.assertTrue(pb.text_for_platform({"X Draft": x, "Threads Draft": threads, "LinkedIn Draft": li}, "x") == x)
+        self.assertTrue(pb.text_for_platform({"X Draft": x, "Threads Draft": threads, "LinkedIn Draft": li}, "threads") == threads)
+
+    def test_code_blob_rejected_before_buffer_dispatch(self):
+        cfg = {"channels": [{"id": "b1", "kind": "buffer", "channel_id": "chan1", "platform": "linkedin"}]}
+        queue_text = (
+            "Date,Skill Track,Topic or Certificate,Reference URL,LinkedIn Draft,Telegram Text,Buffer Status,Status\n"
+            "2026-12-25,ai-ml-data,Bad topic,," + '"' + "Visitor extends(Mixin " + "assocPath(['a'],1,x);" * 20 + '",' +
+            "tg,NotQueued,Ready\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "data").mkdir()
+            cfg_path = root / "data/social-channels.json"
+            cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
+            queue = root / "data/content-queue.csv"
+            queue.write_text(queue_text, encoding="utf-8")
+            calls = []
+            old = (pb.create_post, pb.CONTENT_QUEUE, pb.STATE_FILE, pb.SOCIAL_CHANNELS_FILE)
+            old_key = os.environ.get("BUFFER_API_KEY")
+            pb.create_post = lambda *a, **kw: (calls.append(a), (True, "p", "draft"))[1]
+            pb.CONTENT_QUEUE, pb.STATE_FILE, pb.SOCIAL_CHANNELS_FILE = queue, root / "data/.buffer_state.json", cfg_path
+            os.environ["BUFFER_API_KEY"] = "test-key"
+            try:
+                pb.main()
+            finally:
+                pb.create_post, pb.CONTENT_QUEUE, pb.STATE_FILE, pb.SOCIAL_CHANNELS_FILE = old
+                if old_key is None:
+                    os.environ.pop("BUFFER_API_KEY", None)
+                else:
+                    os.environ["BUFFER_API_KEY"] = old_key
+            self.assertEqual(calls, [])
+
+
+class FocusDedupeAndCountsTests(unittest.TestCase):
+    def test_focus_checkin_idempotent_per_date_and_window(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            state = root / "data/.telegram_state.json"
+            old_state, old_open = st.STATE_FILE, st.urllib.request.urlopen
+            old_env = {k: os.environ.get(k) for k in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID")}
+            os.environ["TELEGRAM_BOT_TOKEN"] = "test-token"
+            os.environ["TELEGRAM_CHAT_ID"] = "-1005632504727"
+            st.STATE_FILE = state
+            calls = []
+            st.urllib.request.urlopen = lambda req, timeout=20: (calls.append(req), _Resp())[1]
+            try:
+                now = datetime(2026, 12, 25, 5, 30, tzinfo=timezone.utc)  # 08:30 EAT morning
+                st.send_focus("Focus Check-in (2026-12-25)\n#1: tiny step", now=now)
+                st.send_focus("Focus Check-in (2026-12-25)\n#1: tiny step", now=now)
+                self.assertEqual(len(calls), 1)
+                later = datetime(2026, 12, 25, 11, 30, tzinfo=timezone.utc)  # 14:30 EAT afternoon
+                st.send_focus("Focus Check-in (2026-12-25)\n#1: tiny step", now=later)
+                self.assertEqual(len(calls), 2)
+            finally:
+                st.STATE_FILE, st.urllib.request.urlopen = old_state, old_open
+                for k, v in old_env.items():
+                    if v is None:
+                        os.environ.pop(k, None)
+                    else:
+                        os.environ[k] = v
+
+    def test_focus_counts_reconciled_against_actual_csv_rows(self):
+        content = [
+            {"Status": "Example"},
+            {"Status": "Pending"},
+            {"Status": "RewriteRequested"},
+            {"Status": "Posted"},
+        ]
+        jobs = [
+            {"Status": "Example"},
+            {"Status": "Drafted"},
+            {"Status": "Drafted"},
+            {"Status": "Scored"},
+            {"Status": "New"},
+        ]
+        counts = bfr.reconcile_queue_counts(content, jobs)
+        self.assertEqual(counts, {"new_jobs": 1, "drafted_jobs": 2, "pending_content": 2})
+        reconciled = st.reconcile_focus_summary(
+            "- New jobs: 99 | Drafted jobs: 99 | Pending content: 99"
+        )
+        real = bfr.reconcile_queue_counts(st.read_csv(st.CONTENT_QUEUE), st.read_csv(st.JOB_TRACKER))
+        self.assertIn(f"Drafted jobs: {real['drafted_jobs']}", reconciled)
+        self.assertIn(f"Pending content: {real['pending_content']}", reconciled)
+
+
+class IntentRoutingAndVoiceDiagnosticsTests(unittest.TestCase):
+    def test_fast_path_intents_resolve_without_llm(self):
+        for text in ("ok", "hi", "hello", "what do you do", "help", "status", "link", "/status"):
+            with self.subTest(text=text):
+                result = hv.fast_path_intent(text)
+                self.assertIsNotNone(result)
+                self.assertNotEqual(result["intent"], "unknown")
+                self.assertTrue(result["reply_text"])
+
+    def test_voice_failure_logs_mime_duration_bytes_and_actionable_prompt(self):
+        old = (hv.transcribe_voice, hv.append_audit, hv.telegram_reply, hv.telegram_get_file)
+        replies = []
+        hv.telegram_get_file = lambda file_id, dest, max_bytes=20 * 1024 * 1024: (dest.write_bytes(b"OggS" + b"\x00" * 40), True)[1]
+        hv.transcribe_voice = lambda prompt, audio_path=None: (_ for _ in ()).throw(
+            RuntimeError("Gemini transcription API status=429 reason=quota exceeded")
+        )
+        hv.append_audit = lambda entry: None
+        hv.telegram_reply = lambda chat_id, message_id, text: replies.append(text)
+        old_token = os.environ.get("TELEGRAM_BOT_TOKEN")
+        os.environ["TELEGRAM_BOT_TOKEN"] = "test-token"
+        stderr = io.StringIO()
+        try:
+            with redirect_stderr(stderr):
+                rc = hv.main(["--chat-id", "123", "--message-id", "9", "--file-id", "file-abc",
+                              "--duration", "17", "--mime-type", "audio/ogg"])
+        finally:
+            hv.transcribe_voice, hv.append_audit, hv.telegram_reply, hv.telegram_get_file = old
+            if old_token is None:
+                os.environ.pop("TELEGRAM_BOT_TOKEN", None)
+            else:
+                os.environ["TELEGRAM_BOT_TOKEN"] = old_token
+        self.assertEqual(rc, 0)
+        err = stderr.getvalue()
+        self.assertIn("mime=audio/ogg", err)
+        self.assertIn("bytes=", err)
+        self.assertIn("duration=17s", err)
+        self.assertIn("status=429", err)
+        self.assertIn("quota exceeded", err)
+        self.assertIn("couldn't transcribe that voice note", replies[-1])
+        self.assertIn("/status", replies[-1])
+
+
+class TelemetryAndPromoFilterTests(unittest.TestCase):
+    def test_source_health_counters_and_briefing_line(self):
+        fi.reset_source_health()
+        fi.record_source_health("tg-ok", "ok", 3)
+        fi.record_source_health("tg-empty", "empty", 0)
+        fi.record_source_health("imap", "auth_err", 0, "HTTP 401")
+        fi.record_source_health("rss-bad", "parse_err", 0, "ParseError")
+        summary = fi.source_health_summary()
+        self.assertEqual(summary["counts"], {"ok": 1, "empty": 1, "auth_err": 1, "parse_err": 1})
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "data/source_health.json"
+            fi.save_source_health(path)
+            old = mc.SOURCE_HEALTH_FILE
+            mc.SOURCE_HEALTH_FILE = path
+            try:
+                line = mc.source_health_summary_line()
+            finally:
+                mc.SOURCE_HEALTH_FILE = old
+        self.assertIn("Source health: ok=1 empty=1 auth_err=1 parse_err=1", line)
+        self.assertIn("tg-empty:empty", line)
+        self.assertIn("imap:auth_err", line)
+
+    def test_trading_voucher_and_marketing_newsletter_are_noise_drop(self):
+        cases = [
+            {
+                "from": "XTrend Speed Support",
+                "subject": "23-Hour US Stock Trading Is Now Open: Get $100 in Trading Vouchers",
+                "snippet": "Dear Client, US stock trading hours have been extended: CFDs.",
+            },
+            {
+                "from": "DI4Y",
+                "subject": "You have successfully registered on the website.",
+                "snippet": "Hi Abdrezak, Welcome to DI4Y! Your registration was successful.",
+            },
+            {
+                "from": "Sabreen from Buffer",
+                "subject": "How to keep every client's channels in order",
+                "snippet": "Channel groups are how you stay organized at scale. utm_campaign=Free_Onboarding",
+            },
+        ]
+        for item in cases:
+            with self.subTest(subject=item["subject"]):
+                self.assertEqual(fi.classify_gmail_item(item), "NOISE_DROP")
+
+    def test_real_client_order_still_money_client(self):
+        item = {
+            "from": "Telega.io",
+            "subject": "New order for @sarfzmp",
+            "snippet": "Channel order ready for review",
+        }
+        self.assertEqual(fi.classify_gmail_item(item), "MONEY_CLIENT")
+
+
+if __name__ == "__main__":
+    unittest.main()

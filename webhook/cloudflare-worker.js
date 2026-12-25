@@ -345,6 +345,7 @@ async function handleVoiceOrText(env, update) {
     message_id: messageId,
     file_id: String(voice.file_id),
     duration: String(duration),
+    mime_type: String(voice.mime_type || ""),
     text: text.slice(0, 4000),
   };
 

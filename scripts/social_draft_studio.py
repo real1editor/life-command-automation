@@ -28,13 +28,16 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import content_safety as safety
+
 ROOT = Path(__file__).resolve().parents[1]
 SOCIAL_CHANNELS_FILE = ROOT / os.getenv("SOCIAL_CHANNELS_FILE", "data/social-channels.json")
 CONTENT_QUEUE = ROOT / os.getenv("CONTENT_QUEUE", "data/content-queue.csv")
 
 HEADERS = [
     "Date", "Skill Track", "Topic or Certificate", "Reference URL",
-    "LinkedIn Draft", "IG_TikTok Caption", "TikTok Caption", "Instagram Caption",
+    "LinkedIn Draft", "X Draft", "Threads Draft",
+    "IG_TikTok Caption", "TikTok Caption", "Instagram Caption",
     "Telegram Text",
     "YouTube Shorts Hook", "YouTube Shorts Outline",
     "YouTube Long-Form Hook", "YouTube Long-Form Outline",
@@ -148,20 +151,110 @@ def pick_topic(signals: list[dict[str, str]], keywords: list[str]) -> dict[str, 
     return signals[0] if signals else {"kind": "feed", "text": "small shipped step", "url": ""}
 
 
+TRACK_DOMAINS = {
+    "ai-ml-data": {
+        "domain": "AI/ML evaluation",
+        "constraint": "eval coverage and regression checks",
+        "takeaway": "Write a small eval set first and check the failure mode before changing the prompt or model.",
+        "telegram_takeaway": "Pin a small eval set and check regression before swapping models.",
+        "x_insight": "Pin a small eval set before swapping models",
+        "threads_insight": "the constraint is eval coverage - test one regression slice first",
+        "short_takeaway": "One eval slice, one measurable check.",
+        "emoji": "\U0001f4e1",
+        "hashtags": "#AIEngineering #SystemsEngineering #Automation",
+    },
+    "fullstack-web": {
+        "domain": "full-stack web delivery",
+        "constraint": "build/render paths and dependency churn",
+        "takeaway": "Ship the smallest routed change behind one build-and-smoke check rather than bundling refactors.",
+        "telegram_takeaway": "Verify the build and one user path before widening the change.",
+        "x_insight": "Smoke the build and one user path before shipping more",
+        "threads_insight": "the constraint is the render path - verify one routed flow end to end",
+        "short_takeaway": "Build check, then one real user path.",
+        "emoji": "\u2699\ufe0f",
+        "hashtags": "#SystemsEngineering #Automation #AIEngineering",
+    },
+    "python-automation": {
+        "domain": "Python automation",
+        "constraint": "idempotency keys and partial-failure retries",
+        "takeaway": "Key every step by stable state, then test a replay after a partial failure before adding more triggers.",
+        "telegram_takeaway": "Use a stable state key and test replay after a partial failure.",
+        "x_insight": "Stable state keys beat clever retries in automation",
+        "threads_insight": "the constraint is replay safety - verify dedupe before adding triggers",
+        "short_takeaway": "Idempotency first, then scale the trigger.",
+        "emoji": "\U0001f4e1",
+        "hashtags": "#Automation #SystemsEngineering #AIEngineering",
+    },
+    "qa-testing": {
+        "domain": "QA and reliability engineering",
+        "constraint": "reproducible failure cases and clean expected-vs-actual",
+        "takeaway": "Reduce the report to a minimal repro with expected vs actual so a fix can be verified without guesswork.",
+        "telegram_takeaway": "Shrink the repro to one deterministic case with expected vs actual.",
+        "x_insight": "A minimal reproducible case is worth ten vague bug reports",
+        "threads_insight": "the constraint is reproducibility - capture expected vs actual first",
+        "short_takeaway": "Reproduce cleanly, then fix.",
+        "emoji": "\U0001f512",
+        "hashtags": "#SystemsEngineering #Automation #AIEngineering",
+    },
+    "video-editing": {
+        "domain": "short-form production pipelines",
+        "constraint": "caption timing and predictable export settings",
+        "takeaway": "Lock one export preset and check caption timing on a 30-second cut before scaling output volume.",
+        "telegram_takeaway": "Lock the export preset and check caption timing on one short cut.",
+        "x_insight": "Lock the export preset before scaling short-form output",
+        "threads_insight": "the constraint is repeatable export settings - test one cut first",
+        "short_takeaway": "One preset, one checked cut.",
+        "emoji": "\u2699\ufe0f",
+        "hashtags": "#Automation #SystemsEngineering #AIEngineering",
+    },
+}
+
+
+def domain_angle(track: str, topic: str) -> dict[str, str]:
+    """Deterministic, domain-authentic engineering angle for a track + topic."""
+    import hashlib
+    key = (track or "general").strip().lower()
+    base = dict(TRACK_DOMAINS.get(key) or TRACK_DOMAINS["fullstack-web"])
+    # Small deterministic rotation so repeated topics in one track vary honestly.
+    digest = hashlib.sha256(f"{key}|{topic}".encode("utf-8")).digest()
+    if digest[0] % 3 == 0:
+        base["telegram_takeaway"] = base["telegram_takeaway"].rstrip(".") + " with a recorded check."
+    return base
+
+
 def draft_from_signal(signal: dict[str, str], track: str, tone: str, ref: str) -> dict[str, str]:
     topic = clean(signal.get("text") or "small shipped step", 180)
-    source = "public tech feed" if signal.get("kind", "feed") == "feed" else "public tech source"
     link = ref or (signal.get("url") or "")
-    link_line = f" Reference: {link}" if link else ""
-    li = (
-        f"Small, real progress on {topic}. This came from my {source}, not a recycled trend. "
-        "I kept the scope tight, wrote down what I tested, and left a clear next step so the work "
-        "can be reviewed instead of just announced. If you build in this area, what would you check "
-        "first before shipping? #BuildInPublic #Automation" + link_line
+    angle = domain_angle(track, topic)
+    link_line = f"\nReference: {link}" if link else ""
+    inline_link = f" {link}" if link else ""
+
+    # Telegram (@as_hakimo): concise, builder-first technical takeaway + proof/link,
+    # at most 1 restrained emoji from the approved set.
+    tg = (
+        f"{angle['emoji']} {topic}\n"
+        f"Builder takeaway: {angle['telegram_takeaway']}\n"
+        f"Proof / source: {link or 'tracked build note'}"
     )
-    ig = f"{topic}. Real work, small steps. #buildinpublic" + link_line
-    tiktok = f"{topic}. The practical takeaway in 30 seconds. #buildinpublic #tech" + link_line
-    tg = f"Update ({track}): {topic}. Grounded in {source}; next step is a small tested milestone." + link_line
+
+    # LinkedIn: hook -> engineering context/constraint -> concrete takeaway + hashtags.
+    li = (
+        f"{topic}: what changes when you look at the engineering constraint instead of the headline.\n\n"
+        f"In {angle['domain']} work, the hard part is rarely the feature itself - it is keeping "
+        f"{angle['constraint']} predictable as the system grows. I treat {topic} as a signal to "
+        f"check one narrow slice of that problem before widening scope.\n\n"
+        f"Concrete takeaway: {angle['takeaway']} That gives a reviewable artifact instead of a "
+        f"claim, and makes the next failure easier to reproduce. What would you verify first in "
+        f"your own stack?{link_line}\n"
+        f"{angle['hashtags']}"
+    )
+
+    x_line = f"{topic}: {angle['x_insight']}"
+    threads_line = f"{topic} - {angle['threads_insight']}"
+    x = (x_line[: 255 - len(inline_link)] if len(x_line) + len(inline_link) >= 260 else x_line) + inline_link
+    threads = (threads_line[: 255 - len(inline_link)] if len(threads_line) + len(inline_link) >= 260 else threads_line) + inline_link
+    ig = f"{topic}\n{angle['short_takeaway']}{inline_link} #buildinpublic"
+    tiktok = f"60s engineering read on {topic}: {angle['x_insight']}{inline_link}"
     shorts_hook = f"{topic}: the one takeaway builders should know."
     shorts_outline = (
         f"0-2s hook: {topic} | 2-20s: 3 concrete takeaways grounded in this public tech update "
@@ -174,16 +267,21 @@ def draft_from_signal(signal: dict[str, str], track: str, tone: str, ref: str) -
         f"3) Practical walkthrough and example\n"
         f"4) Next step + CTA"
     )
+    def _safe(dest: str, value: str) -> str:
+        return safety.sanitize_for_destination(value, dest)
+
     return {
-        "LinkedIn Draft": li.strip(),
-        "IG_TikTok Caption": ig.strip(),
-        "TikTok Caption": tiktok.strip(),
-        "Instagram Caption": ig.strip(),
-        "Telegram Text": tg.strip(),
-        "YouTube Shorts Hook": shorts_hook.strip(),
-        "YouTube Shorts Outline": shorts_outline.strip(),
-        "YouTube Long-Form Hook": long_hook.strip(),
-        "YouTube Long-Form Outline": long_outline.strip(),
+        "LinkedIn Draft": _safe("linkedin", li),
+        "X Draft": _safe("x", x),
+        "Threads Draft": _safe("threads", threads),
+        "IG_TikTok Caption": _safe("ig", ig),
+        "TikTok Caption": _safe("tiktok", tiktok),
+        "Instagram Caption": _safe("instagram", ig),
+        "Telegram Text": _safe("telegram", tg),
+        "YouTube Shorts Hook": _safe("generic", shorts_hook),
+        "YouTube Shorts Outline": _safe("generic", shorts_outline),
+        "YouTube Long-Form Hook": _safe("generic", long_hook),
+        "YouTube Long-Form Outline": _safe("generic", long_outline),
     }
 
 
@@ -236,6 +334,15 @@ def main() -> int:
             candidates = [s for s in candidates if s is not signal]
             if topic.lower() in existing_topics:
                 continue
+            # Hard gate: never insert minified JS/code blobs into the queue.
+            if safety.is_code_blob(signal.get("text") or ""):
+                warn(f"Rejected minified/code-like feed signal for {track}: {topic[:80]}")
+                continue
+            try:
+                topic = safety.sanitize_post_text(topic, max_len=200)
+            except ValueError as e:
+                warn(f"Rejected signal for {track}: {e}")
+                continue
             chosen = (signal, topic)
             break
         if chosen is None:
@@ -245,6 +352,9 @@ def main() -> int:
         if ref and not is_external_http_url(ref):
             ref = ""
         drafts = draft_from_signal(signal, track, tone, ref)
+        if any(safety.is_code_blob(v) for v in drafts.values()):
+            warn(f"Rejected generated drafts for {track}; code-density gate tripped.")
+            continue
         rows.append({
             "Date": now_date(),
             "Skill Track": track,

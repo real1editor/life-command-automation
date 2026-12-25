@@ -18,11 +18,15 @@ import csv
 import os
 from pathlib import Path
 
+import content_safety as safety
+import social_draft_studio as sds
+
 ROOT = Path(__file__).resolve().parents[1]
 QUEUE = ROOT / os.getenv("CONTENT_QUEUE", "data/content-queue.csv")
 HEADERS = [
     "Date", "Skill Track", "Topic or Certificate", "Reference URL",
-    "LinkedIn Draft", "IG_TikTok Caption", "TikTok Caption", "Instagram Caption",
+    "LinkedIn Draft", "X Draft", "Threads Draft",
+    "IG_TikTok Caption", "TikTok Caption", "Instagram Caption",
     "Telegram Text",
     "YouTube Shorts Hook", "YouTube Shorts Outline",
     "YouTube Long-Form Hook", "YouTube Long-Form Outline",
@@ -31,61 +35,44 @@ HEADERS = [
 
 
 def ensure_draft_fields(row: dict[str, str]) -> bool:
-    """Fill any missing platform drafts; return True if a field was added."""
+    """Fill any missing platform drafts with distinct, domain-authentic copy."""
     changed = False
     topic = (row.get("Topic or Certificate") or "Project update").strip()
     track = (row.get("Skill Track") or "general").strip()
     ref = (row.get("Reference URL") or "").strip()
-    link = f" Link: {ref}" if ref else ""
-    if not (row.get("LinkedIn Draft") or "").strip():
-        draft = (
-            f"Working on {topic} ({track}). I am documenting the process in plain language: "
-            "what the task is, what I tested, and what I will improve next. The goal is small, "
-            "visible progress with a reusable checklist. I am keeping the scope clear, writing "
-            "down decisions as I go, and turning each step into something that can be reviewed "
-            "later. If you build in this area, what would you check first before shipping?"
-            f"{link} #BuildInPublic #Automation #Learning"
-        )
-        padding = (
-            " I will share the next concrete update once the work is tested and ready."
-        )
-        while len(draft.split()) < 120:
-            draft += padding
-        if len(draft.split()) > 180:
-            draft = " ".join(draft.split()[:180])
-        row["LinkedIn Draft"] = draft
-        changed = True
-    ig = f"{topic}. Small steps, real progress.{link} #buildinpublic"
-    if not (row.get("IG_TikTok Caption") or "").strip():
-        row["IG_TikTok Caption"] = ig
-        changed = True
-    if not (row.get("TikTok Caption") or "").strip():
-        row["TikTok Caption"] = f"{topic}. Quick practical takeaway for builders.{link} #tech #buildinpublic"
-        changed = True
-    if not (row.get("Instagram Caption") or "").strip():
-        row["Instagram Caption"] = ig
-        changed = True
-    if not (row.get("Telegram Text") or "").strip():
-        row["Telegram Text"] = f"Update ({track}): {topic}. Practical lesson plus next step.{link}"
-        changed = True
-    if not (row.get("YouTube Shorts Hook") or "").strip():
-        row["YouTube Shorts Hook"] = f"{topic}: the one takeaway builders should know."
-        changed = True
-    if not (row.get("YouTube Shorts Outline") or "").strip():
-        row["YouTube Shorts Outline"] = (
-            f"0-2s hook: {topic} | 2-20s: 3 concrete takeaways | 20-30s: next step + follow CTA."
-        )
-        changed = True
-    if not (row.get("YouTube Long-Form Hook") or "").strip():
-        row["YouTube Long-Form Hook"] = f"{topic} - what it means for practical {track} work."
-        changed = True
-    if not (row.get("YouTube Long-Form Outline") or "").strip():
-        row["YouTube Long-Form Outline"] = (
-            f"1) Context: {topic}\n"
-            f"2) Why it matters for {track} builders\n"
-            f"3) Practical walkthrough and example\n"
-            f"4) Next step + CTA"
-        )
+    base = sds.draft_from_signal({"kind": "feed", "text": topic, "url": ref}, track, "", ref)
+    dest_map = {
+        "LinkedIn Draft": "linkedin",
+        "X Draft": "x",
+        "Threads Draft": "threads",
+        "IG_TikTok Caption": "ig",
+        "TikTok Caption": "tiktok",
+        "Instagram Caption": "instagram",
+        "Telegram Text": "telegram",
+        "YouTube Shorts Hook": "generic",
+        "YouTube Shorts Outline": "generic",
+        "YouTube Long-Form Hook": "generic",
+        "YouTube Long-Form Outline": "generic",
+    }
+    for field, value in base.items():
+        if not (row.get(field) or "").strip():
+            row[field] = value
+            changed = True
+    # Sanitize every draft field before queue insertion.
+    for field, dest in dest_map.items():
+        existing = (row.get(field) or "").strip()
+        if existing:
+            try:
+                clean = safety.sanitize_for_destination(existing, dest)
+            except ValueError:
+                clean = base.get(field, "")
+                changed = True
+            if clean != existing:
+                row[field] = clean
+                changed = True
+    if safety.is_code_blob(topic):
+        angle = sds.domain_angle(track, topic)
+        row["Topic or Certificate"] = f"{topic[:60]} ({angle['domain']})"
         changed = True
     return changed
 

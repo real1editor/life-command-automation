@@ -387,7 +387,12 @@ def publish_social_to_telegram(row: dict[str, str]) -> tuple[bool, str]:
     """
     token = clean_env_value(os.getenv("TELEGRAM_BOT_TOKEN"))
     channel = clean_env_value(os.getenv("TELEGRAM_CHANNEL_ID"))
-    text = (row.get("Telegram Text") or "").strip()
+    import content_safety as safety
+    try:
+        text = safety.sanitize_for_destination(row.get("Telegram Text") or "", "telegram")
+    except ValueError as e:
+        warn(f"Direct publish refused: {e}")
+        return False, "code_density_rejected"
     if not token or not channel:
         warn("Direct publish skipped: TELEGRAM_BOT_TOKEN or TELEGRAM_CHANNEL_ID missing.")
         return False, "missing_env"

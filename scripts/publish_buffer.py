@@ -24,6 +24,8 @@ import sys
 import urllib.request
 from pathlib import Path
 
+import content_safety as safety
+
 ROOT = Path(__file__).resolve().parents[1]
 CONTENT_QUEUE = ROOT / os.getenv("CONTENT_QUEUE", "data/content-queue.csv")
 STATE_FILE = ROOT / "data/.buffer_state.json"
@@ -141,10 +143,16 @@ def resolve_buffer_targets() -> list[dict]:
 
 def text_for_platform(row: dict[str, str], platform: str) -> str:
     p = (platform or "").lower()
-    if p in {"linkedin"}:
+    if p == "linkedin":
         return (row.get("LinkedIn Draft") or "").strip()
+    if p == "x":
+        return (row.get("X Draft") or row.get("X Caption") or row.get("LinkedIn Draft") or "").strip()
+    if p == "threads":
+        return (row.get("Threads Draft") or row.get("Threads Caption") or row.get("LinkedIn Draft") or "").strip()
     if p in {"instagram", "tiktok", "ig", "ig_tiktok"}:
-        return (row.get("IG_TikTok Caption") or row.get("LinkedIn Draft") or "").strip()
+        primary = row.get("Instagram Caption") if p == "instagram" else row.get("TikTok Caption")
+        combined = row.get("IG_TikTok Caption") or row.get("LinkedIn Draft") or ""
+        return (primary or combined or "").strip()
     if p in {"telegram"}:
         return (row.get("Telegram Text") or row.get("LinkedIn Draft") or "").strip()
     return (row.get("LinkedIn Draft") or row.get("Telegram Text") or "").strip()
@@ -285,6 +293,12 @@ def main() -> int:
             cid = t["channel_id"]
             text = text_for_platform(r, t.get("platform", ""))
             if not text:
+                continue
+            # Hard gate before dispatch: sanitize and reject minified JS/code blobs.
+            try:
+                text = safety.sanitize_for_destination(text, t.get("platform", "generic"))
+            except ValueError as e:
+                warn(f"Refusing Buffer dispatch for {tid} ({cid}): {e}")
                 continue
             # BUFFER_DRAFT_ONLY=true always wins; config mode="queue" only takes
             # effect when the operator explicitly opts out via env, and never when

@@ -159,7 +159,7 @@ class VoiceHandlerMainTests(unittest.TestCase):
         self.assertIn("couldn't transcribe that voice note", self.replies[-1])
 
     def test_text_command_does_not_require_download(self):
-        rc = hv.main(["--chat-id", "123", "--message-id", "9", "--text", "/status"])
+        rc = hv.main(["--chat-id", "123", "--message-id", "9", "--text", "log a short build step"])
         self.assertEqual(rc, 0)
         self.assertEqual(self.downloads, [])
         self.assertTrue(self.replies)

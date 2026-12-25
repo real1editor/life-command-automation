@@ -67,6 +67,30 @@ def read_lessons_hint(path: Path = LESSONS, limit: int = 6) -> list[str]:
     return hints[:limit]
 
 
+def reconcile_queue_counts(content_rows, job_rows) -> dict[str, int]:
+    """Compute authoritative system-status counts from actual queue CSV rows.
+
+    Example/seed rows are excluded so the focus summary never reports phantom
+    pending content or drafted jobs. Every status is matched case-insensitively.
+    """
+    def _status(row: dict) -> str:
+        return (row.get("Status") or "").strip().lower()
+
+    def _real(rows) -> list[dict]:
+        return [r for r in rows if isinstance(r, dict) and _status(r) != "example"]
+
+    real_jobs = _real(job_rows)
+    real_content = _real(content_rows)
+    return {
+        "new_jobs": sum(1 for r in real_jobs if _status(r) == "new"),
+        "drafted_jobs": sum(1 for r in real_jobs if _status(r) == "drafted"),
+        "pending_content": sum(
+            1 for r in real_content
+            if _status(r) in {"pending", "pending_content", "needs-revision", "rewriterequested"}
+        ),
+    }
+
+
 def main() -> int:
     REPORTS.mkdir(parents=True, exist_ok=True)
     today = datetime.now(timezone.utc).astimezone().strftime("%Y-%m-%d")
@@ -79,9 +103,10 @@ def main() -> int:
     done = [r for r in recent if (r.get("Status (Done/Partial/Dropped/Missed)") or "").strip() == "Done"]
     missed = [r for r in recent if (r.get("Status (Done/Partial/Dropped/Missed)") or "").strip() in {"Missed", "Partial"}]
 
-    new_jobs = [r for r in jobs if (r.get("Status") or "").strip() == "New"]
-    drafted = [r for r in jobs if (r.get("Status") or "").strip() == "Drafted"]
-    pending_content = [r for r in content if (r.get("Status") or "").strip() == "Pending"]
+    q = reconcile_queue_counts(content, jobs)
+    new_jobs = [r for r in jobs if (r.get("Status") or "").strip().lower() == "new" and (r.get("Status") or "").strip().lower() != "example"]
+    drafted = [r for r in jobs if (r.get("Status") or "").strip().lower() == "drafted"]
+    pending_content = [r for r in content if (r.get("Status") or "").strip().lower() in {"pending", "pending_content", "needs-revision", "rewriterequested"} and (r.get("Status") or "").strip().lower() != "example"]
 
     # pick 1 primary action
     primary = "Open LIFE_GOALS.md and pick the ONE Priority 1 task, then do the smallest 25-minute step."
@@ -132,7 +157,10 @@ def main() -> int:
     lines.append("- Do better: define the next physical step before switching tasks.")
     lines.append("")
     lines.append("## System status")
-    lines.append(f"- New jobs: {len(new_jobs)} | Drafted jobs: {len(drafted)} | Pending content: {len(pending_content)}")
+    lines.append(
+        f"- New jobs: {q['new_jobs']} | Drafted jobs: {q['drafted_jobs']} | "
+        f"Pending content: {q['pending_content']}"
+    )
     lines.append(f"- Recent activity counts: {dict(counts)}")
     lines.append("")
     lines.append("## Next 5-minute step")

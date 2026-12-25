@@ -21,7 +21,72 @@ GOALS = ROOT / "LIFE_GOALS.md"
 COMMAND = ROOT / "reports/command-center.md"
 AUDIT = ROOT / "memory/voice-actions.jsonl"
 ACT_HEADERS = ["Date", "Area_or_Track", "Planned_Task", "Actual_Outcome", "Status (Done/Partial/Dropped/Missed)", "Energy_or_Focus_Note", "Next_Step"]
-ALLOWED_INTENTS = {"read_status", "log_activity", "update_goal", "unknown"}
+ALLOWED_INTENTS = {"read_status", "log_activity", "update_goal", "unknown", "greeting", "help", "link"}
+
+# Deterministic fast-path before any LLM/Gemini call. Short greetings and
+# commands must never surface as "Intent: unknown" when the LLM is unavailable
+# or rate-limited. Keys are normalized (lowercase, trimmed, punctuation/leading
+# slash stripped); first exact key match wins.
+FAST_PATH_INTENTS: dict[str, tuple[str, str]] = {
+    "ok": ("greeting", "Got it. Send a voice note any time, or type /status, help, or link."),
+    "okay": ("greeting", "Got it. Send a voice note any time, or type /status, help, or link."),
+    "hi": ("greeting", "Hi! I can log activity, read your status, and help with links. Try /status or help."),
+    "hello": ("greeting", "Hello! I can log activity, read your status, and help with links. Try /status or help."),
+    "hey": ("greeting", "Hey! I can log activity, read your status, and help with links. Try /status or help."),
+    "what do you do": (
+        "help",
+        "I process voice notes and text commands for your life-automation system: "
+        "log activity, read status from the command center, and share links. "
+        "Try /status, help, or link.",
+    ),
+    "what can you do": (
+        "help",
+        "I process voice notes and text commands for your life-automation system: "
+        "log activity, read status from the command center, and share links. "
+        "Try /status, help, or link.",
+    ),
+    "help": (
+        "help",
+        "Commands: /status (current focus), help (what I do), link (channel and repo links), "
+        "or send a voice note to log activity. No auto-apply or auto-publish.",
+    ),
+    "status": ("read_status", "Status: review the command center and latest activity in the repo for your current focus."),
+    "link": (
+        "link",
+        "Links: public channel @as_hakimo; repo reports/command-center.md and data/job-tracker.csv. "
+        "Manual review and submission only.",
+    ),
+    "links": (
+        "link",
+        "Links: public channel @as_hakimo; repo reports/command-center.md and data/job-tracker.csv. "
+        "Manual review and submission only.",
+    ),
+}
+
+
+def _normalize_fast_path(text: str) -> str:
+    s = str(text or "").strip().lower().lstrip("/")
+    s = re.sub(r"[^a-z0-9\s]+", " ", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def fast_path_intent(text: str) -> dict[str, Any] | None:
+    """Return a deterministic normalized result for short greetings/commands, else None."""
+    key = _normalize_fast_path(text)
+    if not key or key.startswith("/") or " " in key and len(key) > 40:
+        return None
+    hit = FAST_PATH_INTENTS.get(key)
+    if not hit:
+        return None
+    intent, reply = hit
+    if intent == "read_status":
+        try:
+            cc = grounding_context()[:1400]
+            if cc and cc != "(no local context available)":
+                reply = f"Status (from local state):\n{cc}"
+        except Exception:
+            pass
+    return normalize_result({"transcript": str(text or "").strip(), "intent": intent, "reply_text": reply})
 
 
 def log(msg: str) -> None:
@@ -122,18 +187,29 @@ def transcribe_voice(prompt: str, audio_path: Path | None = None) -> dict[str, A
     client = genai.Client(api_key=api_key)
     contents = [prompt]
     if audio_path and audio_path.exists():
-        contents.append(types.Part.from_bytes(data=audio_path.read_bytes(), mime_type='audio/ogg'))
-    resp = client.models.generate_content(
-        model=os.getenv('GEMINI_MODEL', DEFAULT_GEMINI_MODEL),
-        contents=contents,
-        config=types.GenerateContentConfig(
-            response_mime_type='application/json',
-            response_schema=VOICE_RESULT_SCHEMA,
-        ),
-    )
+        mime = detect_audio_mime(audio_path, os.getenv('VOICE_MIME_TYPE', ''))
+        contents.append(types.Part.from_bytes(data=audio_path.read_bytes(), mime_type=mime))
+    try:
+        resp = client.models.generate_content(
+            model=os.getenv('GEMINI_MODEL', DEFAULT_GEMINI_MODEL),
+            contents=contents,
+            config=types.GenerateContentConfig(
+                response_mime_type='application/json',
+                response_schema=VOICE_RESULT_SCHEMA,
+            ),
+        )
+    except Exception as e:
+        status = (
+            getattr(e, 'code', None)
+            or getattr(e, 'status_code', None)
+            or getattr(getattr(e, 'response', None), 'status_code', None)
+            or 'unknown'
+        )
+        reason = getattr(e, 'message', None) or str(e)
+        raise RuntimeError(f'Gemini transcription API status={status} reason={str(reason)[:300]}') from e
     text = str(getattr(resp, 'text', '') or '').strip()
     if not text:
-        raise RuntimeError('Gemini returned an empty response')
+        raise RuntimeError('Gemini transcription API status=200 reason=empty_response')
     try:
         return json.loads(text)
     except json.JSONDecodeError as exc:
@@ -170,6 +246,39 @@ def telegram_get_file(file_id: str, dest: Path, max_bytes: int = 20 * 1024 * 102
     except Exception as e:
         warn(f"Telegram download failed: {type(e).__name__}: {str(e)[:200]}")
         return False
+
+
+def detect_audio_mime(audio_path: Path | None, declared: str = "") -> str:
+    """Best-effort MIME type for a downloaded voice note."""
+    if declared and "/" in declared:
+        return declared.strip().lower()[:80]
+    if not audio_path or not audio_path.exists():
+        return "(none)"
+    try:
+        head = audio_path.read_bytes()[:16]
+    except Exception:
+        head = b""
+    if head.startswith(b"OggS"):
+        return "audio/ogg"
+    if head.startswith(b"ID3") or head[:2] in {b"\xff\xfb", b"\xff\xf3", b"\xff\xf2"}:
+        return "audio/mpeg"
+    if head.startswith(b"RIFF") and b"WAVE" in head:
+        return "audio/wav"
+    if head.startswith(b"\x00\x00\x00\x20ftyp"):
+        return "audio/mp4"
+    return {"ogg": "audio/ogg", "oga": "audio/ogg", "opus": "audio/ogg",
+            "mp3": "audio/mpeg", "wav": "audio/wav", "m4a": "audio/mp4"}.get(
+        audio_path.suffix.lower().lstrip("."), "application/octet-stream"
+    )
+
+
+def audio_diagnostics(audio_path: Path | None, duration: str | int | float = "0", declared_mime: str = "") -> str:
+    mime = detect_audio_mime(audio_path, declared_mime)
+    try:
+        size = audio_path.stat().st_size if audio_path and audio_path.exists() else 0
+    except Exception:
+        size = 0
+    return f"mime={mime} bytes={size} duration={duration or 0}s"
 
 
 def normalize_result(obj: dict[str, Any], fallback_text: str = "") -> dict[str, Any]:
@@ -271,6 +380,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument('--message-id', default='')
     ap.add_argument('--file-id', default='')
     ap.add_argument('--duration', default='0')
+    ap.add_argument('--mime-type', default='')
     ap.add_argument('--text', default='')
     ap.add_argument('--dry-run', action='store_true')
     args = ap.parse_args(argv)
@@ -279,9 +389,11 @@ def main(argv: list[str] | None = None) -> int:
     message_id = str(args.message_id or '').strip()
     file_id = str(args.file_id or '').strip()
     caption = str(args.text or '').strip()
+    duration = str(args.duration or '0').strip()
+    declared_mime = str(args.mime_type or '').strip()
     ctx = (
         f"chat_id={chat_id or '(missing)'} message_id={message_id or '(missing)'} "
-        f"file_id={file_id or '(none)'} text_len={len(caption)}"
+        f"file_id={file_id or '(none)'} duration={duration or '0'}s text_len={len(caption)}"
     )
 
     if not chat_id:
@@ -312,19 +424,37 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
 
         context = grounding_context()
-        prompt = build_prompt(caption, context)
-        result = {"transcript": transcript_fallback, "intent": "unknown", "reply_text": "I could not process that request."}
-
-        try:
-            result = normalize_result(transcribe_voice(prompt, audio_path), fallback_text=transcript_fallback)
-        except Exception as e:
-            error(f"transcription failed ({type(e).__name__}: {str(e)[:300]}); {ctx}")
-            if caption.lower().startswith('/status') or 'status' in caption.lower():
-                result = normalize_result({"transcript": caption, "intent": "read_status", "reply_text": "Status: read command center and latest activity in the repo for the current focus."}, fallback_text=caption)
-            elif audio_path:
-                result = normalize_result({"transcript": transcript_fallback, "intent": "unknown", "reply_text": "I couldn't transcribe that voice note. Please resend it or send a text command like /status."}, fallback_text=transcript_fallback)
-            else:
-                result = normalize_result({"transcript": transcript_fallback, "intent": "unknown", "reply_text": "I couldn't process that text command. Please try again."}, fallback_text=transcript_fallback)
+        # Deterministic fast-path first: short greetings/commands resolve without
+        # calling Gemini, so an LLM outage never turns them into Intent: unknown.
+        fast = fast_path_intent(caption) if not audio_path else None
+        if fast is not None:
+            result = fast
+        else:
+            prompt = build_prompt(caption, context)
+            result = {"transcript": transcript_fallback, "intent": "unknown", "reply_text": "I could not process that request."}
+            try:
+                result = normalize_result(transcribe_voice(prompt, audio_path), fallback_text=transcript_fallback)
+            except Exception as e:
+                audio_info = audio_diagnostics(audio_path, duration, declared_mime)
+                error(
+                    f"transcription failed ({type(e).__name__}: {str(e)[:300]}); "
+                    f"audio {audio_info}; {ctx}"
+                )
+                fallback_fast = fast_path_intent(caption)
+                if fallback_fast is not None:
+                    result = fallback_fast
+                elif audio_path:
+                    result = normalize_result(
+                        {"transcript": transcript_fallback, "intent": "unknown",
+                         "reply_text": "I couldn't transcribe that voice note. Please resend a shorter, clear voice note, or send a text command like /status or help."},
+                        fallback_text=transcript_fallback,
+                    )
+                else:
+                    result = normalize_result(
+                        {"transcript": transcript_fallback, "intent": "unknown",
+                         "reply_text": "I couldn't process that text command. Please try /status, help, or link."},
+                        fallback_text=transcript_fallback,
+                    )
 
         changed = []
         if truthy(os.getenv('VOICE_ENABLE_WRITES')):

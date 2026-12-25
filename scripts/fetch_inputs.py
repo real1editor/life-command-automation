@@ -127,7 +127,68 @@ JOB_SOURCES_EXAMPLE_FILE = JOB_SOURCES_FILE.with_name("job-sources.example.json"
 PROFILE_FACTS_FILE = ROOT / os.getenv("PROFILE_FACTS_FILE", "scripts/profile_facts.json")
 MIN_SCORE_FOR_DRAFT = int(os.getenv("MIN_SCORE_FOR_DRAFT", "7"))
 TELEGRAM_CHANNEL_CURSOR_DEFAULT = "data/.telegram_channel_cursor.json"
+SOURCE_HEALTH_FILE = ROOT / os.getenv("SOURCE_HEALTH_FILE", "data/source_health.json")
+SOURCE_HEALTH_STATUSES = ("ok", "empty", "auth_err", "parse_err")
 GMAIL_BUCKETS = ("MONEY_CLIENT", "INTERVIEW_INVITE", "LEARNING_GRANT", "NOISE_DROP")
+
+SOURCE_HEALTH_COUNTS: dict[str, int] = {s: 0 for s in SOURCE_HEALTH_STATUSES}
+SOURCE_HEALTH_SOURCES: list[dict] = []
+
+
+def reset_source_health() -> None:
+    global SOURCE_HEALTH_COUNTS, SOURCE_HEALTH_SOURCES
+    SOURCE_HEALTH_COUNTS = {s: 0 for s in SOURCE_HEALTH_STATUSES}
+    SOURCE_HEALTH_SOURCES = []
+
+
+def record_source_health(source_id: str, status: str, items: int = 0, reason: str = "") -> None:
+    """Record one source's health and emit a compact machine-readable log line."""
+    if status not in SOURCE_HEALTH_STATUSES:
+        status = "parse_err"
+    SOURCE_HEALTH_COUNTS[status] = SOURCE_HEALTH_COUNTS.get(status, 0) + 1
+    entry = {"id": str(source_id or "(unnamed)")[:120], "status": status, "items": int(items or 0)}
+    if reason:
+        entry["reason"] = str(reason)[:180]
+    SOURCE_HEALTH_SOURCES.append(entry)
+    tail = f" reason={entry['reason']}" if reason else ""
+    log(f"[source-health] status={status} source={entry['id']} items={entry['items']}{tail}")
+
+
+def source_error_status(exc: Exception) -> tuple[str, str]:
+    """Map a source exception to one of the four health states + short reason."""
+    import urllib.error
+    if isinstance(exc, urllib.error.HTTPError) and exc.code in {401, 403, 407}:
+        return "auth_err", f"HTTP {exc.code} {getattr(exc, 'reason', '')}".strip()
+    if isinstance(exc, (ValueError, ET.ParseError, UnicodeError)) or "json" in type(exc).__name__.lower():
+        return "parse_err", f"{type(exc).__name__}: {str(exc)[:120]}"
+    if isinstance(exc, urllib.error.HTTPError):
+        return "parse_err", f"HTTP {exc.code} {getattr(exc, 'reason', '')}".strip()
+    return "parse_err", f"{type(exc).__name__}: {str(exc)[:120]}"
+
+
+def source_health_summary() -> dict:
+    counts = {s: int(SOURCE_HEALTH_COUNTS.get(s, 0)) for s in SOURCE_HEALTH_STATUSES}
+    return {
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "counts": counts,
+        "sources": list(SOURCE_HEALTH_SOURCES),
+    }
+
+
+def save_source_health(path: Path | None = None) -> dict:
+    summary = source_health_summary()
+    target = path or SOURCE_HEALTH_FILE
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except Exception as e:
+        warn(f"Could not write source health {target}: {e}")
+    c = summary["counts"]
+    log(
+        "[source-health] summary "
+        + " ".join(f"{k}={c[k]}" for k in SOURCE_HEALTH_STATUSES)
+    )
+    return summary
 
 BATCH2_TRACKS = ["fullstack-web", "ai-ml-data", "qa-testing", "python-automation", "video-editing"]
 TRACK_LABELS = {
@@ -399,6 +460,18 @@ GMAIL_MONEY_STRONG_RE = re.compile(
     r"randd-group|\br&d group\b|\bprotrack\b|\bpaid task\b|\bscope of work\b|\bnew assignment\b"
     r")"
 )
+# Trading-voucher promos and generic marketing/newsletter onboarding often say
+# "Dear Client" or "client channels", which must never be treated as MONEY_CLIENT.
+GMAIL_PROMO_NOISE_RE = re.compile(
+    r"(?i)("
+    r"trading vouchers?|stock trading is now open|23-hour (us )?stock|"
+    r"\bcfds?\b|\bxtrend\b|afa regional sponsor|broker(age)?|"
+    r"registered on the website|registration was successful|welcome to [a-z0-9 ._-]{1,40}!"
+    r"|channel groups are how you stay organized|how to keep every client|"
+    r"marketing newsletter|newsletter|unsubscribe|manage preferences|view in browser"
+    r"|customer\.io|utm_campaign="
+    r")"
+)
 GMAIL_MONEY_RE = re.compile(
     r"(?i)("
     r"telega\.io|@sarfzmp|\bsarfzmp\b|\bcontract\b|\bfreelance\b|\bproposal\b|\bclient\b|"
@@ -480,9 +553,18 @@ def classify_gmail_item(item: dict | str) -> str:
     # Receipts / security / newsletters / promos are dropped before alerting,
     # except an explicit new-order/client-request message that merely contains
     # a noisy word (e.g. "New order on Telega.io for @sarfzmp").
+    # Trading-voucher promos and generic registration/marketing newsletters are
+    # hard-dropped even when they address the recipient as "Dear Client".
+    strong_scope = subject + "\n" + sender
+    real_client_scope = re.compile(
+        r"(?i)(new order|order received|project brief|contract|proposal|"
+        r"paid task|scope of work|new assignment|telega\.io|@sarfzmp|edge ?program|"
+        r"randd-group|r&d group|protrack)"
+    )
+    if GMAIL_PROMO_NOISE_RE.search(text) and not real_client_scope.search(strong_scope):
+        return "NOISE_DROP"
     if GMAIL_NOISE_RE.search(text):
-        strong_scope = subject + "\n" + sender
-        if GMAIL_MONEY_STRONG_RE.search(strong_scope):
+        if GMAIL_MONEY_STRONG_RE.search(strong_scope) and real_client_scope.search(strong_scope):
             return "MONEY_CLIENT"
         return "NOISE_DROP"
     if GMAIL_MONEY_STRONG_RE.search(text):
@@ -752,8 +834,13 @@ def fetch_imap_jobs_and_priority() -> tuple[list[dict[str, str]], list[dict[str,
         M = imaplib.IMAP4_SSL(host)
         M.login(user, password)
     except Exception as e:
+        status, reason = source_error_status(e)
+        if "auth" in reason.lower() or "login" in reason.lower():
+            status = "auth_err"
         warn(f"IMAP login failed: {e}")
+        record_source_health("imap", status, 0, reason)
         return [], []
+    record_source_health("imap", "ok", 0)
 
     def scan_labels(labels: list[str], kind: str):
         for label in labels:
@@ -1104,9 +1191,12 @@ def source_to_rows(source: dict, defaults: dict) -> list[dict[str, str]]:
             items = parse_feed(url, timeout=timeout, user_agent=ua)
         else:
             warn(f"Unknown source type '{stype}' for {sid}; skipping.")
+            record_source_health(sid, "parse_err", 0, f"unknown_source_type:{stype}")
             return []
     except Exception as e:
+        status, reason = source_error_status(e)
         warn(f"Source failed {sid} ({stype}): {e}")
+        record_source_health(sid, status, 0, reason)
         return []
 
     rows = []
@@ -1129,6 +1219,7 @@ def source_to_rows(source: dict, defaults: dict) -> list[dict[str, str]]:
         }
         rows.append(row)
     log(f"Source ok: {sid} ({len(rows)} items)")
+    record_source_health(sid, "ok" if rows else "empty", len(rows))
     return rows
 
 
@@ -1205,6 +1296,7 @@ def fetch_feed_jobs() -> list[dict[str, str]]:
                 jobs.extend(source_to_rows(src, defaults))
         tg_jobs, _handles = fetch_telegram_channel_batch(config, defaults)
         jobs.extend(tg_jobs)
+        save_source_health()
         return jobs
 
     # legacy fallback
@@ -1277,6 +1369,7 @@ def save_daily_emails(items: list[dict[str, str]]) -> None:
 
 def main() -> int:
     log("Starting fetch")
+    reset_source_health()
     config = load_job_sources_config()
     existing = read_csv_rows(JOB_TRACKER)
     # ensure headers exist
@@ -1430,6 +1523,7 @@ def main() -> int:
     save_daily_emails(combined)
     log(f"Daily emails updated: +{len(new_priority)} (total {len(combined)}) | buckets={bucket_counts} noise_dropped={dropped_noise}")
 
+    save_source_health()
     log("Done")
     return 0
 

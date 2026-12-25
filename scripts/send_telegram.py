@@ -136,10 +136,15 @@ def write_csv(path: Path, rows: list[dict[str, str]]) -> None:
 
 
 def sanitize_telegram_text(text: str) -> str:
-    """Remove raw Markdown markers that render poorly in plain Telegram text."""
+    """Remove raw Markdown markers, invisible chars, and mojibake from Telegram text."""
+    import content_safety as safety
     s = (text or "").replace("\r\n", "\n")
     s = re.sub(r"^\s{0,3}#{1,6}\s*", "", s, flags=re.MULTILINE)
     s = s.replace("**", "").replace("__", "")
+    try:
+        s = safety.sanitize_post_text(s, reject_code=False)
+    except ValueError:
+        pass
     return s.strip()
 
 
@@ -373,15 +378,70 @@ def _focus_action_id(text: str) -> str:
     return short_id("focus:" + (text or "")[:200])
 
 
+def focus_window_key(now=None) -> str:
+    """Deterministic per-(EAT date, check-in window) idempotency key."""
+    override = clean_env_value(os.getenv("FOCUS_WINDOW_KEY"))
+    if override:
+        return f"{eat.eat_date(now)}|{override[:32]}"
+    hour = eat.to_eat(now).hour
+    if 5 <= hour < 12:
+        slot = "morning"
+    elif 12 <= hour < 17:
+        slot = "afternoon"
+    elif 17 <= hour < 21:
+        slot = "evening"
+    else:
+        slot = "night"
+    return f"{eat.eat_date(now)}|{slot}"
+
+
+def reconcile_focus_summary(text: str) -> str:
+    """Reconcile system-status counts in a focus check-in against actual CSV rows."""
+    try:
+        import build_focus_report as bfr
+        counts = bfr.reconcile_queue_counts(read_csv(CONTENT_QUEUE), read_csv(JOB_TRACKER))
+        line = (
+            f"- New jobs: {counts['new_jobs']} | Drafted jobs: {counts['drafted_jobs']} | "
+            f"Pending content: {counts['pending_content']}"
+        )
+        return re.sub(
+            r"^-\s*New jobs:\s*\d+\s*\|\s*Drafted jobs:\s*\d+\s*\|\s*Pending content:\s*\d+.*$",
+            lambda _m: line,
+            text or "",
+            count=1,
+            flags=re.MULTILINE,
+        )
+    except Exception as e:
+        warn(f"Could not reconcile focus summary counts: {e}")
+        return text or ""
+
+
 def send_focus(message: str | None = None, *, now=None) -> int:
     text = message or latest_report()
     if not text:
         warn("No focus message or report found.")
         return 0
+    text = reconcile_focus_summary(text)
     header = "ADHD Focus Check-in\n\n"
+    window_key = focus_window_key(now)
     fid = _focus_action_id(text)
-    log(f"focus action id: {fid}")
-    send_message(header + text, reply_markup=focus_keyboard(fid), now=now)
+
+    # Idempotency guard: never send two Focus Check-in blocks for the same
+    # date+window key, even across duplicate workflow runs/retries/fallbacks.
+    state = load_state()
+    sent_windows = state.get("focus_sent", {})
+    if not isinstance(sent_windows, dict):
+        sent_windows = {}
+    if sent_windows.get(window_key):
+        log(f"Focus check-in for {window_key} already sent; skipping duplicate send.")
+        return 0
+    log(f"focus action id: {fid} window={window_key}")
+    ok = send_message(header + text, reply_markup=focus_keyboard(fid), now=now)
+    if ok:
+        sent_windows[window_key] = True
+        state["focus_sent"] = dict(list(sent_windows.items())[-200:])
+        save_state(state)
+        log(f"Focus check-in for {window_key} recorded as sent.")
     return 0
 
 

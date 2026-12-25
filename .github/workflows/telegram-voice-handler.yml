@@ -15,6 +15,9 @@ on:
       duration:
         description: "Voice duration (seconds)"
         required: false
+      mime_type:
+        description: "Audio MIME type from Telegram"
+        required: false
       text:
         description: "Optional text command/caption"
         required: false
@@ -54,6 +57,7 @@ jobs:
           VOICE_MESSAGE_ID: ${{ inputs.message_id }}
           VOICE_FILE_ID: ${{ inputs.file_id }}
           VOICE_DURATION: ${{ inputs.duration }}
+          VOICE_MIME_TYPE: ${{ inputs.mime_type }}
           VOICE_TEXT: ${{ inputs.text }}
         run: |
           set -euo pipefail
@@ -62,4 +66,5 @@ jobs:
             --message-id "$VOICE_MESSAGE_ID" \
             --file-id "$VOICE_FILE_ID" \
             --duration "$VOICE_DURATION" \
+            --mime-type "$VOICE_MIME_TYPE" \
             --text "$VOICE_TEXT"

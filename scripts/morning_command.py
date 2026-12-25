@@ -35,6 +35,7 @@ CONTENT_QUEUE = ROOT / "data/content-queue.csv"
 DAILY_EMAILS = ROOT / "data/daily_emails.json"
 STATE_FILE = ROOT / "data/.telegram_state.json"
 MORNING_MARKER = ROOT / "data/.last-morning-run"
+SOURCE_HEALTH_FILE = ROOT / "data/source_health.json"
 
 FLASH_SCORE_THRESHOLD = 8
 MORNING_MIN_SCORE = 7
@@ -160,6 +161,34 @@ def carryover_lines(activity_rows: list[dict], limit: int = 3) -> list[str]:
         step = nxt or "shrink it to a 10-minute starter"
         lines.append(f"- {date} [{area}] {planned[:100]} ({status}) -> next: {step[:120]}")
     return lines
+
+
+def source_health_summary_line(source_health: dict | None = None, state: dict | None = None) -> str:
+    """Compact per-source health line so silent channels surface immediately."""
+    data = source_health if isinstance(source_health, dict) else None
+    if data is None and isinstance(state, dict) and isinstance(state.get("source_health"), dict):
+        data = state["source_health"]
+    if data is None:
+        data = load_json(SOURCE_HEALTH_FILE, None)
+    if not isinstance(data, dict):
+        counts = {s: 0 for s in ("ok", "empty", "auth_err", "parse_err")}
+        sources: list[dict] = []
+    else:
+        raw_counts = data.get("counts") if isinstance(data.get("counts"), dict) else {}
+        counts = {s: int(raw_counts.get(s, 0) or 0) for s in ("ok", "empty", "auth_err", "parse_err")}
+        sources = [s for s in (data.get("sources") or []) if isinstance(s, dict)]
+    parts = [f"{k}={counts[k]}" for k in ("ok", "empty", "auth_err", "parse_err")]
+    issues = [
+        f"{str(s.get('id') or '?')[:32]}:{s.get('status')}"
+        for s in sources
+        if s.get("status") in {"empty", "auth_err", "parse_err"}
+    ]
+    line = "- Source health: " + " ".join(parts)
+    if issues:
+        line += " | silent/error: " + ", ".join(issues[:8])
+        if len(issues) > 8:
+            line += f" (+{len(issues) - 8} more)"
+    return line
 
 
 def _html_escape_plain(text: str) -> str:
@@ -428,6 +457,8 @@ def build_morning_package(
         lines.extend(carry)
     else:
         lines.append("- Clean slate — nothing overdue. Start today's #1 money move.")
+    lines.append("")
+    lines.append(source_health_summary_line(state=state))
     lines.append("")
     lines.append("3) OVERNIGHT JOB + GMAIL OPPORTUNITY TRIAGE")
     ready_jobs = select_ready_jobs(job_rows, state, limit=5)

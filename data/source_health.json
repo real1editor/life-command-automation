@@ -1,8 +1,8 @@
 {
-  "updated_at": "2026-12-25T18:56:13.560046+00:00",
+  "updated_at": "2026-12-25T19:18:25.443934+00:00",
   "counts": {
-    "ok": 14,
-    "empty": 0,
+    "ok": 12,
+    "empty": 2,
     "auth_err": 0,
     "parse_err": 0
   },
@@ -18,64 +18,64 @@
       "items": 25
     },
     {
-      "id": "tg-one_jobs",
+      "id": "tg-Ethiojobshubs",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-ethio_job_vacancy1",
+      "id": "tg-mikijobsmj",
+      "status": "ok",
+      "items": 19
+    },
+    {
+      "id": "tg-careerbridgeethiopiacommunity",
+      "status": "empty",
+      "items": 0
+    },
+    {
+      "id": "tg-hahujobs",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-effoyjobs",
+      "id": "tg-hahujobsforfreshgraduates",
+      "status": "empty",
+      "items": 0
+    },
+    {
+      "id": "tg-findmyremote_fullstack",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-arifjobs",
+      "id": "tg-melaman1388138",
+      "status": "ok",
+      "items": 14
+    },
+    {
+      "id": "tg-geezjobs_ethiopia",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-HalalJobsEth",
+      "id": "tg-bellanawit",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-tech_revolution_world",
+      "id": "tg-fanajobs",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-ethiourgentjob",
+      "id": "tg-Ethojobvacancy",
       "status": "ok",
-      "items": 20
+      "items": 4
     },
     {
-      "id": "tg-afriworkamharic",
+      "id": "tg-vacancy3",
       "status": "ok",
-      "items": 20
-    },
-    {
-      "id": "tg-freelance_ethio",
-      "status": "ok",
-      "items": 20
-    },
-    {
-      "id": "tg-josad_software",
-      "status": "ok",
-      "items": 20
-    },
-    {
-      "id": "tg-CareerBridgeEthiopiaJobs",
-      "status": "ok",
-      "items": 20
-    },
-    {
-      "id": "tg-informationnegari",
-      "status": "ok",
-      "items": 7
+      "items": 6
     }
   ]
 }

@@ -290,5 +290,8 @@
     "focus:done:25ecb07ab61b3d74",
     "social:approve:bc33edfec794c479"
   ],
-  "flash_alerted_jobs": []
+  "flash_alerted_jobs": [],
+  "focus_sent": {
+    "2026-12-26|night": true
+  }
 }

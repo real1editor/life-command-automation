@@ -1,8 +1,8 @@
 {
-  "updated_at": "2026-12-25T20:41:12.628784+00:00",
+  "updated_at": "2026-12-25T21:17:10.368384+00:00",
   "counts": {
-    "ok": 13,
-    "empty": 1,
+    "ok": 14,
+    "empty": 0,
     "auth_err": 0,
     "parse_err": 0
   },
@@ -18,64 +18,64 @@
       "items": 25
     },
     {
-      "id": "tg-WeDrream",
-      "status": "ok",
-      "items": 13
-    },
-    {
-      "id": "tg-gwejobs",
+      "id": "tg-BeleqetJobsAmaharic",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-Kall_Amen",
-      "status": "ok",
-      "items": 14
-    },
-    {
-      "id": "tg-Lominfree",
+      "id": "tg-Maroset",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-remotejobshg",
+      "id": "tg-abrenjobs",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-HalalDigitalNetwork",
-      "status": "ok",
-      "items": 15
-    },
-    {
-      "id": "tg-tikusjobs",
-      "status": "ok",
-      "items": 12
-    },
-    {
-      "id": "tg-infopluscallcenter",
-      "status": "empty",
-      "items": 0
-    },
-    {
-      "id": "tg-stableonlinejob22",
-      "status": "ok",
-      "items": 14
-    },
-    {
-      "id": "tg-opportunityspotter",
-      "status": "ok",
-      "items": 19
-    },
-    {
-      "id": "tg-ethioo_link",
+      "id": "tg-enatjobs21",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-etubersjobs",
+      "id": "tg-jobhealet",
       "status": "ok",
-      "items": 15
+      "items": 20
+    },
+    {
+      "id": "tg-RiseRecruits",
+      "status": "ok",
+      "items": 16
+    },
+    {
+      "id": "tg-one_jobs",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-ethio_job_vacancy1",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-effoyjobs",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-arifjobs",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-HalalJobsEth",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-tech_revolution_world",
+      "status": "ok",
+      "items": 20
     }
   ]
 }

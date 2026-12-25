@@ -1,13 +1,5 @@
 [
   {
-    "id": "56",
-    "from": "TECH Global University",
-    "subject": "TECH Global University | The world’s largest digital university",
-    "snippet": "What is TECH Global University body{margin:0;padding:0;background:#eae8e5;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;} table,td{border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt;} img{border:0;outline:none;text-decoration:none;-ms-interpolation-mode:bicubic;} a{text-dec",
-    "suggested_action": "",
-    "received_at": "Fri, 18 Dec 2026 19:50:16 +0000 (UTC)"
-  },
-  {
     "id": "57",
     "from": "\"Harvard Online\"",
     "subject": "Lead with purpose in 2027: Explore Adaptive Leadership & Climate Leadership",
@@ -336,5 +328,15 @@
     "received_at": "Fri, 25 Dec 2026 07:05:03 +0000",
     "bucket": "LEARNING_GRANT",
     "urgent": false
+  },
+  {
+    "id": "203",
+    "from": "XTrend Speed Support",
+    "subject": "XTrend Speed Wishes You a Merry Christmas",
+    "snippet": "XTrend Speed Wishes You a Merry Christmas XTrendSpeed XTrend Speed AFA REGIONAL SPONSOR Dear Client, Merry Christmas! We hope this holiday gives you time to rest and enjoy being with your family and friends. As 2026 comes to an end, we would like to thank you for being with us along the way. Markets",
+    "suggested_action": "",
+    "received_at": "Fri, 25 Dec 2026 12:36:07 +0000 (UTC)",
+    "bucket": "MONEY_CLIENT",
+    "urgent": true
   }
 ]

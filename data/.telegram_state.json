@@ -1,6 +1,6 @@
 {
-  "last_digest_hash": "54e42bfef36d844dcf75426d71077c3f6b19e314a752d5227bf3a457f45dac14",
-  "last_digest_sent_at": "2026-12-23T14:13:06.727301+00:00",
+  "last_digest_hash": "7c2f3e1ec8421c04ec95b169931b65b57e6ce1a697c4a614dec590f07d8965a1",
+  "last_digest_sent_at": "2026-12-25T14:09:38.444879+00:00",
   "alerted_jobs": [
     "http://www.youtube.com/watch?v=FqrjCdVR_XQ&feature=em-lbrm",
     "https://t.me/one_jobs/23777",
@@ -20,6 +20,7 @@
     "2026-04-18|Building a small automation dashboard with clear status states|Update (fullstack-web): Building a small automation dashboar",
     "2026-04-18|Short-form editing tip: hook in first 2 seconds|Update (video-editing): Short-form editing tip: hook in firs",
     "2026-12-20|Ship one small portfolio improvement: Edited hero section but did not deploy|Update (ai-ml-data): Ship one small portfolio improvement: E",
+    "2026-12-21|How GitHub Copilot Fusion picks a model, and other questions from GitHub Copilot Day|Update (ai-ml-data): How GitHub Copilot Fusion picks a model",
     "2026-12-21|No recent Done entries logged yet. Use the log to build momentum.|Update (ai-ml-data): No recent Done entries logged yet. Use",
     "2026-12-21|These are the Copilot skills GitHub employees use every day|Update (ai-ml-data): These are the Copilot skills GitHub emp",
     "2026-12-21|Update on the May 2026 GitHub security incident|Update (ai-ml-data): Update on the May 2026 GitHub security",
@@ -35,7 +36,8 @@
     "2026-12-23|v16.6.0-canary.33|Update (ai-ml-data): v16.6.0-canary.33. Grounded in public t",
     "2026-12-23|v16.6.0-canary.34|Update (ai-ml-data): v16.6.0-canary.34. Grounded in public t",
     "2026-12-24|langchain-fireworks==1.8.3|Update (ai-ml-data): langchain-fireworks==1.8.3. Grounded in",
-    "2026-12-24|langchain-openrouter==0.3.1|Update (ai-ml-data): langchain-openrouter==0.3.1. Grounded i"
+    "2026-12-24|langchain-openrouter==0.3.1|Update (ai-ml-data): langchain-openrouter==0.3.1. Grounded i",
+    "2026-12-25|v16.6.0-canary.35|Update (ai-ml-data): v16.6.0-canary.35. Grounded in public t"
   ],
   "social_action_map": {
     "ba0b9df044e4bc73": {
@@ -156,6 +158,20 @@
       "topic": "langchain-fireworks==1.8.3",
       "track": "ai-ml-data",
       "status": "Drafted"
+    },
+    "9c1476cc659597b1": {
+      "key": "2026-12-25|v16.6.0-canary.35|Update (ai-ml-data): v16.6.0-canary.35. Grounded in public t",
+      "date": "2026-12-25",
+      "topic": "v16.6.0-canary.35",
+      "track": "ai-ml-data",
+      "status": "Drafted"
+    },
+    "9173e01d1e345b58": {
+      "key": "2026-12-21|How GitHub Copilot Fusion picks a model, and other questions from GitHub Copilot Day|Update (ai-ml-data): How GitHub Copilot Fusion picks a model",
+      "date": "2026-12-21",
+      "topic": "How GitHub Copilot Fusion picks a model, and other questions from GitHub Copilot Day",
+      "track": "ai-ml-data",
+      "status": "DraftedInBuffer"
     }
   },
   "job_action_map": {

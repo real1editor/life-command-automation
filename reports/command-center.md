@@ -1,12 +1,12 @@
 # Command Center
 
 <!-- COMMAND_CENTER:START -->
-## Daily Command Brief (2026-12-24)
+## Daily Command Brief (2026-12-25)
 
 Use this file as the first read for Gemini Live voice sessions.
 
 ### Focus
-- Latest report: `focus-2026-12-24.md`
+- Latest report: `focus-2026-12-25.md`
 - #1 Priority: Resume: Focus check-in #1 priority (focus) - do the next 5-minute step.
 - Next 5-minute step: Set a 25-minute timer and do only the first tiny step of #1 Priority.
 - Activity status counts: Done=3, Missed=1, Partial=2

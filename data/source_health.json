@@ -1,0 +1,81 @@
+{
+  "updated_at": "2026-12-26T07:51:47.929955+00:00",
+  "counts": {
+    "ok": 14,
+    "empty": 0,
+    "auth_err": 0,
+    "parse_err": 0
+  },
+  "sources": [
+    {
+      "id": "imap",
+      "status": "ok",
+      "items": 0
+    },
+    {
+      "id": "wwr-programming-rss",
+      "status": "ok",
+      "items": 25
+    },
+    {
+      "id": "tg-melaman1388138",
+      "status": "ok",
+      "items": 14
+    },
+    {
+      "id": "tg-geezjobs_ethiopia",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-bellanawit",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-fanajobs",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-Ethojobvacancy",
+      "status": "ok",
+      "items": 4
+    },
+    {
+      "id": "tg-vacancy3",
+      "status": "ok",
+      "items": 6
+    },
+    {
+      "id": "tg-WeDrream",
+      "status": "ok",
+      "items": 13
+    },
+    {
+      "id": "tg-gwejobs",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-Kall_Amen",
+      "status": "ok",
+      "items": 14
+    },
+    {
+      "id": "tg-Lominfree",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-remotejobshg",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-HalalDigitalNetwork",
+      "status": "ok",
+      "items": 15
+    }
+  ]
+}

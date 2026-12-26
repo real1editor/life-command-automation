@@ -1,13 +1,5 @@
 [
   {
-    "id": "57",
-    "from": "\"Harvard Online\"",
-    "subject": "Lead with purpose in 2027: Explore Adaptive Leadership & Climate Leadership",
-    "snippet": "Harvard Online Lead through complexity and drive lasting change in 2027. The most pressing challenges facing organizations and communities today rarely have simple, technical fixes. Leading effectively in uncertain times requires the ability to navigate competing values, align diverse stakeholders, ",
-    "suggested_action": "",
-    "received_at": "Fri, 18 Dec 2026 13:41:09 -0600"
-  },
-  {
     "id": "58",
     "from": "Quora Suggested Spaces",
     "subject": "‎HARD TRUTH ABOUT MONEY",
@@ -337,6 +329,16 @@
     "suggested_action": "",
     "received_at": "Fri, 25 Dec 2026 12:36:07 +0000 (UTC)",
     "bucket": "MONEY_CLIENT",
+    "urgent": true
+  },
+  {
+    "id": "217",
+    "from": "ChatGPT",
+    "subject": "ChatGPT can help you plan your next career move",
+    "snippet": "Turn your career goals into a skill map. See what to build next Share the kind of role you want, then create a skill map and next-step plan. Create your plan See your strengths, gaps and a next step you can talk through and refine. Explore your next career step Compare the work in two roles Build a ",
+    "suggested_action": "",
+    "received_at": "Sat, 26 Dec 2026 06:16:09 +0000 (UTC)",
+    "bucket": "INTERVIEW_INVITE",
     "urgent": true
   }
 ]

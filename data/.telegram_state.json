@@ -1,17 +1,19 @@
 {
-  "last_digest_hash": "7c2f3e1ec8421c04ec95b169931b65b57e6ce1a697c4a614dec590f07d8965a1",
-  "last_digest_sent_at": "2026-12-25T14:09:38.444879+00:00",
+  "last_digest_hash": "75277b67d454c9bee1451f820ed8b1e03ad0a042a307cc5ea0b17bac1bbb63ff",
+  "last_digest_sent_at": "2026-12-25T20:47:24.285053+00:00",
   "alerted_jobs": [
     "http://www.youtube.com/watch?v=FqrjCdVR_XQ&feature=em-lbrm",
     "https://t.me/one_jobs/23777",
     "https://t.me/one_jobs/24203",
     "https://weworkremotely.com/remote-jobs/cockroach-labs-member-of-technical-staff-storage",
     "https://weworkremotely.com/remote-jobs/descript-software-engineer-product",
+    "https://weworkremotely.com/remote-jobs/oscilar-engineering-manager-ai-agents-agent-platform-llms-evals",
     "https://weworkremotely.com/remote-jobs/proxify-ab-senior-fullstack-developer-react-js-node-js-6",
     "https://weworkremotely.com/remote-jobs/volga-partners-transcriptionist-reviewer-telugu-freelance",
     "url:https://t.me/one_jobs/23777",
     "url:https://t.me/one_jobs/24203",
     "url:https://weworkremotely.com/remote-jobs/descript-software-engineer-product",
+    "url:https://weworkremotely.com/remote-jobs/oscilar-engineering-manager-ai-agents-agent-platform-llms-evals",
     "url:https://weworkremotely.com/remote-jobs/proxify-ab-senior-fullstack-developer-react-js-node-js-6",
     "url:https://weworkremotely.com/remote-jobs/volga-partners-transcriptionist-reviewer-telugu-freelance"
   ],
@@ -37,6 +39,7 @@
     "2026-12-23|v16.6.0-canary.34|Update (ai-ml-data): v16.6.0-canary.34. Grounded in public t",
     "2026-12-24|langchain-fireworks==1.8.3|Update (ai-ml-data): langchain-fireworks==1.8.3. Grounded in",
     "2026-12-24|langchain-openrouter==0.3.1|Update (ai-ml-data): langchain-openrouter==0.3.1. Grounded i",
+    "2026-12-25|langchain-core==1.9.6|📡 langchain-core==1.9.6\nBuilder takeaway: Pin a small eval s",
     "2026-12-25|v16.6.0-canary.35|Update (ai-ml-data): v16.6.0-canary.35. Grounded in public t"
   ],
   "social_action_map": {
@@ -172,6 +175,13 @@
       "topic": "How GitHub Copilot Fusion picks a model, and other questions from GitHub Copilot Day",
       "track": "ai-ml-data",
       "status": "DraftedInBuffer"
+    },
+    "28d6f02a51709271": {
+      "key": "2026-12-25|langchain-core==1.9.6|📡 langchain-core==1.9.6\nBuilder takeaway: Pin a small eval s",
+      "date": "2026-12-25",
+      "topic": "langchain-core==1.9.6",
+      "track": "ai-ml-data",
+      "status": "Drafted"
     }
   },
   "job_action_map": {
@@ -228,11 +238,19 @@
       "title": "Volga Partners: Transcriptionist Reviewer - Telugu (Freelance)",
       "platform": "WeWorkRemotely",
       "track": "python-automation"
+    },
+    "331bae8cf15a6505": {
+      "key": "url:https://weworkremotely.com/remote-jobs/oscilar-engineering-manager-ai-agents-agent-platform-llms-evals",
+      "legacy_key": "https://weworkremotely.com/remote-jobs/oscilar-engineering-manager-ai-agents-agent-platform-llms-evals",
+      "url": "https://weworkremotely.com/remote-jobs/oscilar-engineering-manager-ai-agents-agent-platform-llms-evals",
+      "title": "Oscilar: Engineering Manager - AI Agents (Agent Platform, LLMs, Evals)",
+      "platform": "WeWorkRemotely",
+      "track": "ai-ml-data"
     }
   },
   "overnight_jobs": [],
-  "last_morning_date": "2026-12-25",
-  "last_morning_sent_at": "2026-12-25T02:01:31.815740+00:00",
+  "last_morning_date": "2026-12-26",
+  "last_morning_sent_at": "2026-12-26T02:01:30.729822+00:00",
   "alerted_gmail": [
     "1adfb7431475aff5",
     "23e9f109c54af080",
@@ -240,6 +258,7 @@
     "82f3ebc9029856d6",
     "913cc6bfafee05b7",
     "c0231b75f3898f8a",
+    "cb1e0af19f76a2d1",
     "d067f9b5392d58f7",
     "ef7a324570ae731b"
   ],
@@ -264,5 +283,8 @@
     "focus:done:25ecb07ab61b3d74",
     "social:approve:bc33edfec794c479"
   ],
-  "flash_alerted_jobs": []
+  "flash_alerted_jobs": [],
+  "focus_sent": {
+    "2026-12-26|night": true
+  }
 }

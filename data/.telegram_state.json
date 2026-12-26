@@ -294,6 +294,7 @@
   ],
   "flash_alerted_jobs": [],
   "focus_sent": {
-    "2026-12-26|night": true
+    "2026-12-26|night": true,
+    "2026-12-26|afternoon": true
   }
 }

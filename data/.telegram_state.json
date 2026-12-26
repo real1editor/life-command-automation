@@ -7,11 +7,13 @@
     "https://t.me/one_jobs/24203",
     "https://weworkremotely.com/remote-jobs/cockroach-labs-member-of-technical-staff-storage",
     "https://weworkremotely.com/remote-jobs/descript-software-engineer-product",
+    "https://weworkremotely.com/remote-jobs/oscilar-engineering-manager-ai-agents-agent-platform-llms-evals",
     "https://weworkremotely.com/remote-jobs/proxify-ab-senior-fullstack-developer-react-js-node-js-6",
     "https://weworkremotely.com/remote-jobs/volga-partners-transcriptionist-reviewer-telugu-freelance",
     "url:https://t.me/one_jobs/23777",
     "url:https://t.me/one_jobs/24203",
     "url:https://weworkremotely.com/remote-jobs/descript-software-engineer-product",
+    "url:https://weworkremotely.com/remote-jobs/oscilar-engineering-manager-ai-agents-agent-platform-llms-evals",
     "url:https://weworkremotely.com/remote-jobs/proxify-ab-senior-fullstack-developer-react-js-node-js-6",
     "url:https://weworkremotely.com/remote-jobs/volga-partners-transcriptionist-reviewer-telugu-freelance"
   ],
@@ -246,19 +248,9 @@
       "track": "ai-ml-data"
     }
   },
-  "overnight_jobs": [
-    {
-      "key": "url:https://weworkremotely.com/remote-jobs/oscilar-engineering-manager-ai-agents-agent-platform-llms-evals",
-      "item_id": "331bae8cf15a6505",
-      "title": "Oscilar: Engineering Manager - AI Agents (Agent Platform, LLMs, Evals)",
-      "url": "https://weworkremotely.com/remote-jobs/oscilar-engineering-manager-ai-agents-agent-platform-llms-evals",
-      "platform": "WeWorkRemotely",
-      "score": 7,
-      "queued_at": "2026-12-25T18:56:13.545224+00:00"
-    }
-  ],
-  "last_morning_date": "2026-12-25",
-  "last_morning_sent_at": "2026-12-25T02:01:31.815740+00:00",
+  "overnight_jobs": [],
+  "last_morning_date": "2026-12-26",
+  "last_morning_sent_at": "2026-12-26T02:01:30.729822+00:00",
   "alerted_gmail": [
     "1adfb7431475aff5",
     "23e9f109c54af080",
@@ -266,6 +258,7 @@
     "82f3ebc9029856d6",
     "913cc6bfafee05b7",
     "c0231b75f3898f8a",
+    "cb1e0af19f76a2d1",
     "d067f9b5392d58f7",
     "ef7a324570ae731b"
   ],

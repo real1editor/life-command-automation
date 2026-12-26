@@ -1,8 +1,8 @@
 {
-  "updated_at": "2026-12-25T21:17:10.368384+00:00",
+  "updated_at": "2026-12-26T02:01:29.220274+00:00",
   "counts": {
-    "ok": 14,
-    "empty": 0,
+    "ok": 12,
+    "empty": 2,
     "auth_err": 0,
     "parse_err": 0
   },
@@ -18,62 +18,62 @@
       "items": 25
     },
     {
-      "id": "tg-BeleqetJobsAmaharic",
+      "id": "tg-ethiourgentjob",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-Maroset",
+      "id": "tg-afriworkamharic",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-abrenjobs",
+      "id": "tg-freelance_ethio",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-enatjobs21",
+      "id": "tg-josad_software",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-jobhealet",
+      "id": "tg-CareerBridgeEthiopiaJobs",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-RiseRecruits",
+      "id": "tg-informationnegari",
       "status": "ok",
-      "items": 16
+      "items": 7
     },
     {
-      "id": "tg-one_jobs",
-      "status": "ok",
-      "items": 20
-    },
-    {
-      "id": "tg-ethio_job_vacancy1",
+      "id": "tg-Ethiojobshubs",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-effoyjobs",
+      "id": "tg-mikijobsmj",
+      "status": "ok",
+      "items": 19
+    },
+    {
+      "id": "tg-careerbridgeethiopiacommunity",
+      "status": "empty",
+      "items": 0
+    },
+    {
+      "id": "tg-hahujobs",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-arifjobs",
-      "status": "ok",
-      "items": 20
+      "id": "tg-hahujobsforfreshgraduates",
+      "status": "empty",
+      "items": 0
     },
     {
-      "id": "tg-HalalJobsEth",
-      "status": "ok",
-      "items": 20
-    },
-    {
-      "id": "tg-tech_revolution_world",
+      "id": "tg-findmyremote_fullstack",
       "status": "ok",
       "items": 20
     }

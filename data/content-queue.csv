@@ -173,3 +173,17 @@ Proof / source: https://github.com/langchain-ai/langchain/releases/tag/langchain
 2) Why it matters for ai-ml-data builders
 3) Practical walkthrough and example
 4) Next step + CTA",Drafted:6b23e37ab77058c040fad1ec=6b2fc27d1190b2fe840a9f1f:draft;6b23e612b77058c040faef2b=6b2fc27e1190b2fe840a9f45:draft;6b23e787b77058c040fafd20=6b2fc27e1190b2fe840a9f43:draft,DraftedInBuffer,langchain-anthropic==1.9.2: Pin a small eval set before swapping models https://github.com/langchain-ai/langchain/releases/tag/langchain-anthropic%3D%3D1.9.2,langchain-anthropic==1.9.2 - the constraint is eval coverage - test one regression slice first https://github.com/langchain-ai/langchain/releases/tag/langchain-anthropic%3D%3D1.9.2
+2026-12-26,ai-ml-data,0.17.8,https://github.com/astral-sh/ruff/releases/tag/0.17.8,"0.17.8: what changes when you look at the engineering constraint instead of the headline.
+
+In AI/ML evaluation work, the hard part is rarely the feature itself - it is keeping eval coverage and regression checks predictable as the system grows. I treat 0.17.8 as a signal to check one narrow slice of that problem before widening scope.
+
+Concrete takeaway: Write a small eval set first and check the failure mode before changing the prompt or model. That gives a reviewable artifact instead of a claim, and makes the next failure easier to reproduce. What would you verify first in your own stack?
+Reference: https://github.com/astral-sh/ruff/releases/tag/0.17.8
+#AIEngineering #SystemsEngineering #Automation","0.17.8
+One eval slice, one measurable check. https://github.com/astral-sh/ruff/releases/tag/0.17.8 #buildinpublic",60s engineering read on 0.17.8: Pin a small eval set before swapping models https://github.com/astral-sh/ruff/releases/tag/0.17.8,"0.17.8
+One eval slice, one measurable check. https://github.com/astral-sh/ruff/releases/tag/0.17.8 #buildinpublic","📡 0.17.8
+Builder takeaway: Pin a small eval set and check regression before swapping models.
+Proof / source: https://github.com/astral-sh/ruff/releases/tag/0.17.8",0.17.8: the one takeaway builders should know.,0-2s hook: 0.17.8 | 2-20s: 3 concrete takeaways grounded in this public tech update | 20-30s: one next step and follow CTA.,0.17.8 - what it means for practical ai-ml-data work.,"1) Context: 0.17.8
+2) Why it matters for ai-ml-data builders
+3) Practical walkthrough and example
+4) Next step + CTA",Drafted:6b23e37ab77058c040fad1ec=6b3016e23b7750b7ea213241:draft;6b23e612b77058c040faef2b=6b3016e3b240e18b871532c3:draft;6b23e787b77058c040fafd20=6b3016e208ffecf39e99fed8:draft,DraftedInBuffer,0.17.8: Pin a small eval set before swapping models https://github.com/astral-sh/ruff/releases/tag/0.17.8,0.17.8 - the constraint is eval coverage - test one regression slice first https://github.com/astral-sh/ruff/releases/tag/0.17.8

@@ -1,8 +1,8 @@
 {
-  "updated_at": "2026-12-26T07:51:47.929955+00:00",
+  "updated_at": "2026-12-26T10:46:11.508219+00:00",
   "counts": {
-    "ok": 14,
-    "empty": 0,
+    "ok": 13,
+    "empty": 1,
     "auth_err": 0,
     "parse_err": 0
   },
@@ -18,64 +18,64 @@
       "items": 25
     },
     {
-      "id": "tg-melaman1388138",
+      "id": "tg-tikusjobs",
       "status": "ok",
-      "items": 14
+      "items": 12
     },
     {
-      "id": "tg-geezjobs_ethiopia",
-      "status": "ok",
-      "items": 20
+      "id": "tg-infopluscallcenter",
+      "status": "empty",
+      "items": 0
     },
     {
-      "id": "tg-bellanawit",
-      "status": "ok",
-      "items": 20
-    },
-    {
-      "id": "tg-fanajobs",
-      "status": "ok",
-      "items": 20
-    },
-    {
-      "id": "tg-Ethojobvacancy",
-      "status": "ok",
-      "items": 4
-    },
-    {
-      "id": "tg-vacancy3",
-      "status": "ok",
-      "items": 6
-    },
-    {
-      "id": "tg-WeDrream",
-      "status": "ok",
-      "items": 13
-    },
-    {
-      "id": "tg-gwejobs",
-      "status": "ok",
-      "items": 20
-    },
-    {
-      "id": "tg-Kall_Amen",
-      "status": "ok",
-      "items": 14
-    },
-    {
-      "id": "tg-Lominfree",
-      "status": "ok",
-      "items": 20
-    },
-    {
-      "id": "tg-remotejobshg",
-      "status": "ok",
-      "items": 20
-    },
-    {
-      "id": "tg-HalalDigitalNetwork",
+      "id": "tg-stableonlinejob22",
       "status": "ok",
       "items": 15
+    },
+    {
+      "id": "tg-opportunityspotter",
+      "status": "ok",
+      "items": 19
+    },
+    {
+      "id": "tg-ethioo_link",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-etubersjobs",
+      "status": "ok",
+      "items": 15
+    },
+    {
+      "id": "tg-BeleqetJobsAmaharic",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-Maroset",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-abrenjobs",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-enatjobs21",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-jobhealet",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-RiseRecruits",
+      "status": "ok",
+      "items": 16
     }
   ]
 }

@@ -41,6 +41,7 @@
     "2026-12-24|langchain-openrouter==0.3.1|Update (ai-ml-data): langchain-openrouter==0.3.1. Grounded i",
     "2026-12-25|langchain-core==1.9.6|📡 langchain-core==1.9.6\nBuilder takeaway: Pin a small eval s",
     "2026-12-25|v16.6.0-canary.35|Update (ai-ml-data): v16.6.0-canary.35. Grounded in public t",
+    "2026-12-26|langchain-anthropic==1.9.2|📡 langchain-anthropic==1.9.2\nBuilder takeaway: Pin a small e",
     "2026-12-26|v16.6.0-canary.36|📡 v16.6.0-canary.36\nBuilder takeaway: Pin a small eval set a"
   ],
   "social_action_map": {
@@ -188,6 +189,13 @@
       "key": "2026-12-26|v16.6.0-canary.36|📡 v16.6.0-canary.36\nBuilder takeaway: Pin a small eval set a",
       "date": "2026-12-26",
       "topic": "v16.6.0-canary.36",
+      "track": "ai-ml-data",
+      "status": "Drafted"
+    },
+    "cb1086016d2f4d9b": {
+      "key": "2026-12-26|langchain-anthropic==1.9.2|📡 langchain-anthropic==1.9.2\nBuilder takeaway: Pin a small e",
+      "date": "2026-12-26",
+      "topic": "langchain-anthropic==1.9.2",
       "track": "ai-ml-data",
       "status": "Drafted"
     }

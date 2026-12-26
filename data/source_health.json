@@ -1,8 +1,8 @@
 {
-  "updated_at": "2026-12-26T02:01:29.220274+00:00",
+  "updated_at": "2026-12-26T07:51:47.929955+00:00",
   "counts": {
-    "ok": 12,
-    "empty": 2,
+    "ok": 14,
+    "empty": 0,
     "auth_err": 0,
     "parse_err": 0
   },
@@ -18,64 +18,64 @@
       "items": 25
     },
     {
-      "id": "tg-ethiourgentjob",
+      "id": "tg-melaman1388138",
+      "status": "ok",
+      "items": 14
+    },
+    {
+      "id": "tg-geezjobs_ethiopia",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-afriworkamharic",
+      "id": "tg-bellanawit",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-freelance_ethio",
+      "id": "tg-fanajobs",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-josad_software",
+      "id": "tg-Ethojobvacancy",
+      "status": "ok",
+      "items": 4
+    },
+    {
+      "id": "tg-vacancy3",
+      "status": "ok",
+      "items": 6
+    },
+    {
+      "id": "tg-WeDrream",
+      "status": "ok",
+      "items": 13
+    },
+    {
+      "id": "tg-gwejobs",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-CareerBridgeEthiopiaJobs",
+      "id": "tg-Kall_Amen",
+      "status": "ok",
+      "items": 14
+    },
+    {
+      "id": "tg-Lominfree",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-informationnegari",
-      "status": "ok",
-      "items": 7
-    },
-    {
-      "id": "tg-Ethiojobshubs",
+      "id": "tg-remotejobshg",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-mikijobsmj",
+      "id": "tg-HalalDigitalNetwork",
       "status": "ok",
-      "items": 19
-    },
-    {
-      "id": "tg-careerbridgeethiopiacommunity",
-      "status": "empty",
-      "items": 0
-    },
-    {
-      "id": "tg-hahujobs",
-      "status": "ok",
-      "items": 20
-    },
-    {
-      "id": "tg-hahujobsforfreshgraduates",
-      "status": "empty",
-      "items": 0
-    },
-    {
-      "id": "tg-findmyremote_fullstack",
-      "status": "ok",
-      "items": 20
+      "items": 15
     }
   ]
 }

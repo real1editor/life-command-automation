@@ -61,6 +61,17 @@ jobs:
           else
             echo "sent=false" >> "$GITHUB_OUTPUT"
           fi
+      - name: Sync Battle Plan blocks to Google Calendar (optional)
+        if: ${{ vars.GCAL_ENABLED == 'true' }}
+        continue-on-error: true
+        env:
+          GCAL_ENABLED: ${{ vars.GCAL_ENABLED || 'false' }}
+          GCAL_BATTLE_PLAN_CAL_ID: ${{ secrets.GCAL_BATTLE_PLAN_CAL_ID }}
+          GCAL_ACCESS_TOKEN: ${{ secrets.GCAL_ACCESS_TOKEN }}
+          GCAL_CLIENT_ID: ${{ secrets.GCAL_CLIENT_ID }}
+          GCAL_CLIENT_SECRET: ${{ secrets.GCAL_CLIENT_SECRET }}
+          GCAL_REFRESH_TOKEN: ${{ secrets.GCAL_REFRESH_TOKEN }}
+        run: python scripts/sync_calendar_blocks.py
       - name: Audio briefing (morning window only, first run only)
         if: ${{ steps.morning.outputs.sent == 'true' && vars.ENABLE_AUDIO_BRIEFING == 'true' }}
         continue-on-error: true

@@ -191,6 +191,35 @@ def source_health_summary_line(source_health: dict | None = None, state: dict | 
     return line
 
 
+def calendar_blocks_summary_line(today: str) -> str:
+    try:
+        import sync_calendar_blocks as scb
+        res = scb.sync_calendar_blocks(today)
+        if not res.get("enabled"):
+            return "- Calendar blocks: (disabled via GCAL_ENABLED; default anchors 06:15, 08:30, 16:00 EAT)"
+        created = res.get("created", [])
+        updated = res.get("updated", [])
+        skipped = res.get("skipped_slots", [])
+        full = res.get("calendar_full", [])
+        errors = res.get("errors", [])
+        bits = []
+        if created:
+            bits.append(f"created: {', '.join(created)}")
+        if updated:
+            bits.append(f"updated: {', '.join(updated)}")
+        if skipped:
+            bits.append(f"skipped: {', '.join(skipped)}")
+        if full:
+            bits.append(f"calendar_full: {', '.join(full)}")
+        if errors:
+            bits.append(f"errors: {len(errors)}")
+        detail = " | ".join(bits) if bits else "synced (no changes)"
+        return f"- Calendar blocks: {detail}"
+    except Exception as e:
+        warn(f"Calendar sync summary warning: {e}")
+        return "- Calendar blocks: sync warning (non-blocking; default 06:15, 08:30, 16:00 EAT)"
+
+
 def _html_escape_plain(text: str) -> str:
     return " ".join(str(text or "").split())
 
@@ -459,6 +488,7 @@ def build_morning_package(
         lines.append("- Clean slate — nothing overdue. Start today's #1 money move.")
     lines.append("")
     lines.append(source_health_summary_line(state=state))
+    lines.append(calendar_blocks_summary_line(today))
     lines.append("")
     lines.append("3) OVERNIGHT JOB + GMAIL OPPORTUNITY TRIAGE")
     ready_jobs = select_ready_jobs(job_rows, state, limit=5)

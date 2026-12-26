@@ -21,7 +21,7 @@ GOALS = ROOT / "LIFE_GOALS.md"
 COMMAND = ROOT / "reports/command-center.md"
 AUDIT = ROOT / "memory/voice-actions.jsonl"
 ACT_HEADERS = ["Date", "Area_or_Track", "Planned_Task", "Actual_Outcome", "Status (Done/Partial/Dropped/Missed)", "Energy_or_Focus_Note", "Next_Step"]
-ALLOWED_INTENTS = {"read_status", "log_activity", "update_goal", "unknown", "greeting", "help", "link"}
+ALLOWED_INTENTS = {"read_status", "log_activity", "update_goal", "read_calendar", "unknown", "greeting", "help", "link"}
 
 # Deterministic fast-path before any LLM/Gemini call. Short greetings and
 # commands must never surface as "Intent: unknown" when the LLM is unavailable
@@ -61,6 +61,9 @@ FAST_PATH_INTENTS: dict[str, tuple[str, str]] = {
         "Links: public channel @as_hakimo; repo reports/command-center.md and data/job-tracker.csv. "
         "Manual review and submission only.",
     ),
+    "calendar": ("read_calendar", "Calendar: Battle Plan blocks scheduled at 06:15, 08:30, 16:00 EAT."),
+    "calendar blocks": ("read_calendar", "Calendar: Battle Plan blocks scheduled at 06:15, 08:30, 16:00 EAT."),
+    "today calendar": ("read_calendar", "Calendar: Battle Plan blocks scheduled at 06:15, 08:30, 16:00 EAT."),
 }
 
 
@@ -84,6 +87,18 @@ def fast_path_intent(text: str) -> dict[str, Any] | None:
             cc = grounding_context()[:1400]
             if cc and cc != "(no local context available)":
                 reply = f"Status (from local state):\n{cc}"
+        except Exception:
+            pass
+    elif intent == "read_calendar":
+        try:
+            import eat_schedule as eat
+            import sync_calendar_blocks as scb
+            today = eat.eat_date()
+            res = scb.sync_calendar_blocks(today)
+            if res.get("enabled"):
+                reply = f"Today's Calendar ({today} EAT):\nDedicated Battle Plan calendar synced. Slots: 06:15, 08:30, 16:00 EAT."
+            else:
+                reply = f"Today's Calendar ({today} EAT):\nGCAL_ENABLED is off. Default Battle Plan anchors: 06:15, 08:30, 16:00 EAT."
         except Exception:
             pass
     return normalize_result({"transcript": str(text or "").strip(), "intent": intent, "reply_text": reply})

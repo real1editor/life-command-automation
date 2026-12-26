@@ -296,15 +296,46 @@ def send_voice(
     """Send a Telegram voice note via sendVoice using multipart/form-data (stdlib only).
 
     Returns False on missing token/chat/file or API error; never raises for network issues.
-    chat_id defaults to TELEGRAM_CHANNEL_ID then TELEGRAM_CHAT_ID (AI SPACE channel use).
+    For the Morning Command Package audio briefing, chat_id is pinned to TELEGRAM_CHAT_ID
+    (AI SPACE) only; falling back to TELEGRAM_CHANNEL_ID or TELEGRAM_HQ_CHAT_ID is
+    refused with a clear warning so the private channel is never accidentally exposed.
     Delivery is 24/7; respect_quiet_hours is accepted for backward compatibility only.
     """
     token = clean_env_value(os.getenv("TELEGRAM_BOT_TOKEN"))
-    chat_id = (
-        clean_env_value(chat_id)
-        or clean_env_value(os.getenv("TELEGRAM_CHANNEL_ID"))
-        or clean_env_value(os.getenv("TELEGRAM_CHAT_ID"))
+    # Morning Command Package audio briefing: pin target to TELEGRAM_CHAT_ID (AI SPACE)
+    # and refuse to fall back to the public channel or Social HQ.
+    # Match case-insensitively and ignore leading/trailing whitespace.
+    is_morning_briefing = (
+        caption
+        and "Morning Command Package audio briefing".lower()
+        in (caption or "").strip().lower()
     )
+    forbidden = {
+        clean_env_value(os.getenv("TELEGRAM_CHANNEL_ID")),
+        clean_env_value(os.getenv("TELEGRAM_HQ_CHAT_ID")),
+    }
+    if is_morning_briefing:
+        enforced = clean_env_value(os.getenv("TELEGRAM_CHAT_ID"))
+        if not enforced:
+            warn(
+                "Morning audio briefing aborted: TELEGRAM_CHAT_ID not set; "
+                "refusing to send to TELEGRAM_CHANNEL_ID or TELEGRAM_HQ_CHAT_ID."
+            )
+            return False
+        if enforced in forbidden:
+            warn(
+                f"Morning audio briefing aborted: TELEGRAM_CHAT_ID {enforced} "
+                f"matches forbidden chat_id; refusing to send."
+            )
+            return False
+        chat_id = enforced
+    else:
+        # Original fallback order for non‑briefing usage.
+        chat_id = (
+            clean_env_value(chat_id)
+            or clean_env_value(os.getenv("TELEGRAM_CHANNEL_ID"))
+            or clean_env_value(os.getenv("TELEGRAM_CHAT_ID"))
+        )
     path = Path(audio_path)
     if not token or not chat_id:
         warn("TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID not set. Skipping voice send.")

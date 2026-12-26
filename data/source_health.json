@@ -1,8 +1,8 @@
 {
-  "updated_at": "2026-12-26T10:58:06.555441+00:00",
+  "updated_at": "2026-12-26T11:13:47.879749+00:00",
   "counts": {
-    "ok": 12,
-    "empty": 2,
+    "ok": 13,
+    "empty": 1,
     "auth_err": 0,
     "parse_err": 0
   },
@@ -18,64 +18,64 @@
       "items": 25
     },
     {
-      "id": "tg-Ethiojobshubs",
+      "id": "tg-WeDrream",
+      "status": "ok",
+      "items": 13
+    },
+    {
+      "id": "tg-gwejobs",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-mikijobsmj",
-      "status": "ok",
-      "items": 19
-    },
-    {
-      "id": "tg-careerbridgeethiopiacommunity",
-      "status": "empty",
-      "items": 0
-    },
-    {
-      "id": "tg-hahujobs",
-      "status": "ok",
-      "items": 20
-    },
-    {
-      "id": "tg-hahujobsforfreshgraduates",
-      "status": "empty",
-      "items": 0
-    },
-    {
-      "id": "tg-findmyremote_fullstack",
-      "status": "ok",
-      "items": 20
-    },
-    {
-      "id": "tg-melaman1388138",
+      "id": "tg-Kall_Amen",
       "status": "ok",
       "items": 14
     },
     {
-      "id": "tg-geezjobs_ethiopia",
+      "id": "tg-Lominfree",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-bellanawit",
+      "id": "tg-remotejobshg",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-fanajobs",
+      "id": "tg-HalalDigitalNetwork",
+      "status": "ok",
+      "items": 15
+    },
+    {
+      "id": "tg-tikusjobs",
+      "status": "ok",
+      "items": 12
+    },
+    {
+      "id": "tg-infopluscallcenter",
+      "status": "empty",
+      "items": 0
+    },
+    {
+      "id": "tg-stableonlinejob22",
+      "status": "ok",
+      "items": 15
+    },
+    {
+      "id": "tg-opportunityspotter",
+      "status": "ok",
+      "items": 19
+    },
+    {
+      "id": "tg-ethioo_link",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-Ethojobvacancy",
+      "id": "tg-etubersjobs",
       "status": "ok",
-      "items": 4
-    },
-    {
-      "id": "tg-vacancy3",
-      "status": "ok",
-      "items": 6
+      "items": 15
     }
   ]
 }

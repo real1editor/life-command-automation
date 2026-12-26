@@ -1,6 +1,6 @@
 {
-  "last_digest_hash": "75277b67d454c9bee1451f820ed8b1e03ad0a042a307cc5ea0b17bac1bbb63ff",
-  "last_digest_sent_at": "2026-12-25T20:47:24.285053+00:00",
+  "last_digest_hash": "0236060422532132f1d055ef74216ff5fd190717bb1fd8aa94b50349dbfbebcd",
+  "last_digest_sent_at": "2026-12-26T10:54:17.441896+00:00",
   "alerted_jobs": [
     "http://www.youtube.com/watch?v=FqrjCdVR_XQ&feature=em-lbrm",
     "https://t.me/one_jobs/23777",
@@ -40,7 +40,8 @@
     "2026-12-24|langchain-fireworks==1.8.3|Update (ai-ml-data): langchain-fireworks==1.8.3. Grounded in",
     "2026-12-24|langchain-openrouter==0.3.1|Update (ai-ml-data): langchain-openrouter==0.3.1. Grounded i",
     "2026-12-25|langchain-core==1.9.6|📡 langchain-core==1.9.6\nBuilder takeaway: Pin a small eval s",
-    "2026-12-25|v16.6.0-canary.35|Update (ai-ml-data): v16.6.0-canary.35. Grounded in public t"
+    "2026-12-25|v16.6.0-canary.35|Update (ai-ml-data): v16.6.0-canary.35. Grounded in public t",
+    "2026-12-26|v16.6.0-canary.36|📡 v16.6.0-canary.36\nBuilder takeaway: Pin a small eval set a"
   ],
   "social_action_map": {
     "ba0b9df044e4bc73": {
@@ -180,6 +181,13 @@
       "key": "2026-12-25|langchain-core==1.9.6|📡 langchain-core==1.9.6\nBuilder takeaway: Pin a small eval s",
       "date": "2026-12-25",
       "topic": "langchain-core==1.9.6",
+      "track": "ai-ml-data",
+      "status": "Drafted"
+    },
+    "019083f2fc516d37": {
+      "key": "2026-12-26|v16.6.0-canary.36|📡 v16.6.0-canary.36\nBuilder takeaway: Pin a small eval set a",
+      "date": "2026-12-26",
+      "topic": "v16.6.0-canary.36",
       "track": "ai-ml-data",
       "status": "Drafted"
     }

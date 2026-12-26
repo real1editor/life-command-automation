@@ -145,3 +145,17 @@ Proof / source: https://github.com/langchain-ai/langchain/releases/tag/langchain
 2) Why it matters for ai-ml-data builders
 3) Practical walkthrough and example
 4) Next step + CTA",Drafted:6b23e37ab77058c040fad1ec=6b2ed65d20526577bb7e6f35:draft;6b23e612b77058c040faef2b=6b2ed65d3b7750b7eab34292:draft;6b23e787b77058c040fafd20=6b2ed65d6a8dfd2bf7ed9679:draft,DraftedInBuffer,langchain-core==1.9.6: Pin a small eval set before swapping models https://github.com/langchain-ai/langchain/releases/tag/langchain-core%3D%3D1.9.6,langchain-core==1.9.6 - the constraint is eval coverage - test one regression slice first https://github.com/langchain-ai/langchain/releases/tag/langchain-core%3D%3D1.9.6
+2026-12-26,ai-ml-data,v16.6.0-canary.36,https://github.com/vercel/next.js/releases/tag/v16.6.0-canary.36,"v16.6.0-canary.36: what changes when you look at the engineering constraint instead of the headline.
+
+In AI/ML evaluation work, the hard part is rarely the feature itself - it is keeping eval coverage and regression checks predictable as the system grows. I treat v16.6.0-canary.36 as a signal to check one narrow slice of that problem before widening scope.
+
+Concrete takeaway: Write a small eval set first and check the failure mode before changing the prompt or model. That gives a reviewable artifact instead of a claim, and makes the next failure easier to reproduce. What would you verify first in your own stack?
+Reference: https://github.com/vercel/next.js/releases/tag/v16.6.0-canary.36
+#AIEngineering #SystemsEngineering #Automation","v16.6.0-canary.36
+One eval slice, one measurable check. https://github.com/vercel/next.js/releases/tag/v16.6.0-canary.36 #buildinpublic",60s engineering read on v16.6.0-canary.36: Pin a small eval set before swapping models https://github.com/vercel/next.js/releases/tag/v16.6.0-canary.36,"v16.6.0-canary.36
+One eval slice, one measurable check. https://github.com/vercel/next.js/releases/tag/v16.6.0-canary.36 #buildinpublic","📡 v16.6.0-canary.36
+Builder takeaway: Pin a small eval set and check regression before swapping models.
+Proof / source: https://github.com/vercel/next.js/releases/tag/v16.6.0-canary.36",v16.6.0-canary.36: the one takeaway builders should know.,0-2s hook: v16.6.0-canary.36 | 2-20s: 3 concrete takeaways grounded in this public tech update | 20-30s: one next step and follow CTA.,v16.6.0-canary.36 - what it means for practical ai-ml-data work.,"1) Context: v16.6.0-canary.36
+2) Why it matters for ai-ml-data builders
+3) Practical walkthrough and example
+4) Next step + CTA",Drafted:6b23e37ab77058c040fad1ec=6b2f9cda3b7750b7eaf30587:draft;6b23e612b77058c040faef2b=6b2f9cda20526577bbbecc45:draft;6b23e787b77058c040fafd20=6b2f9cda6a8dfd2bf72d17e8:draft,DraftedInBuffer,v16.6.0-canary.36: Pin a small eval set before swapping models https://github.com/vercel/next.js/releases/tag/v16.6.0-canary.36,v16.6.0-canary.36 - the constraint is eval coverage - test one regression slice first https://github.com/vercel/next.js/releases/tag/v16.6.0-canary.36

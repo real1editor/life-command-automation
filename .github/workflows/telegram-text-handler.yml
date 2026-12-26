@@ -31,6 +31,18 @@ jobs:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       VOICE_ENABLE_WRITES: ${{ vars.VOICE_ENABLE_WRITES || 'false' }}
+      GCAL_ENABLED: ${{ vars.GCAL_ENABLED || 'false' }}
+      GCAL_BATTLE_PLAN_CAL_ID: ${{ secrets.GCAL_BATTLE_PLAN_CAL_ID }}
+      GCAL_BUSY_CAL_IDS: ${{ secrets.GCAL_BUSY_CAL_IDS }}
+      GCAL_ACCESS_TOKEN: ${{ secrets.GCAL_ACCESS_TOKEN }}
+      GCAL_CLIENT_ID: ${{ secrets.GCAL_CLIENT_ID }}
+      GCAL_CLIENT_SECRET: ${{ secrets.GCAL_CLIENT_SECRET }}
+      GCAL_REFRESH_TOKEN: ${{ secrets.GCAL_REFRESH_TOKEN }}
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+      GOOGLE_ACCESS_TOKEN: ${{ secrets.GOOGLE_ACCESS_TOKEN }}
+      GOOGLE_CALENDAR_ACCESS_TOKEN: ${{ secrets.GOOGLE_CALENDAR_ACCESS_TOKEN }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4

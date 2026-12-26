@@ -264,6 +264,8 @@ class CalendarBlocksTests(unittest.TestCase):
         text = (ROOT / ".github/workflows/morning-command.yml").read_text(encoding="utf-8")
         self.assertIn("scripts/sync_calendar_blocks.py", text)
         self.assertIn("GCAL_BATTLE_PLAN_CAL_ID", text)
+        self.assertIn("GCAL_BUSY_CAL_IDS", text)
+        self.assertIn("GOOGLE_CLIENT_ID", text)
         self.assertIn("vars.GCAL_ENABLED", text)
         self.assertIn("continue-on-error: true", text)
 

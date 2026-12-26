@@ -118,6 +118,34 @@ class WorkflowTests(unittest.TestCase):
                 self.assertIn("pip install -r requirements.txt", text)
                 self.assertIn("scripts/handle_telegram_voice.py", text)
 
+    def test_telegram_handlers_wire_google_calendar_env(self):
+        for name in ("telegram-voice-handler.yml", "telegram-text-handler.yml"):
+            text = (WORKFLOWS / name).read_text(encoding="utf-8")
+            with self.subTest(workflow=name):
+                for needle in (
+                    "GCAL_ENABLED",
+                    "vars.GCAL_ENABLED",
+                    "GCAL_BATTLE_PLAN_CAL_ID",
+                    "secrets.GCAL_BATTLE_PLAN_CAL_ID",
+                    "GCAL_BUSY_CAL_IDS",
+                    "secrets.GCAL_BUSY_CAL_IDS",
+                    "GCAL_ACCESS_TOKEN",
+                    "secrets.GCAL_ACCESS_TOKEN",
+                    "GCAL_CLIENT_ID",
+                    "secrets.GCAL_CLIENT_ID",
+                    "GCAL_CLIENT_SECRET",
+                    "secrets.GCAL_CLIENT_SECRET",
+                    "GCAL_REFRESH_TOKEN",
+                    "secrets.GCAL_REFRESH_TOKEN",
+                    "GOOGLE_CLIENT_ID",
+                    "secrets.GOOGLE_CLIENT_ID",
+                    "GOOGLE_CLIENT_SECRET",
+                    "secrets.GOOGLE_CLIENT_SECRET",
+                    "GOOGLE_REFRESH_TOKEN",
+                    "secrets.GOOGLE_REFRESH_TOKEN",
+                ):
+                    self.assertIn(needle, text)
+
 
 if __name__ == "__main__":
     unittest.main()

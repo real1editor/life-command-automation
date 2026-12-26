@@ -94,13 +94,36 @@ def fast_path_intent(text: str) -> dict[str, Any] | None:
             import eat_schedule as eat
             import sync_calendar_blocks as scb
             today = eat.eat_date()
-            res = scb.sync_calendar_blocks(today)
-            if res.get("enabled"):
-                reply = f"Today's Calendar ({today} EAT):\nDedicated Battle Plan calendar synced. Slots: 06:15, 08:30, 16:00 EAT."
+            if not scb.env_truthy("GCAL_ENABLED"):
+                reply = (
+                    f"Today's Calendar ({today} EAT):\n"
+                    "GCAL_ENABLED is off. Default Battle Plan anchors: 06:15, 08:30, 16:00 EAT."
+                )
             else:
-                reply = f"Today's Calendar ({today} EAT):\nGCAL_ENABLED is off. Default Battle Plan anchors: 06:15, 08:30, 16:00 EAT."
-        except Exception:
-            pass
+                res = scb.list_battle_plan_events(today)
+                errors = res.get("errors") or []
+                events = res.get("events") or []
+                header = f"Today's Calendar ({today} EAT) — {scb.BATTLE_PLAN_CALENDAR_NAME}:"
+                if errors:
+                    detail = "; ".join(str(e) for e in errors[:2])
+                    reply = f"{header}\nCould not read calendar: {detail}"
+                elif events:
+                    lines = [header]
+                    for ev in events[:20]:
+                        start = str(ev.get("start") or "").strip()
+                        end = str(ev.get("end") or "").strip()
+                        if ev.get("all_day"):
+                            when = "All day"
+                        elif start and end:
+                            when = f"{start}-{end}"
+                        else:
+                            when = start or "All day"
+                        lines.append(f"• {when} {str(ev.get('summary') or '(no title)').strip()}")
+                    reply = "\n".join(lines)
+                else:
+                    reply = f"{header}\nNo events scheduled."
+        except Exception as e:
+            warn(f"Calendar query failed: {type(e).__name__}: {str(e)[:200]}")
     return normalize_result({"transcript": str(text or "").strip(), "intent": intent, "reply_text": reply})
 
 

@@ -40,6 +40,18 @@ ACCESS_TOKEN_ENVS = (
     "GOOGLE_CALENDAR_ACCESS_TOKEN",
     "GOOGLE_ACCESS_TOKEN",
     "GCAL_TOKEN",
+    "GOOGLE_OAUTH_ACCESS_TOKEN",
+)
+CLIENT_ID_ENVS = ("GCAL_CLIENT_ID", "GOOGLE_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_ID")
+CLIENT_SECRET_ENVS = (
+    "GCAL_CLIENT_SECRET",
+    "GOOGLE_CLIENT_SECRET",
+    "GOOGLE_OAUTH_CLIENT_SECRET",
+)
+REFRESH_TOKEN_ENVS = (
+    "GCAL_REFRESH_TOKEN",
+    "GOOGLE_REFRESH_TOKEN",
+    "GOOGLE_OAUTH_REFRESH_TOKEN",
 )
 
 TIMEZONE_NAME = "Africa/Addis_Ababa"
@@ -118,6 +130,76 @@ def env_truthy(name: str, default: bool = False) -> bool:
     if raw is None or not str(raw).strip():
         return default
     return clean_env_value(raw).lower() in TRUTHY
+
+
+def _first_env(names: tuple[str, ...]) -> str:
+    for name in names:
+        value = clean_env_value(os.getenv(name))
+        if value:
+            return value
+    return ""
+
+
+DOTENV_PATH = ROOT / ".env"
+
+
+def load_dotenv(path: Path | str | None = None, *, override: bool = False) -> dict[str, str]:
+    """Load KEY=VALUE pairs from a local .env file into os.environ (stdlib only).
+
+    Existing non-empty os.environ entries always win unless override=True, so
+    GitHub Actions secrets/variables and explicit shell exports are never
+    shadowed by a developer's local .env file.
+    """
+    env_path = Path(path) if path is not None else DOTENV_PATH
+    loaded: dict[str, str] = {}
+    try:
+        if not env_path.exists():
+            return loaded
+        raw_text = env_path.read_text(encoding="utf-8", errors="replace")
+    except Exception as e:
+        warn(f"Could not read .env file {env_path}: {e}")
+        return loaded
+
+    for raw_line in raw_text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.lower().startswith("export "):
+            line = line[7:].strip()
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):
+            continue
+        value = value.strip()
+        if value and value[0] in {"'", '"'}:
+            quote = value[0]
+            end = value.find(quote, 1)
+            if end != -1:
+                value = value[1:end]
+                if quote == '"':
+                    value = (
+                        value.replace("\\n", "\n")
+                        .replace("\\r", "\r")
+                        .replace("\\t", "\t")
+                        .replace('\\"', '"')
+                        .replace("\\\\", "\\")
+                    )
+            else:
+                value = value[1:]
+        else:
+            # Strip an unquoted trailing inline comment ("KEY=value # note").
+            value = re.sub(r"\s+#.*$", "", value).strip()
+        loaded[key] = value
+        if override or not clean_env_value(os.environ.get(key)):
+            os.environ[key] = value
+    return loaded
+
+
+# Local developer convenience: pick up .env vars (e.g. Google OAuth/Calendar
+# credentials) that are not already provided by the shell or GitHub Actions.
+load_dotenv()
 
 
 # ---------------------------------------------------------------------------
@@ -497,13 +579,9 @@ def resolve_access_token() -> str:
         token = clean_env_value(os.getenv(name))
         if token:
             return token
-    client_id = clean_env_value(os.getenv("GCAL_CLIENT_ID") or os.getenv("GOOGLE_CLIENT_ID"))
-    client_secret = clean_env_value(
-        os.getenv("GCAL_CLIENT_SECRET") or os.getenv("GOOGLE_CLIENT_SECRET")
-    )
-    refresh_token = clean_env_value(
-        os.getenv("GCAL_REFRESH_TOKEN") or os.getenv("GOOGLE_REFRESH_TOKEN")
-    )
+    client_id = _first_env(CLIENT_ID_ENVS)
+    client_secret = _first_env(CLIENT_SECRET_ENVS)
+    refresh_token = _first_env(REFRESH_TOKEN_ENVS)
     if client_id and client_secret and refresh_token:
         data = urllib.parse.urlencode(
             {
@@ -758,6 +836,138 @@ def resolve_battle_plan_calendar_id(calendar_id: str | None = None) -> tuple[str
     if forbidden and cal.lower() == forbidden.lower():
         return "", "refusing to touch the primary calendar"
     return cal, ""
+
+
+# ---------------------------------------------------------------------------
+# Live read-only calendar query (used by /calendar in handle_telegram_voice.py)
+# ---------------------------------------------------------------------------
+
+BATTLE_PLAN_CALENDAR_NAME = "Life Command — Battle Plan"
+
+
+def _event_time_label(value: object, time_format: str = "%H:%M") -> str:
+    if not isinstance(value, dict):
+        return ""
+    dt = value.get("dateTime")
+    if dt:
+        try:
+            parsed = datetime.fromisoformat(str(dt).replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            return parsed.astimezone(eat.EAT).strftime(time_format)
+        except Exception:
+            text_dt = str(dt)
+            return text_dt[11:16] if len(text_dt) >= 16 else text_dt
+    date_val = value.get("date")
+    if date_val:
+        return str(date_val)[:10]
+    return ""
+
+
+def list_battle_plan_events(
+    plan_date: str | None = None,
+    *,
+    now: datetime | None = None,
+    calendar_id: str | None = None,
+    access_token: str | None = None,
+) -> dict:
+    """List live events for one EAT date from the dedicated Battle Plan calendar.
+
+    Read-only: never creates, updates, or deletes events. Returns
+    {"enabled": bool, "plan_date": str, "calendar_id": str, "events": [...],
+    "errors": [...]}. Each event has id, summary, start, end, location, status,
+    all_day, and start_iso/end_iso (original API values preserved).
+    """
+    summary = {
+        "enabled": False,
+        "plan_date": plan_date or eat.eat_date(now),
+        "calendar_id": "",
+        "events": [],
+        "errors": [],
+    }
+    is_enabled = env_truthy(ENABLED_ENV, default=False)
+    summary["enabled"] = is_enabled
+    if not is_enabled:
+        log("GCAL_ENABLED is off/unset; skipping live calendar query.")
+        return summary
+
+    if plan_date is None:
+        plan_date = eat.eat_date(now)
+    elif not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(plan_date)):
+        summary["errors"].append(f"invalid plan_date: {plan_date!r}")
+        return summary
+    else:
+        try:
+            datetime.strptime(plan_date, "%Y-%m-%d")
+        except ValueError:
+            summary["errors"].append(f"invalid plan_date: {plan_date!r}")
+            return summary
+    summary["plan_date"] = plan_date
+
+    cal_id, cal_error = resolve_battle_plan_calendar_id(calendar_id)
+    if cal_error:
+        warn(cal_error)
+        summary["errors"].append(cal_error)
+        return summary
+    summary["calendar_id"] = cal_id
+
+    token = clean_env_value(access_token) if access_token is not None else resolve_access_token()
+    if not token:
+        warn("No Google access token configured; issuing unauthenticated calendar query (will fail unless mocked).")
+
+    day_start = plan_datetime(plan_date, "00:00")
+    day_end = day_start + timedelta(days=1)
+    params_base = [
+        ("timeMin", day_start.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")),
+        ("timeMax", day_end.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")),
+        ("timeZone", TIMEZONE_NAME),
+        ("singleEvents", "true"),
+        ("orderBy", "startTime"),
+        ("showDeleted", "false"),
+        ("maxResults", "100"),
+    ]
+    endpoint = _calendar_url(cal_id, "/events")
+    events: list[dict] = []
+    page_token = ""
+    try:
+        for _ in range(10):
+            params = list(params_base)
+            if page_token:
+                params.append(("pageToken", page_token))
+            url = endpoint + "?" + urllib.parse.urlencode(params)
+            body = _request_json("GET", url, token=token)
+            page_items = body.get("items") if isinstance(body.get("items"), list) else []
+            for ev in page_items:
+                if not isinstance(ev, dict):
+                    continue
+                if str(ev.get("status") or "").strip().lower() == "cancelled":
+                    continue
+                start_raw = ev.get("start") if isinstance(ev.get("start"), dict) else {}
+                end_raw = ev.get("end") if isinstance(ev.get("end"), dict) else {}
+                all_day = bool(start_raw.get("date") and not start_raw.get("dateTime"))
+                events.append(
+                    {
+                        "id": str(ev.get("id") or ""),
+                        "summary": str(ev.get("summary") or "(no title)").strip() or "(no title)",
+                        "start": _event_time_label(start_raw),
+                        "end": _event_time_label(end_raw),
+                        "start_iso": str(start_raw.get("dateTime") or start_raw.get("date") or ""),
+                        "end_iso": str(end_raw.get("dateTime") or end_raw.get("date") or ""),
+                        "all_day": all_day,
+                        "location": str(ev.get("location") or "").strip(),
+                        "status": str(ev.get("status") or "confirmed").strip().lower(),
+                    }
+                )
+            page_token = str(body.get("nextPageToken") or "").strip()
+            if not page_token:
+                break
+    except CalendarAPIError as e:
+        warn(f"Could not list Battle Plan calendar events: {e}")
+        summary["errors"].append(str(e))
+        return summary
+
+    summary["events"] = events
+    return summary
 
 
 # ---------------------------------------------------------------------------

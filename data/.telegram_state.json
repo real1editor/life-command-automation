@@ -1,6 +1,6 @@
 {
-  "last_digest_hash": "0236060422532132f1d055ef74216ff5fd190717bb1fd8aa94b50349dbfbebcd",
-  "last_digest_sent_at": "2026-12-26T10:54:17.441896+00:00",
+  "last_digest_hash": "0aa5e542d943c98b4b7f2a71755f78336d73490541f2994094a5e7f07cdd6d52",
+  "last_digest_sent_at": "2026-12-27T13:46:57.144052+00:00",
   "alerted_jobs": [
     "http://www.youtube.com/watch?v=FqrjCdVR_XQ&feature=em-lbrm",
     "https://t.me/one_jobs/23777",
@@ -43,7 +43,8 @@
     "2026-12-25|v16.6.0-canary.35|Update (ai-ml-data): v16.6.0-canary.35. Grounded in public t",
     "2026-12-26|0.17.8|📡 0.17.8\nBuilder takeaway: Pin a small eval set and check re",
     "2026-12-26|langchain-anthropic==1.9.2|📡 langchain-anthropic==1.9.2\nBuilder takeaway: Pin a small e",
-    "2026-12-26|v16.6.0-canary.36|📡 v16.6.0-canary.36\nBuilder takeaway: Pin a small eval set a"
+    "2026-12-26|v16.6.0-canary.36|📡 v16.6.0-canary.36\nBuilder takeaway: Pin a small eval set a",
+    "2026-12-27|v16.6.0-canary.37|📡 v16.6.0-canary.37\nBuilder takeaway: Pin a small eval set a"
   ],
   "social_action_map": {
     "ba0b9df044e4bc73": {
@@ -206,6 +207,13 @@
       "topic": "0.17.8",
       "track": "ai-ml-data",
       "status": "Drafted"
+    },
+    "e5d4e9eb90924c96": {
+      "key": "2026-12-27|v16.6.0-canary.37|📡 v16.6.0-canary.37\nBuilder takeaway: Pin a small eval set a",
+      "date": "2026-12-27",
+      "topic": "v16.6.0-canary.37",
+      "track": "ai-ml-data",
+      "status": "Drafted"
     }
   },
   "job_action_map": {
@@ -268,6 +276,14 @@
       "legacy_key": "https://weworkremotely.com/remote-jobs/oscilar-engineering-manager-ai-agents-agent-platform-llms-evals",
       "url": "https://weworkremotely.com/remote-jobs/oscilar-engineering-manager-ai-agents-agent-platform-llms-evals",
       "title": "Oscilar: Engineering Manager - AI Agents (Agent Platform, LLMs, Evals)",
+      "platform": "WeWorkRemotely",
+      "track": "ai-ml-data"
+    },
+    "e703b5c1d596356f": {
+      "key": "url:https://weworkremotely.com/remote-jobs/glean-platform-security-engineer",
+      "legacy_key": "https://weworkremotely.com/remote-jobs/glean-platform-security-engineer",
+      "url": "https://weworkremotely.com/remote-jobs/glean-platform-security-engineer",
+      "title": "Glean: Platform Security Engineer",
       "platform": "WeWorkRemotely",
       "track": "ai-ml-data"
     }

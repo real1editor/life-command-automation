@@ -12,7 +12,10 @@ Use this file as the first read for Gemini Live voice sessions.
 - Activity status counts: Done=3, Missed=1, Partial=2
 
 ### Memory Hints
-- No weekly retro memory yet. Run `python scripts/weekly_retro.py` once to seed it.
+- Protect one 25-minute block for ai-ml-data first (highest completion signal).
+- For focus, reduce scope to a 5-minute starter and log outcome (Done/Partial/Missed).
+- No positive track signal yet; keep drafts gated to score >= 7 with real profile evidence.
+- Deprioritize/refine tracks: ai-ml-data, fullstack-web, python-automation (tighten keywords/role fit).
 
 ### Job Leads
 - 🔴 Hard Skills Lab is live now: Data Analysis Week 1‍:‍ Introduction and Python basics | Hard Skills Lab Cohort 1‍ | Other | 7/10 | Scored
@@ -20,7 +23,7 @@ Use this file as the first read for Gemini Live voice sessions.
 - 📢 COOL AI – 10 AI/ML Engineer Vacancies | Remote | Telegram | 7/10 | Drafted
 
 ### Social Queue
-- Status counts: approved=7, draftedinbuffer=20, example=1, posted=6, rewriterequested=3
+- Status counts: approved=7, draftedinbuffer=22, example=1, posted=6, rewriterequested=3
 - Active topics: No recent Done entries logged yet. Use the log to build momentum.; These are the Copilot skills GitHub employees use every day; v16.6.0-canary.28
 
 ### Recent Voice Actions

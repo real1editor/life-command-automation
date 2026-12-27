@@ -201,3 +201,17 @@ Proof / source: https://github.com/vercel/next.js/releases/tag/v16.6.0-canary.37
 2) Why it matters for ai-ml-data builders
 3) Practical walkthrough and example
 4) Next step + CTA",Drafted:6b23e37ab77058c040fad1ec=6b3116d23e18cd5004b2b65f:draft;6b23e612b77058c040faef2b=6b3116d2bdeb193644b8acef:draft;6b23e787b77058c040fafd20=6b3116d2bdeb193644b8ac5a:draft,DraftedInBuffer,v16.6.0-canary.37: Pin a small eval set before swapping models https://github.com/vercel/next.js/releases/tag/v16.6.0-canary.37,v16.6.0-canary.37 - the constraint is eval coverage - test one regression slice first https://github.com/vercel/next.js/releases/tag/v16.6.0-canary.37
+2026-12-27,ai-ml-data,langchain-core==1.9.7,https://github.com/langchain-ai/langchain/releases/tag/langchain-core%3D%3D1.9.7,"langchain-core==1.9.7: what changes when you look at the engineering constraint instead of the headline.
+
+In AI/ML evaluation work, the hard part is rarely the feature itself - it is keeping eval coverage and regression checks predictable as the system grows. I treat langchain-core==1.9.7 as a signal to check one narrow slice of that problem before widening scope.
+
+Concrete takeaway: Write a small eval set first and check the failure mode before changing the prompt or model. That gives a reviewable artifact instead of a claim, and makes the next failure easier to reproduce. What would you verify first in your own stack?
+Reference: https://github.com/langchain-ai/langchain/releases/tag/langchain-core%3D%3D1.9.7
+#AIEngineering #SystemsEngineering #Automation","langchain-core==1.9.7
+One eval slice, one measurable check. https://github.com/langchain-ai/langchain/releases/tag/langchain-core%3D%3D1.9.7 #buildinpublic",60s engineering read on langchain-core==1.9.7: Pin a small eval set before swapping models https://github.com/langchain-ai/langchain/releases/tag/langchain-core%3D%3D1.9.7,"langchain-core==1.9.7
+One eval slice, one measurable check. https://github.com/langchain-ai/langchain/releases/tag/langchain-core%3D%3D1.9.7 #buildinpublic","📡 langchain-core==1.9.7
+Builder takeaway: Pin a small eval set and check regression before swapping models with a recorded check.
+Proof / source: https://github.com/langchain-ai/langchain/releases/tag/langchain-core%3D%3D1.9.7",langchain-core==1.9.7: the one takeaway builders should know.,0-2s hook: langchain-core==1.9.7 | 2-20s: 3 concrete takeaways grounded in this public tech update | 20-30s: one next step and follow CTA.,langchain-core==1.9.7 - what it means for practical ai-ml-data work.,"1) Context: langchain-core==1.9.7
+2) Why it matters for ai-ml-data builders
+3) Practical walkthrough and example
+4) Next step + CTA",Drafted:6b23e37ab77058c040fad1ec=6b316e4b463a1e3678888b74:draft;6b23e612b77058c040faef2b=6b316e4e463a1e3678889088:draft;6b23e787b77058c040fafd20=6b316e4d7b4f623d92954775:draft,DraftedInBuffer,langchain-core==1.9.7: Pin a small eval set before swapping models https://github.com/langchain-ai/langchain/releases/tag/langchain-core%3D%3D1.9.7,langchain-core==1.9.7 - the constraint is eval coverage - test one regression slice first https://github.com/langchain-ai/langchain/releases/tag/langchain-core%3D%3D1.9.7

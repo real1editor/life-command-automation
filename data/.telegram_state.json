@@ -44,6 +44,7 @@
     "2026-12-26|0.17.8|📡 0.17.8\nBuilder takeaway: Pin a small eval set and check re",
     "2026-12-26|langchain-anthropic==1.9.2|📡 langchain-anthropic==1.9.2\nBuilder takeaway: Pin a small e",
     "2026-12-26|v16.6.0-canary.36|📡 v16.6.0-canary.36\nBuilder takeaway: Pin a small eval set a",
+    "2026-12-27|langchain-core==1.9.7|📡 langchain-core==1.9.7\nBuilder takeaway: Pin a small eval s",
     "2026-12-27|v16.6.0-canary.37|📡 v16.6.0-canary.37\nBuilder takeaway: Pin a small eval set a"
   ],
   "social_action_map": {
@@ -212,6 +213,13 @@
       "key": "2026-12-27|v16.6.0-canary.37|📡 v16.6.0-canary.37\nBuilder takeaway: Pin a small eval set a",
       "date": "2026-12-27",
       "topic": "v16.6.0-canary.37",
+      "track": "ai-ml-data",
+      "status": "Drafted"
+    },
+    "d2545ac03e87aed1": {
+      "key": "2026-12-27|langchain-core==1.9.7|📡 langchain-core==1.9.7\nBuilder takeaway: Pin a small eval s",
+      "date": "2026-12-27",
+      "topic": "langchain-core==1.9.7",
       "track": "ai-ml-data",
       "status": "Drafted"
     }

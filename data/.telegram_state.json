@@ -47,7 +47,8 @@
     "2026-12-26|langchain-anthropic==1.9.2|📡 langchain-anthropic==1.9.2\nBuilder takeaway: Pin a small e",
     "2026-12-26|v16.6.0-canary.36|📡 v16.6.0-canary.36\nBuilder takeaway: Pin a small eval set a",
     "2026-12-27|langchain-core==1.9.7|📡 langchain-core==1.9.7\nBuilder takeaway: Pin a small eval s",
-    "2026-12-27|v16.6.0-canary.37|📡 v16.6.0-canary.37\nBuilder takeaway: Pin a small eval set a"
+    "2026-12-27|v16.6.0-canary.37|📡 v16.6.0-canary.37\nBuilder takeaway: Pin a small eval set a",
+    "2026-12-28|Re-architecting GitHub’s DNS: Building a simpler, more resilient stack|📡 Re-architecting GitHub’s DNS: Building a simpler, more res"
   ],
   "social_action_map": {
     "ba0b9df044e4bc73": {
@@ -222,6 +223,13 @@
       "key": "2026-12-27|langchain-core==1.9.7|📡 langchain-core==1.9.7\nBuilder takeaway: Pin a small eval s",
       "date": "2026-12-27",
       "topic": "langchain-core==1.9.7",
+      "track": "ai-ml-data",
+      "status": "Drafted"
+    },
+    "c2a0fa64e99ec639": {
+      "key": "2026-12-28|Re-architecting GitHub’s DNS: Building a simpler, more resilient stack|📡 Re-architecting GitHub’s DNS: Building a simpler, more res",
+      "date": "2026-12-28",
+      "topic": "Re-architecting GitHub’s DNS: Building a simpler, more resilient stack",
       "track": "ai-ml-data",
       "status": "Drafted"
     }

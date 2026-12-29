@@ -9,6 +9,27 @@ from __future__ import annotations
 import html
 import re
 
+try:
+    from . import platform_routing as _routing
+except ImportError:
+    import platform_routing as _routing
+
+# Copy-only output contract helpers (also re-exported below for callers/tests).
+strip_meta_preamble = _routing.strip_meta_preamble
+strip_meta_framing = _routing.strip_meta_framing
+clean_copy_only = _routing.clean_copy_only
+sanitize_copy_only = _routing.sanitize_copy_only
+to_copy_only = _routing.to_copy_only
+enforce_copy_only = _routing.enforce_copy_only
+validate_copy_only = _routing.validate_copy_only
+reject_meta_preamble = _routing.reject_meta_preamble
+meta_preamble_reason = _routing.meta_preamble_reason
+copy_only_rejection_reason = _routing.copy_only_rejection_reason
+contains_meta_preamble = _routing.contains_meta_preamble
+is_meta_preamble = _routing.is_meta_preamble
+neutralize_gender_phrasing = _routing.neutralize_gender_phrasing
+normalize_insa_positioning = _routing.normalize_insa_positioning
+
 # Zero-width (\u200b-\u200f), BOM (\ufeff), soft hyphen, word joiner, bidi marks.
 _INVISIBLE_RE = re.compile(r"[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
@@ -82,7 +103,15 @@ def sanitize_post_text(
     s = _CONTROL_RE.sub("", s)
     s = _MOJIBAKE_RE.sub("", s)
     s = s.replace("\r\n", "\n").replace("\xa0", " ")
+    had_content = bool(s.strip())
+    # Copy-only output contract: strip meta preambles/rubrics/framework framing.
+    s = strip_meta_preamble(s)
     if reject_code:
+        if had_content and not s.strip():
+            raise ValueError("meta_preamble_rejected:empty_copy")
+        reason = meta_preamble_reason(s)
+        if reason:
+            raise ValueError(f"meta_preamble_rejected:{reason}")
         reason = code_rejection_reason(s)
         if reason:
             raise ValueError(f"code_density_rejected:{reason}")
@@ -123,3 +152,8 @@ try:
     from .formatter import CHANNEL_PROFILES, format_for_channel, normalize_channel
 except ImportError:
     from formatter import CHANNEL_PROFILES, format_for_channel, normalize_channel
+
+
+def __getattr__(name: str):
+    """Expose the canonical platform routing matrix from content_safety too."""
+    return getattr(_routing, name)

@@ -31,6 +31,11 @@ from pathlib import Path
 import content_safety as safety
 from content_safety import format_for_channel
 
+try:
+    from . import platform_routing as routing
+except ImportError:
+    import platform_routing as routing
+
 ROOT = Path(__file__).resolve().parents[1]
 SOCIAL_CHANNELS_FILE = ROOT / os.getenv("SOCIAL_CHANNELS_FILE", "data/social-channels.json")
 CONTENT_QUEUE = ROOT / os.getenv("CONTENT_QUEUE", "data/content-queue.csv")
@@ -39,6 +44,7 @@ HEADERS = [
     "Date", "Skill Track", "Topic or Certificate", "Reference URL",
     "LinkedIn Draft", "X Draft", "Threads Draft",
     "IG_TikTok Caption", "TikTok Caption", "Instagram Caption",
+    "Facebook Caption",
     "Telegram Text",
     "YouTube Shorts Hook", "YouTube Shorts Outline",
     "YouTube Long-Form Hook", "YouTube Long-Form Outline",
@@ -46,6 +52,11 @@ HEADERS = [
 ]
 
 CONTENT_HEADERS = HEADERS
+
+
+def __getattr__(name: str):
+    """Expose the canonical platform routing matrix on this module too."""
+    return getattr(routing, name)
 
 
 def log(msg: str) -> None:
@@ -229,6 +240,9 @@ def draft_from_signal(signal: dict[str, str], track: str, tone: str, ref: str) -
     angle = domain_angle(track, topic)
     link_line = f"\nReference: {link}" if link else ""
     inline_link = f" {link}" if link else ""
+    linkedin_pillars = routing.platform_emphasis("linkedin")
+    video_pillars = routing.platform_emphasis("tiktok")
+    visual_pillars = routing.platform_emphasis("instagram")
 
     # Telegram (@as_hakimo): concise, builder-first technical takeaway + proof/link,
     # at most 1 restrained emoji from the approved set.
@@ -243,7 +257,8 @@ def draft_from_signal(signal: dict[str, str], track: str, tone: str, ref: str) -
         f"{topic}: what changes when you look at the engineering constraint instead of the headline.\n\n"
         f"In {angle['domain']} work, the hard part is rarely the feature itself - it is keeping "
         f"{angle['constraint']} predictable as the system grows. I treat {topic} as a signal to "
-        f"check one narrow slice of that problem before widening scope.\n\n"
+        f"check one narrow slice of that problem before widening scope, with a lens on "
+        f"{linkedin_pillars}.\n\n"
         f"Concrete takeaway: {angle['takeaway']} That gives a reviewable artifact instead of a "
         f"claim, and makes the next failure easier to reproduce. What would you verify first in "
         f"your own stack?{link_line}\n"
@@ -254,43 +269,48 @@ def draft_from_signal(signal: dict[str, str], track: str, tone: str, ref: str) -
     threads_line = f"{topic} - {angle['threads_insight']}"
     x = (x_line[: 255 - len(inline_link)] if len(x_line) + len(inline_link) >= 260 else x_line) + inline_link
     threads = (threads_line[: 255 - len(inline_link)] if len(threads_line) + len(inline_link) >= 260 else threads_line) + inline_link
-    ig = f"{topic}\n{angle['short_takeaway']}{inline_link} #buildinpublic"
-    tiktok = f"60s engineering read on {topic}: {angle['x_insight']}{inline_link}"
-    shorts_hook = f"{topic}: the one takeaway builders should know."
+    ig = (
+        f"{topic}\n{angle['short_takeaway']} Carousel snapshot + accessible breakdown "
+        f"({visual_pillars}).{inline_link} #buildinpublic"
+    )
+    facebook = (
+        f"{topic}\n{angle['short_takeaway']} Community tech breakdown with a visual snapshot."
+        f"{inline_link} #buildinpublic"
+    )
+    tiktok = (
+        f"Skill journey: {topic}\n{angle['short_takeaway']} How I built this capability - "
+        f"quick explainer ({video_pillars}).{inline_link} #buildinpublic"
+    )
+    shorts_hook = f"{topic}: the practical takeaway from building this capability."
     shorts_outline = (
         f"0-2s hook: {topic} | 2-20s: 3 concrete takeaways grounded in this public tech update "
         f"| 20-30s: one next step and follow CTA."
     )
-    long_hook = f"{topic} - what it means for practical {track} work."
+    long_hook = f"{topic} - a practical {track} explainer from the skill journey."
     long_outline = (
         f"1) Context: {topic}\n"
-        f"2) Why it matters for {track} builders\n"
+        f"2) How this capability was built for {track} work\n"
         f"3) Practical walkthrough and example\n"
         f"4) Next step + CTA"
     )
-    def _safe(dest: str, value: str) -> str:
-        dest_l = (dest or "generic").strip().lower()
-        profile = {
-            "telegram": "telegram_public",
-            "tg": "telegram_public",
-            "linkedin": "linkedin",
-            "x": "x",
-            "threads": "threads",
-        }.get(dest_l, "buffer_draft")
+
+    def _safe(target: str, value: str) -> str:
+        profile = routing.platform_format_channel(target, "buffer_draft")
         return format_for_channel(safety.sanitize_post_text(value, reject_code=True), profile)
 
     return {
         "LinkedIn Draft": _safe("linkedin", li),
         "X Draft": _safe("x", x),
         "Threads Draft": _safe("threads", threads),
-        "IG_TikTok Caption": _safe("ig", ig),
+        "IG_TikTok Caption": _safe("tiktok", ig),
         "TikTok Caption": _safe("tiktok", tiktok),
         "Instagram Caption": _safe("instagram", ig),
-        "Telegram Text": _safe("telegram", tg),
-        "YouTube Shorts Hook": _safe("generic", shorts_hook),
-        "YouTube Shorts Outline": _safe("generic", shorts_outline),
-        "YouTube Long-Form Hook": _safe("generic", long_hook),
-        "YouTube Long-Form Outline": _safe("generic", long_outline),
+        "Facebook Caption": _safe("facebook", facebook),
+        "Telegram Text": _safe("telegram_ai_post", tg),
+        "YouTube Shorts Hook": _safe("youtube_shorts", shorts_hook),
+        "YouTube Shorts Outline": _safe("youtube_shorts", shorts_outline),
+        "YouTube Long-Form Hook": _safe("youtube_long", long_hook),
+        "YouTube Long-Form Outline": _safe("youtube_long", long_outline),
     }
 
 

@@ -46,7 +46,12 @@ from datetime import datetime, timezone, timedelta
 # stay consistent across the fetch and alert senders.
 import fetch_inputs as fi
 import eat_schedule as eat
-from content_safety import CHANNEL_PROFILES, format_for_channel, normalize_channel
+from content_safety import (
+    CHANNEL_PROFILES,
+    format_for_channel,
+    normalize_channel,
+    strip_meta_preamble,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 JOB_TRACKER = ROOT / os.getenv("JOB_TRACKER", "data/job-tracker.csv")
@@ -923,7 +928,7 @@ def _row_field(row: dict[str, str], *names: str) -> str:
 def _row_has_draft_text(row: dict[str, str]) -> bool:
     return bool(
         _row_field(row, "Telegram Text")
-        or _row_field(row, "IG_TikTok Caption", "TikTok Caption", "Instagram Caption")
+        or _row_field(row, "IG_TikTok Caption", "TikTok Caption", "Instagram Caption", "Facebook Caption")
         or _row_field(row, "YouTube Shorts Hook", "YouTube Shorts Outline")
         or _row_field(row, "YouTube Long-Form Hook", "YouTube Long Form Hook", "YouTube Long-Form Outline", "YouTube Long Form Outline")
         or _row_field(row, "LinkedIn Draft")
@@ -1074,24 +1079,23 @@ def send_content(
             "status": (r.get("Status") or "").strip(),
         }
         hook, visual = _social_hook_notes(r)
-        text = format_for_channel(_row_field(r, "Telegram Text"), "telegram_public")
-        combined_caption = format_for_channel(_row_field(r, "IG_TikTok Caption"), "buffer_draft")
-        tiktok = format_for_channel(_row_field(r, "TikTok Caption"), "buffer_draft") or combined_caption
-        instagram = format_for_channel(_row_field(r, "Instagram Caption"), "buffer_draft") or combined_caption
-        shorts_hook = format_for_channel(_row_field(r, "YouTube Shorts Hook"), "buffer_draft")
-        shorts_outline = format_for_channel(_row_field(r, "YouTube Shorts Outline"), "buffer_draft")
-        long_hook = format_for_channel(
-            _row_field(r, "YouTube Long-Form Hook", "YouTube Long Form Hook", "YouTube Longform Hook"),
-            "buffer_draft",
+        def _clean_preview(field: str, *names: str, profile: str = "buffer_draft") -> str:
+            value = _row_field(r, field, *names)
+            return format_for_channel(strip_meta_preamble(value), profile)
+        text = _clean_preview("Telegram Text", profile="telegram_public")
+        combined_caption = _clean_preview("IG_TikTok Caption")
+        tiktok = _clean_preview("TikTok Caption") or combined_caption
+        instagram = _clean_preview("Instagram Caption") or combined_caption
+        facebook = _clean_preview("Facebook Caption") or instagram or combined_caption
+        shorts_hook = _clean_preview("YouTube Shorts Hook")
+        shorts_outline = _clean_preview("YouTube Shorts Outline")
+        long_hook = _clean_preview(
+            "YouTube Long-Form Hook", "YouTube Long Form Hook", "YouTube Longform Hook"
         )
-        long_outline = format_for_channel(
-            _row_field(
-                r,
-                "YouTube Long-Form Outline",
-                "YouTube Long Form Outline",
-                "YouTube Longform Outline",
-            ),
-            "buffer_draft",
+        long_outline = _clean_preview(
+            "YouTube Long-Form Outline",
+            "YouTube Long Form Outline",
+            "YouTube Longform Outline",
         )
         preview = (
             "HQ SOCIAL PREVIEW (draft only - not published)\n"
@@ -1101,6 +1105,7 @@ def send_content(
             f"Telegram draft:\n{text or '(no Telegram draft)'}\n\n"
             f"TikTok draft:\n{tiktok or '(no TikTok draft)'}\n\n"
             f"Instagram draft:\n{instagram or '(no Instagram draft)'}\n\n"
+            f"Facebook draft:\n{facebook or '(no Facebook draft)'}\n\n"
             f"YouTube Shorts hook:\n{shorts_hook or '(no YouTube Shorts hook)'}\n\n"
             f"YouTube Shorts outline:\n{shorts_outline or '(no YouTube Shorts outline)'}\n\n"
             f"YouTube Long-Form hook:\n{long_hook or '(no YouTube Long-Form hook)'}\n\n"

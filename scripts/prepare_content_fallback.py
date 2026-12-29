@@ -22,17 +22,27 @@ import content_safety as safety
 import social_draft_studio as sds
 from content_safety import format_for_channel
 
+try:
+    from . import platform_routing as routing
+except ImportError:
+    import platform_routing as routing
+
 ROOT = Path(__file__).resolve().parents[1]
 QUEUE = ROOT / os.getenv("CONTENT_QUEUE", "data/content-queue.csv")
 HEADERS = [
     "Date", "Skill Track", "Topic or Certificate", "Reference URL",
     "LinkedIn Draft", "X Draft", "Threads Draft",
     "IG_TikTok Caption", "TikTok Caption", "Instagram Caption",
+    "Facebook Caption",
     "Telegram Text",
     "YouTube Shorts Hook", "YouTube Shorts Outline",
     "YouTube Long-Form Hook", "YouTube Long-Form Outline",
     "Buffer Status", "Status",
 ]
+
+
+def __getattr__(name: str):
+    return getattr(routing, name)
 
 
 def ensure_draft_fields(row: dict[str, str]) -> bool:
@@ -46,14 +56,15 @@ def ensure_draft_fields(row: dict[str, str]) -> bool:
         "LinkedIn Draft": "linkedin",
         "X Draft": "x",
         "Threads Draft": "threads",
-        "IG_TikTok Caption": "ig",
+        "IG_TikTok Caption": "tiktok",
         "TikTok Caption": "tiktok",
         "Instagram Caption": "instagram",
-        "Telegram Text": "telegram",
-        "YouTube Shorts Hook": "generic",
-        "YouTube Shorts Outline": "generic",
-        "YouTube Long-Form Hook": "generic",
-        "YouTube Long-Form Outline": "generic",
+        "Facebook Caption": "facebook",
+        "Telegram Text": "telegram_ai_post",
+        "YouTube Shorts Hook": "youtube_shorts",
+        "YouTube Shorts Outline": "youtube_shorts",
+        "YouTube Long-Form Hook": "youtube_long",
+        "YouTube Long-Form Outline": "youtube_long",
     }
     for field, value in base.items():
         if not (row.get(field) or "").strip():
@@ -68,12 +79,7 @@ def ensure_draft_fields(row: dict[str, str]) -> bool:
             except ValueError:
                 clean = base.get(field, "")
                 changed = True
-            profile = {
-                "telegram": "telegram_public",
-                "linkedin": "linkedin",
-                "x": "x",
-                "threads": "threads",
-            }.get(dest, "buffer_draft")
+            profile = routing.platform_format_channel(dest, "buffer_draft")
             clean = format_for_channel(clean, profile)
             if clean != existing:
                 row[field] = clean

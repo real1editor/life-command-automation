@@ -27,11 +27,20 @@ from pathlib import Path
 import content_safety as safety
 from content_safety import format_for_channel
 
+try:
+    from . import platform_routing as routing
+except ImportError:
+    import platform_routing as routing
+
 ROOT = Path(__file__).resolve().parents[1]
 CONTENT_QUEUE = ROOT / os.getenv("CONTENT_QUEUE", "data/content-queue.csv")
 STATE_FILE = ROOT / "data/.buffer_state.json"
 BUFFER_API = "https://api.buffer.com"
 SOCIAL_CHANNELS_FILE = ROOT / os.getenv("SOCIAL_CHANNELS_FILE", "data/social-channels.json")
+
+
+def __getattr__(name: str):
+    return getattr(routing, name)
 
 
 def log(msg: str) -> None:
@@ -121,10 +130,12 @@ def load_social_channels() -> list[dict]:
             channel_id = os.getenv(env_name, "").strip()
         if not channel_id:
             continue
+        platform = (ch.get("platform") or "linkedin").strip().lower()
         out.append({
             "id": (ch.get("id") or channel_id).strip(),
             "channel_id": channel_id,
-            "platform": (ch.get("platform") or "linkedin").strip().lower(),
+            "platform": platform,
+            "lane": safety.classify_platform(platform),
             "mode": mode,
             # None = not explicitly configured; True = always draft for this channel.
             "save_to_draft": ch.get("save_to_draft") if "save_to_draft" in ch else None,
@@ -150,8 +161,11 @@ def _channel_for_buffer_platform(platform: str) -> str:
         return "x"
     if p == "threads":
         return "threads"
-    if p in {"telegram", "tg"}:
+    if p in {"telegram", "tg", "telegram_ai_post", "telegram_public", "@as_hakimo"}:
         return "telegram_public"
+    cfg = routing.get_platform_config(p)
+    if cfg and cfg.get("format_channel"):
+        return cfg["format_channel"]
     return "buffer_draft"
 
 
@@ -163,14 +177,23 @@ def text_for_platform(row: dict[str, str], platform: str) -> str:
         raw = (row.get("X Draft") or row.get("X Caption") or row.get("LinkedIn Draft") or "").strip()
     elif p == "threads":
         raw = (row.get("Threads Draft") or row.get("Threads Caption") or row.get("LinkedIn Draft") or "").strip()
+    elif p == "facebook":
+        raw = (
+            row.get("Facebook Caption")
+            or row.get("Instagram Caption")
+            or row.get("IG_TikTok Caption")
+            or row.get("LinkedIn Draft")
+            or ""
+        ).strip()
     elif p in {"instagram", "tiktok", "ig", "ig_tiktok"}:
         primary = row.get("Instagram Caption") if p == "instagram" else row.get("TikTok Caption")
         combined = row.get("IG_TikTok Caption") or row.get("LinkedIn Draft") or ""
         raw = (primary or combined or "").strip()
-    elif p in {"telegram"}:
+    elif p in {"telegram", "telegram_ai_post", "@as_hakimo"}:
         raw = (row.get("Telegram Text") or row.get("LinkedIn Draft") or "").strip()
     else:
         raw = (row.get("LinkedIn Draft") or row.get("Telegram Text") or "").strip()
+    raw = safety.strip_meta_preamble(raw)
     return format_for_channel(raw, _channel_for_buffer_platform(platform))
 
 

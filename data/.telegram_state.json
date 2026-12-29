@@ -377,7 +377,8 @@
     "job:approve:e703b5c1d596356f",
     "focus:done:0538b0b2105076b6",
     "social:approve:f034e8f708bbfccb",
-    "social:rewrite:e5d4e9eb90924c96"
+    "social:rewrite:e5d4e9eb90924c96",
+    "focus:done:0aa8d3b4ec3ef152"
   ],
   "flash_alerted_jobs": [],
   "focus_sent": {

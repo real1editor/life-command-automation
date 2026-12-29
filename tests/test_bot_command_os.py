@@ -272,6 +272,66 @@ class TestIdeasBacklog:
         assert result is not None
 
 
+class TestParseCalendarCommandNoTimestamp:
+    """Test calendar commands without explicit HH:MM/YYYY-MM-DD timestamps.
+
+    These should route to calendar (add_event) with a default unscheduled slot
+    instead of falling through to plan_idea.
+    """
+
+    def test_add_task_on_calendar_no_time(self):
+        """Add task on calendar without time/date routes to calendar."""
+        result = bcos.parse_command("Add task on my calendar")
+        assert result is not None
+        assert result["domain"] == "calendar"
+        assert result["action"] == "add_event"
+        assert result["task"] == "task on my calendar"
+        # Should have default unscheduled slot
+        assert result["time"] == ""
+        assert result["date"] == ""
+
+    def test_schedule_review_notes_tomorrow(self):
+        """Schedule review notes tomorrow routes to calendar."""
+        result = bcos.parse_command("schedule review COA notes tomorrow")
+        assert result is not None
+        assert result["domain"] == "calendar"
+        assert result["action"] == "add_event"
+        assert "review coa notes" in result.get("task", "")
+
+    def test_remind_me_check_inbox(self):
+        """Remind me to check inbox routes to calendar."""
+        result = bcos.parse_command("remind me to check inbox")
+        assert result is not None
+        assert result["domain"] == "calendar"
+        assert result["action"] == "add_event"
+        assert "check inbox" in result.get("task", "")
+
+
+class TestProcessCalendarNoTimestamp:
+    """Test full process_command flow for calendar commands without timestamps."""
+
+    def test_add_task_on_calendar_private(self):
+        """Calendar add without timestamp in AI_SPACE is private-only."""
+        result = bcos.process_command("Add task on my calendar", target_chat="AI_SPACE")
+        assert result["ok"] is True
+        assert result["affected_private"] is True
+        assert result["affected_public"] is False
+
+    def test_schedule_review_notes_private(self):
+        """Schedule review without timestamp in AI_SPACE is private-only."""
+        result = bcos.process_command("schedule review COA notes tomorrow", target_chat="AI_SPACE")
+        assert result["ok"] is True
+        assert result["affected_private"] is True
+        assert result["affected_public"] is False
+
+    def test_remind_me_private(self):
+        """Remind me without timestamp in AI_SPACE is private-only."""
+        result = bcos.process_command("remind me to check inbox", target_chat="AI_SPACE")
+        assert result["ok"] is True
+        assert result["affected_private"] is True
+        assert result["affected_public"] is False
+
+
 if __name__ == "__main__":
     import pytest
     sys.exit(pytest.main([__file__, "-v"]))

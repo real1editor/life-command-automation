@@ -124,6 +124,14 @@ def parse_plan_idea_command(text: str) -> dict | None:
         # This looks like a calendar "add event" command, skip to calendar parser
         return None
 
+    # NEW: If the text mentions calendar/schedule/reminder intent without explicit
+    # HH:MM or YYYY-MM-DD, route to calendar parser instead of plan_idea,
+    # so it gets a clean default/unscheduled slot rather than falling into ideas backlog.
+    if re.search(r"\b(calendar|schedule|remind)\b", t) and not re.search(
+        r'\d{1,2}:\d{2}\s+on\s+\d{4}-\d{2}-\d{2}', t
+    ):
+        return None
+
     m = re.match(r"add\s+(.+)$", t)
     if m:
         idea = m.group(1).strip()
@@ -240,6 +248,91 @@ def parse_calendar_command(text: str) -> dict | None:
             "time": time_val,
             "date": date_val,
         }
+
+    # NEW: add event without explicit time/date.
+    # Covers "add task on my calendar", "schedule review COA notes tomorrow",
+    # "remind me to check inbox", and any calendar/schedule/reminder intent
+    # without explicit HH:MM or YYYY-MM-DD. Route to calendar with a clean
+    # default/unscheduled slot instead of plan_idea.
+    if re.search(r"\b(calendar|schedule|remind)\b", t):
+        # Try "add <task>" patterns
+        m_add = re.match(r"add\s+(.+?)\s*$", t)
+        if m_add:
+            task = m_add.group(1).strip()
+            SCHEDULE_FILE.parent.mkdir(parents=True, exist_ok=True)
+            if SCHEDULE_FILE.exists():
+                schedule = json.loads(SCHEDULE_FILE.read_text(encoding="utf-8"))
+            else:
+                schedule = []
+            schedule.append(
+                {
+                    "id": re.sub(r"[^a-z0-9]", "", (task + str(datetime.now(timezone.utc).timestamp()))[-16:]),
+                    "task": task,
+                    "time": "",
+                    "date": "",
+                    "created": datetime.now(timezone.utc).isoformat(),
+                }
+            )
+            SCHEDULE_FILE.write_text(json.dumps(schedule, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            return {
+                "domain": "calendar",
+                "action": "add_event",
+                "task": task,
+                "time": "",
+                "date": "",
+            }
+        # Try "schedule <task>" patterns
+        m_sched = re.match(r"schedule\s+(.+?)\s+(?:tomorrow|next [a-z]+)?\s*$", t)
+        if m_sched:
+            task = m_sched.group(1).strip()
+            SCHEDULE_FILE.parent.mkdir(parents=True, exist_ok=True)
+            if SCHEDULE_FILE.exists():
+                schedule = json.loads(SCHEDULE_FILE.read_text(encoding="utf-8"))
+            else:
+                schedule = []
+            schedule.append(
+                {
+                    "id": re.sub(r"[^a-z0-9]", "", (task + str(datetime.now(timezone.utc).timestamp()))[-16:]),
+                    "task": task,
+                    "time": "",
+                    "date": "",
+                    "created": datetime.now(timezone.utc).isoformat(),
+                }
+            )
+            SCHEDULE_FILE.write_text(json.dumps(schedule, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            return {
+                "domain": "calendar",
+                "action": "add_event",
+                "task": task,
+                "time": "",
+                "date": "",
+            }
+        # Try "remind me <task>" patterns
+        m_remind = re.match(r"remind\s+me\s+(.+?)\s*$", t)
+        if m_remind:
+            task = m_remind.group(1).strip()
+            SCHEDULE_FILE.parent.mkdir(parents=True, exist_ok=True)
+            if SCHEDULE_FILE.exists():
+                schedule = json.loads(SCHEDULE_FILE.read_text(encoding="utf-8"))
+            else:
+                schedule = []
+            schedule.append(
+                {
+                    "id": re.sub(r"[^a-z0-9]", "", (task + str(datetime.now(timezone.utc).timestamp()))[-16:]),
+                    "task": task,
+                    "time": "",
+                    "date": "",
+                    "created": datetime.now(timezone.utc).isoformat(),
+                }
+            )
+            SCHEDULE_FILE.write_text(json.dumps(schedule, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            return {
+                "domain": "calendar",
+                "action": "add_event",
+                "task": task,
+                "time": "",
+                "date": "",
+            }
 
     # reschedule event: "reschedule <task> to <HH:MM> on <YYYY-MM-DD>"
     m = re.match(r"reschedule\s+(.+?)\s+to\s+(\d{1,2}:\d{2})\s+on\s+(\d{4}-\d{2}-\d{2})", t)

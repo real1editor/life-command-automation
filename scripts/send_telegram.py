@@ -1107,8 +1107,14 @@ def send_content(
             "YouTube Long Form Outline",
             "YouTube Longform Outline",
         )
+            # Header reflects direct-publish mode when enabled
+        _direct = (
+            clean_env_value(os.getenv("TELEGRAM_AI_POST_DIRECT", "true")).lower()
+            in {"1", "true", "yes", "on"}
+        )
+        _header = "HQ MANUAL PACKS (Buffer + @as_hakimo auto-published)" if _direct else "HQ SOCIAL PREVIEW (draft only - not published)"
         preview = (
-            "HQ SOCIAL PREVIEW (draft only - not published)\n"
+            f"{_header}\n"
             f"Target: {_social_target_name()}\n"
             f"Track: {(r.get('Skill Track') or 'general').strip()}\n"
             f"Topic: {(r.get('Topic or Certificate') or '').strip()[:160]}\n\n"

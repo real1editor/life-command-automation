@@ -23,6 +23,7 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+from content_safety import format_for_channel
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -389,10 +390,11 @@ def publish_social_to_telegram(row: dict[str, str]) -> tuple[bool, str]:
     channel = clean_env_value(os.getenv("TELEGRAM_CHANNEL_ID"))
     import content_safety as safety
     try:
-        text = safety.sanitize_for_destination(row.get("Telegram Text") or "", "telegram")
+        text = safety.sanitize_post_text(row.get("Telegram Text") or "", reject_code=True)
     except ValueError as e:
         warn(f"Direct publish refused: {e}")
         return False, "code_density_rejected"
+    text = format_for_channel(text, "telegram_public")
     if not token or not channel:
         warn("Direct publish skipped: TELEGRAM_BOT_TOKEN or TELEGRAM_CHANNEL_ID missing.")
         return False, "missing_env"
@@ -420,6 +422,7 @@ def publish_social_to_telegram(row: dict[str, str]) -> tuple[bool, str]:
             "chat_id": target_chat,
             "text": text[:4000],
             "disable_web_page_preview": "true",
+            "parse_mode": "HTML",
         }).encode("utf-8")
         req = urllib.request.Request(
             f"https://api.telegram.org/bot{token}/sendMessage",

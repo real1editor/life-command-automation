@@ -13,6 +13,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from content_safety import format_for_channel
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -486,8 +487,8 @@ def normalize_result(obj: dict[str, Any], fallback_text: str = "") -> dict[str, 
     intent = str(obj.get("intent") or "unknown").strip().lower()
     if intent not in ALLOWED_INTENTS: intent = "unknown"
     transcript = str(obj.get("transcript") or fallback_text or "").strip()[:4000]
-    reply = re.sub(r"#+\s*", "", str(obj.get("reply_text") or "")).replace("**", "").replace("__", "")
-    reply = re.sub(r"\n{3,}", "\n\n", reply).strip()[:3500] or "Processed. I could not produce a concise summary."
+    reply = format_for_channel(str(obj.get("reply_text") or ""), "telegram_private")
+    reply = reply[:3500] or "Processed. I could not produce a concise summary."
     out = {"transcript": transcript, "intent": intent, "reply_text": reply}
     row = obj.get("activity_row")
     if isinstance(row, dict):
@@ -554,7 +555,13 @@ def git_commit_push(changed: list[str]) -> bool:
 def telegram_reply(chat_id: str, reply_to_message_id: str, text: str) -> None:
     token = os.getenv('TELEGRAM_BOT_TOKEN') or ''
     if not token or not chat_id: warn('missing token/chat_id for reply'); return
-    payload = {'chat_id': chat_id, 'text': text[:4000], 'disable_web_page_preview': 'true'}
+    clean = format_for_channel(text[:4000], 'telegram_private')
+    payload = {
+        'chat_id': chat_id,
+        'text': clean[:4000],
+        'disable_web_page_preview': 'true',
+        'parse_mode': 'HTML',
+    }
     if reply_to_message_id: payload['reply_to_message_id'] = reply_to_message_id
     data = urllib.parse.urlencode(payload).encode('utf-8')
     req = urllib.request.Request(f'https://api.telegram.org/bot{token}/sendMessage', data=data)

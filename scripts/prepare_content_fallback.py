@@ -20,6 +20,7 @@ from pathlib import Path
 
 import content_safety as safety
 import social_draft_studio as sds
+from content_safety import format_for_channel
 
 ROOT = Path(__file__).resolve().parents[1]
 QUEUE = ROOT / os.getenv("CONTENT_QUEUE", "data/content-queue.csv")
@@ -58,15 +59,22 @@ def ensure_draft_fields(row: dict[str, str]) -> bool:
         if not (row.get(field) or "").strip():
             row[field] = value
             changed = True
-    # Sanitize every draft field before queue insertion.
+    # Sanitize and format every draft field before queue insertion.
     for field, dest in dest_map.items():
         existing = (row.get(field) or "").strip()
         if existing:
             try:
-                clean = safety.sanitize_for_destination(existing, dest)
+                clean = safety.sanitize_post_text(existing, reject_code=True)
             except ValueError:
                 clean = base.get(field, "")
                 changed = True
+            profile = {
+                "telegram": "telegram_public",
+                "linkedin": "linkedin",
+                "x": "x",
+                "threads": "threads",
+            }.get(dest, "buffer_draft")
+            clean = format_for_channel(clean, profile)
             if clean != existing:
                 row[field] = clean
                 changed = True

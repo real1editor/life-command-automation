@@ -29,6 +29,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import content_safety as safety
+from content_safety import format_for_channel
 
 ROOT = Path(__file__).resolve().parents[1]
 SOCIAL_CHANNELS_FILE = ROOT / os.getenv("SOCIAL_CHANNELS_FILE", "data/social-channels.json")
@@ -268,7 +269,15 @@ def draft_from_signal(signal: dict[str, str], track: str, tone: str, ref: str) -
         f"4) Next step + CTA"
     )
     def _safe(dest: str, value: str) -> str:
-        return safety.sanitize_for_destination(value, dest)
+        dest_l = (dest or "generic").strip().lower()
+        profile = {
+            "telegram": "telegram_public",
+            "tg": "telegram_public",
+            "linkedin": "linkedin",
+            "x": "x",
+            "threads": "threads",
+        }.get(dest_l, "buffer_draft")
+        return format_for_channel(safety.sanitize_post_text(value, reject_code=True), profile)
 
     return {
         "LinkedIn Draft": _safe("linkedin", li),

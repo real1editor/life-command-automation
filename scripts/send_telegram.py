@@ -46,6 +46,7 @@ from datetime import datetime, timezone, timedelta
 # stay consistent across the fetch and alert senders.
 import fetch_inputs as fi
 import eat_schedule as eat
+from content_safety import CHANNEL_PROFILES, format_for_channel, normalize_channel
 
 ROOT = Path(__file__).resolve().parents[1]
 JOB_TRACKER = ROOT / os.getenv("JOB_TRACKER", "data/job-tracker.csv")
@@ -311,21 +312,34 @@ def write_csv(path: Path, rows: list[dict[str, str]]) -> None:
             w.writerow({h: (r.get(h) or "") for h in headers})
 
 
-def sanitize_telegram_text(text: str) -> str:
-    """Remove raw Markdown markers, invisible chars, and mojibake from Telegram text."""
-    import content_safety as safety
-    s = (text or "").replace("\r\n", "\n")
-    s = re.sub(r"^\s{0,3}#{1,6}\s*", "", s, flags=re.MULTILINE)
-    s = s.replace("**", "").replace("__", "")
-    try:
-        s = safety.sanitize_post_text(s, reject_code=False)
-    except ValueError:
-        pass
-    return s.strip()
+def sanitize_telegram_text(text: str, channel: str = "telegram_private") -> str:
+    """Remove raw Markdown, junk characters and stray escapes from Telegram text."""
+    return format_for_channel(text, channel)
 
 
-def chunk(text: str, limit: int = 3800) -> list[str]:
-    text = sanitize_telegram_text(text)
+def _format_channel_for_send(mode: str | None, chat_id: object) -> str:
+    """Map a send mode/chat to its formatter profile without changing routing.
+
+    AI SPACE (TELEGRAM_CHAT_ID) is always private; Social HQ previews and the
+    public @as_hakimo channel use the public profile.
+    """
+    mode_l = (mode or "").strip().lower()
+    cid = clean_env_value(chat_id).lower()
+    public_targets = {
+        PUBLIC_CHANNEL_CHAT_ID.lower(),
+        PUBLIC_CHANNEL_NUMERIC_ID,
+        clean_env_value(os.getenv("TELEGRAM_CHANNEL_ID")).lower(),
+    }
+    public_targets.discard("")
+    if mode_l == "content" or cid in public_targets:
+        return "telegram_public"
+    if cid == AI_SPACE_CHAT_ID.lower():
+        return "telegram_private"
+    return "telegram_private"
+
+
+def chunk(text: str, limit: int = 3800, channel: str = "telegram_private") -> list[str]:
+    text = format_for_channel(text, channel)
     if not text:
         return []
     parts = []
@@ -406,6 +420,8 @@ def send_message(
     else:
         chat_id = explicit_chat_id or clean_env_value(os.getenv("TELEGRAM_CHAT_ID"))
 
+    channel = _format_channel_for_send(mode, chat_id)
+    formatted = format_for_channel(text, channel)
     if not token or not chat_id:
         warn(
             "TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID not set. Printing message instead of sending "
@@ -418,7 +434,7 @@ def send_message(
             except UnicodeEncodeError:
                 print(s.encode(_sys.stdout.encoding or "ascii", errors="replace").decode(_sys.stdout.encoding or "ascii"))
         _p("----- TELEGRAM MESSAGE -----")
-        _p(text)
+        _p(formatted)
         if reply_markup:
             _p(f"[reply_markup] {json.dumps(reply_markup, ensure_ascii=False)}")
         _p("----------------------------")
@@ -428,13 +444,15 @@ def send_message(
     url = f"https://api.telegram.org/bot{token}/sendMessage"
     ok_any = False
     last_message_id: int | str | None = None
-    parts = chunk(text)
+    parts = chunk(formatted, channel=channel)
     for idx, part in enumerate(parts):
         payload = {
             "chat_id": chat_id,
             "text": part,
             "disable_web_page_preview": "true",
         }
+        if channel in {"telegram_private", "telegram_public"}:
+            payload["parse_mode"] = "HTML"
         if disable_notification:
             payload["disable_notification"] = "true"
         # attach buttons only to the final chunk so the action is unambiguous
@@ -1056,18 +1074,24 @@ def send_content(
             "status": (r.get("Status") or "").strip(),
         }
         hook, visual = _social_hook_notes(r)
-        text = _row_field(r, "Telegram Text")
-        combined_caption = _row_field(r, "IG_TikTok Caption")
-        tiktok = _row_field(r, "TikTok Caption") or combined_caption
-        instagram = _row_field(r, "Instagram Caption") or combined_caption
-        shorts_hook = _row_field(r, "YouTube Shorts Hook")
-        shorts_outline = _row_field(r, "YouTube Shorts Outline")
-        long_hook = _row_field(r, "YouTube Long-Form Hook", "YouTube Long Form Hook", "YouTube Longform Hook")
-        long_outline = _row_field(
-            r,
-            "YouTube Long-Form Outline",
-            "YouTube Long Form Outline",
-            "YouTube Longform Outline",
+        text = format_for_channel(_row_field(r, "Telegram Text"), "telegram_public")
+        combined_caption = format_for_channel(_row_field(r, "IG_TikTok Caption"), "buffer_draft")
+        tiktok = format_for_channel(_row_field(r, "TikTok Caption"), "buffer_draft") or combined_caption
+        instagram = format_for_channel(_row_field(r, "Instagram Caption"), "buffer_draft") or combined_caption
+        shorts_hook = format_for_channel(_row_field(r, "YouTube Shorts Hook"), "buffer_draft")
+        shorts_outline = format_for_channel(_row_field(r, "YouTube Shorts Outline"), "buffer_draft")
+        long_hook = format_for_channel(
+            _row_field(r, "YouTube Long-Form Hook", "YouTube Long Form Hook", "YouTube Longform Hook"),
+            "buffer_draft",
+        )
+        long_outline = format_for_channel(
+            _row_field(
+                r,
+                "YouTube Long-Form Outline",
+                "YouTube Long Form Outline",
+                "YouTube Longform Outline",
+            ),
+            "buffer_draft",
         )
         preview = (
             "HQ SOCIAL PREVIEW (draft only - not published)\n"

@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Shared channel formatter for outbound Telegram and social drafts (stdlib only).
+
+Strips raw Markdown artifacts, invisible/control/mojibake junk and stray escapes
+while preserving readable emphasis and clean spacing per channel profile.
+"""
+from __future__ import annotations
+
+import html
+import re
+
+CHANNEL_PROFILES = (
+    "telegram_private",
+    "telegram_public",
+    "linkedin",
+    "threads",
+    "x",
+    "buffer_draft",
+)
+
+_CHANNEL_ALIASES = {
+    "telegram_private": "telegram_private",
+    "tg_private": "telegram_private",
+    "ai_space": "telegram_private",
+    "ai-space": "telegram_private",
+    "ai space": "telegram_private",
+    "private": "telegram_private",
+    "telegram_public": "telegram_public",
+    "tg_public": "telegram_public",
+    "telegram": "telegram_public",
+    "tg": "telegram_public",
+    "telegram_channel": "telegram_public",
+    "@as_hakimo": "telegram_public",
+    "as_hakimo": "telegram_public",
+    "social_hq": "telegram_public",
+    "social-hq": "telegram_public",
+    "linkedin": "linkedin",
+    "li": "linkedin",
+    "threads": "threads",
+    "th": "threads",
+    "x": "x",
+    "twitter": "x",
+    "buffer": "buffer_draft",
+    "buffer_draft": "buffer_draft",
+    "generic": "buffer_draft",
+}
+
+TELEGRAM_PROFILES = frozenset({"telegram_private", "telegram_public"})
+
+# Invisible, control, BOM, soft hyphen, bidi marks and mojibake leftovers.
+_JUNK_RE = re.compile(
+    r"[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff"
+    r"\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ufffd]"
+)
+_MOJIBAKE_RE = re.compile(r"dY[`\u2019'\"~^?]{1,4}")
+_LITERAL_NEWLINE_RE = re.compile(r"\\r\\n|\\n|\\r")
+_LITERAL_ESCAPE_RE = re.compile(r"\\([\\`*_{}\[\]()#+\-.!>~|])")
+_MD_FENCE_RE = re.compile(r"^\s*```[^\n]*$", re.MULTILINE)
+_MD_HR_RE = re.compile(r"^\s*(?:[-*_]\s*){3,}$", re.MULTILINE)
+_MD_HEADING_RE = re.compile(r"^(\s{0,3})#{1,6}\s+(.+?)\s*$", re.MULTILINE)
+_MD_BLOCKQUOTE_RE = re.compile(r"^\s*>\s?", re.MULTILINE)
+_MD_BULLET_RE = re.compile(r"^(\s*)[*+]\s+", re.MULTILINE)
+_MD_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+_MD_BOLD3_RE = re.compile(r"\*\*\*(.+?)\*\*\*")
+_MD_BOLD2_RE = re.compile(r"\*\*(.+?)\*\*|__(.+?)__")
+_MD_STRIKE_RE = re.compile(r"~~(.+?)~~")
+_MD_ITALIC_RE = re.compile(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])")
+_MD_UNDERLINE_RE = re.compile(r"(?<![\w_])_(?!\s)(.+?)(?<!\s)_(?![\w_])")
+_MD_CODE_RE = re.compile(r"`+([^`]+)`+")
+_HTML_LIKE_TAG_RE = re.compile(r"</?[A-Za-z][^>]*>")
+_ALLOWED_HTML_TAG_RE = re.compile(
+    r"</?(?:b|i|u|s|code|pre|blockquote)>|<a\s+href=\"https?://[^\"]+\">",
+    re.IGNORECASE,
+)
+
+
+def normalize_channel(channel: str) -> str:
+    """Map channel aliases to one of CHANNEL_PROFILES (defaults to buffer_draft)."""
+    key = str(channel or "").strip().lower().replace(" ", "_")
+    if key in CHANNEL_PROFILES:
+        return key
+    return _CHANNEL_ALIASES.get(key, _CHANNEL_ALIASES.get(str(channel or "").strip().lower(), "buffer_draft"))
+
+
+def _preclean(text: str) -> str:
+    s = str(text or "").replace("\r\n", "\n").replace("\r", "\n").replace("\xa0", " ")
+    s = _JUNK_RE.sub("", s)
+    s = _MOJIBAKE_RE.sub("", s)
+    s = _LITERAL_NEWLINE_RE.sub("\n", s)
+    return _LITERAL_ESCAPE_RE.sub(r"\1", s)
+
+
+def _link_repl(match: re.Match) -> str:
+    label = match.group(1).strip()
+    url = match.group(2).strip()
+    if not label:
+        return url
+    if label == url or url in label:
+        return label
+    return f"{label} ({url})"
+
+
+def _emphasis(value: str, tag: str) -> str:
+    text = value.strip()
+    if not text:
+        return ""
+    return f"<{tag}>{text}</{tag}>" if tag else text
+
+
+def _normalize_lines(text: str) -> str:
+    lines = [re.sub(r"[ \t]+", " ", line).strip() for line in text.split("\n")]
+    out: list[str] = []
+    blanks = 0
+    for line in lines:
+        if not line:
+            blanks += 1
+            if blanks == 1 and out:
+                out.append("")
+        else:
+            blanks = 0
+            out.append(line)
+    return "\n".join(out).strip()
+
+
+def _protect_allowed_tags(text: str) -> tuple[str, list[str]]:
+    tokens: list[str] = []
+
+    def _stash(match: re.Match) -> str:
+        tokens.append(match.group(0))
+        return f"\x00TAG{len(tokens) - 1}\x00"
+
+    return _ALLOWED_HTML_TAG_RE.sub(_stash, text), tokens
+
+
+def _format_markup(text: str, *, html_mode: bool) -> str:
+    tokens: list[str] = []
+    if html_mode:
+        text, tokens = _protect_allowed_tags(text)
+    else:
+        text = html.unescape(text)
+
+    text = _HTML_LIKE_TAG_RE.sub(" ", text)
+    text = _MD_FENCE_RE.sub("", text).replace("```", "")
+    text = _MD_HR_RE.sub("", text)
+    text = _MD_BLOCKQUOTE_RE.sub("", text)
+    text = _MD_BULLET_RE.sub(r"\1- ", text)
+    text = _MD_IMAGE_RE.sub(lambda m: m.group(1).strip(), text)
+    text = _MD_LINK_RE.sub(_link_repl, text)
+    text = _MD_HEADING_RE.sub(lambda m: m.group(2), text)
+
+    if html_mode:
+        # Escape plain text for Telegram HTML parse_mode, then convert emphasis.
+        text = html.escape(html.unescape(text), quote=False)
+
+    b, i, u, s, c = ("b", "i", "i", "s", "code") if html_mode else ("", "", "", "", "")
+    text = _MD_BOLD3_RE.sub(lambda m: _emphasis(m.group(1), b), text)
+    text = _MD_BOLD2_RE.sub(lambda m: _emphasis(m.group(1) or m.group(2), b), text)
+    text = _MD_STRIKE_RE.sub(lambda m: _emphasis(m.group(1), s), text)
+    text = _MD_ITALIC_RE.sub(lambda m: _emphasis(m.group(1), i), text)
+    text = _MD_UNDERLINE_RE.sub(lambda m: _emphasis(m.group(1), u), text)
+    text = _MD_CODE_RE.sub(lambda m: _emphasis(m.group(1), c), text)
+    text = re.sub(r"\*\*|__|~~|`+", "", text)
+
+    for idx, tag in enumerate(tokens):
+        text = text.replace(f"\x00TAG{idx}\x00", tag)
+    return text
+
+
+def format_for_channel(text: str, channel: str = "buffer_draft") -> str:
+    """Return clean, human-readable output tuned for ``channel``.
+
+    Telegram channels keep safe HTML emphasis; social/Buffer channels get plain
+    hooks and spacing with no raw Markdown or markup artifacts.
+    """
+    if text is None:
+        return ""
+    profile = normalize_channel(channel)
+    cleaned = _preclean(text)
+    if not cleaned.strip():
+        return ""
+    return _normalize_lines(_format_markup(cleaned, html_mode=profile in TELEGRAM_PROFILES))

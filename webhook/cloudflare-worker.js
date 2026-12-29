@@ -34,6 +34,53 @@ function normalizeTelegramId(value) {
   return String(value).trim();
 }
 
+const CHANNEL_PROFILES = new Set([
+  "telegram_private", "telegram_public", "linkedin", "threads", "x", "buffer_draft",
+]);
+
+function normalizeChannel(channel) {
+  const key = String(channel || "").trim().toLowerCase().replace(/\s+/g, "_");
+  return CHANNEL_PROFILES.has(key) ? key : "buffer_draft";
+}
+
+function formatForChannel(text, channel = "telegram_private") {
+  if (text === null || text === undefined) return "";
+  const profile = normalizeChannel(channel);
+  let s = String(text)
+    .replace(/\r\n?/g, "\n")
+    .replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ufffd]/g, "")
+    .replace(/dY[`’'"~^?]{1,4}/g, "")
+    .replace(/\\r\\n|\\n|\\r/g, "\n")
+    .replace(/\\([\\`*_{}\[\]()#+\-.!>~|])/g, "$1")
+    .replace(/^\s*```[^\n]*$/gm, "")
+    .replace(/```/g, "")
+    .replace(/^\s*(?:[-*_]\s*){3,}$/gm, "")
+    .replace(/^(\s{0,3})#{1,6}\s+(.+?)\s*$/gm, "$2")
+    .replace(/^\s*>\s?/gm, "")
+    .replace(/^(\s*)[*+]\s+/gm, "$1- ")
+    .replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, "$1")
+    .replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (m, label, url) => (
+      label === url || url.includes(label) ? label : `${label} (${url})`
+    ))
+    .replace(/\*\*\*(.+?)\*\*\*/g, "$1")
+    .replace(/\*\*(.+?)\*\*|__(.+?)__/g, (m, a, b) => a || b || "")
+    .replace(/~~(.+?)~~/g, "$1")
+    .replace(/(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])/g, "$1")
+    .replace(/(?<![\w_])_(?!\s)(.+?)(?<!\s)_(?![\w_])/g, "$1")
+    .replace(/`+([^`]+)`+/g, "$1")
+    .replace(/\*\*|__|~~|`+/g, "");
+
+  if (profile === "telegram_private" || profile === "telegram_public") {
+    s = s.replace(/<\/?[A-Za-z][^>]*>/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+  }
+  return s
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+/g, " ").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 function isAllowedUser(env, fromId) {
   const allowed = String(
     (env && env.ALLOWED_TELEGRAM_USER_ID) || DEFAULT_ALLOWED_TELEGRAM_USER_ID
@@ -85,10 +132,19 @@ function rememberCallback(key) {
 async function telegramApi(env, method, payload) {
   const token = env.TELEGRAM_BOT_TOKEN;
   if (!token) throw new Error("TELEGRAM_BOT_TOKEN not configured");
+  const channel = String((payload && payload.chat_id) || "") === SOCIAL_HQ_CHAT_ID
+    ? "telegram_public"
+    : "telegram_private";
+  const outgoing = { ...(payload || {}) };
+  for (const field of ["text", "caption"]) {
+    if (typeof outgoing[field] === "string") {
+      outgoing[field] = formatForChannel(outgoing[field], channel);
+    }
+  }
   const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(outgoing),
   });
   const text = await res.text();
   let data;

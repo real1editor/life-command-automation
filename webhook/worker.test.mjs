@@ -437,4 +437,17 @@ try {
   console.log = originalLog;
 }
 
+// Edited callback card text is stripped of raw Markdown artifacts.
+calls.length = 0;
+const markdownCallback = callbackWithIds(24);
+markdownCallback.callback_query.message.text = "## Done\n**Nice** work";
+res = await worker.fetch(makeRequest("mock-secret", markdownCallback), env);
+assert.equal(res.status, 200);
+const editCall = calls.find((c) => c.url.includes("editMessageText"));
+assert.ok(editCall);
+const editText = JSON.parse(editCall.init.body).text;
+assert.ok(!editText.includes("##"));
+assert.ok(!editText.includes("**"));
+assert.match(editText, /Nice work/);
+
 console.log("WORKER MOCK TEST OK");

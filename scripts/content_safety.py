@@ -116,3 +116,10 @@ def escape_markup(text: str, destination: str = "generic") -> str:
 def sanitize_for_destination(text: str, destination: str = "generic") -> str:
     """Full sanitize + destination-safe markup escaping."""
     return sanitize_post_text(text, destination=destination)
+
+
+# Shared channel formatter (re-exported for callers importing content_safety).
+try:
+    from .formatter import CHANNEL_PROFILES, format_for_channel, normalize_channel
+except ImportError:
+    from formatter import CHANNEL_PROFILES, format_for_channel, normalize_channel

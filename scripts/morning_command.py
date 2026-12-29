@@ -25,6 +25,7 @@ from pathlib import Path
 import eat_schedule as eat
 import fetch_inputs as fi
 import send_telegram as st
+from content_safety import format_for_channel
 from generate_audio_briefing import format_for_speech  # re-exported for callers/tests
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -609,13 +610,14 @@ def _store_job_in_map(state: dict, info: dict) -> str:
 
 
 def job_proposal_card(job: dict) -> str:
-    return (
+    return format_for_channel(
         f"[{job['track'] or 'track'} | {job['score']:g}/10] {job['title']}\n"
         f"Platform: {job['platform']}\n"
         f"URL: {job['url'] or '(no url)'}\n"
         f"Missing: {job['missing']}\n\n"
         f"Draft cover letter (review before sending):\n{job['proposal'][:2800]}\n\n"
-        "Manual action only: review/edit and submit yourself. No auto-apply."
+        "Manual action only: review/edit and submit yourself. No auto-apply.",
+        "telegram_private",
     )
 
 
@@ -637,7 +639,7 @@ def run_morning(now=None, *, wait=True, sleep_fn=None, send_fn=None, send_conten
         return 0
     text = build_morning_package(now_eat, state=state)
     send = send_fn or st.send_message
-    if not send(text, disable_notification=False, now=now_eat):
+    if not send(format_for_channel(text, "telegram_private"), disable_notification=False, now=now_eat):
         warn("Morning package not sent; marker not written (retry allowed).")
         return 0
     mark_morning_sent(today, MORNING_MARKER, state)
@@ -718,7 +720,12 @@ def run_flash(now=None, *, send_fn=None) -> int:
             f"URL: {job['url'] or '(no url)'}\nMissing: {job['missing']}\n"
             "Draft ready — review/edit and submit manually. No auto-apply."
         )
-        ok = send(msg, reply_markup=st.job_keyboard(jid), disable_notification=True, now=now_eat)
+        ok = send(
+            format_for_channel(msg, "telegram_private"),
+            reply_markup=st.job_keyboard(jid),
+            disable_notification=True,
+            now=now_eat,
+        )
         if ok:
             alerted.add(job["key"]); alerted.add(job["legacy_key"])
             flash_alerted.add(job["key"]); flash_alerted.add(job["legacy_key"])
@@ -735,7 +742,7 @@ def run_flash(now=None, *, send_fn=None) -> int:
             if snip:
                 lines.append(f"  {snip}")
         lines.append("Review and reply manually. No auto-send.")
-        ok = send("\n".join(lines), disable_notification=True, now=now_eat)
+        ok = send(format_for_channel("\n".join(lines), "telegram_private"), disable_notification=True, now=now_eat)
         if ok:
             handled = set(state.get("alerted_gmail", []) if isinstance(state.get("alerted_gmail"), list) else [])
             for it in trig["gmails"]:

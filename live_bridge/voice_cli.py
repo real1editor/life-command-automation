@@ -6,7 +6,7 @@ Uses google-genai Live API when available. Without mic/SDK/network, use
 
 Environment:
   GEMINI_API_KEY / GOOGLE_API_KEY - Gemini API key (never printed)
-  GEMINI_LIVE_MODEL - default "gemini-2.0-flash-live001"
+  GEMINI_LIVE_MODEL - default "gemini-live-1" (official current Live model)
   GITHUB_PAT / GITHUB_TOKEN - GitHub token used by github_client tools
   VOICE_ENABLE_WRITES / VOICE_ENABLE_WORKFLOW_DISPATCH - default false
   VOICE_UNLOCK_PHRASE - optional spoken unlock phrase

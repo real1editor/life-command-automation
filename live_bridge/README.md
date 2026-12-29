@@ -64,7 +64,7 @@ This package connects a Gemini Live voice session to the shared GitHub repositor
 python -m pip install google-genai
 export GEMINI_API_KEY=...        # or GOOGLE_API_KEY
 export GITHUB_PAT=...            # fine-grained PAT
-export GEMINI_LIVE_MODEL=gemini-2.0-flash-live001
+export GEMINI_LIVE_MODEL=gemini-live-1
 
 python live_bridge/voice_cli.py --dry-run --text-prompt "summarize my agents"
 python live_bridge/voice_cli.py --dry-run --text-prompt 'tool:trigger_github_workflow:{"workflow_file":"job-scout.yml","ref":"master"}'
@@ -125,3 +125,25 @@ This writes `reports/command-center.md`, a compact briefing from the latest focu
 > “Gemini, read command center and tell me the one thing to do now.”
 
 The morning workflow (`life-focus-coach.yml`) now regenerates this file automatically.
+
+## Verified SDK/API details
+
+Official docs checked during implementation:
+
+- Gemini Live API requires `http_options={"api_version": "v1beta"}` at client level for `google-genai >= 3.0.0`.
+- Current model default is `gemini-live-1`.
+- Text turns use `send_client_content(turns=..., turn_complete=True)` or `send_realtime_input(text=...)`.
+- Tool results use `response.tool_call.function_calls` and `session.send_tool_response(function_responses=[types.FunctionResponse(...)])`.
+- Telegram `sendVoice` accepts multipart/form-data uploads (mp3/m4a/ogg), caption max 1024 chars.
+- Cloudflare secrets must be set with `wrangler secret put` / dashboard secrets and read via `env`.
+
+## Optional local browser UI
+
+A minimal localhost-only UI is included:
+
+```bash
+python live_bridge/control_ui.py --dry-run
+python live_bridge/control_ui.py --dry-run --unlock
+```
+
+Open `http://127.0.0.1:8765`. It uses the same allowlists, policy flags, and audit log as the voice CLI. Do not expose it to the internet.

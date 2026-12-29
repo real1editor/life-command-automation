@@ -106,7 +106,7 @@ class ToolRegistry:
 
     def _audit(self, name: str, args: dict[str, Any], out: dict[str, Any], started: datetime) -> None:
         result = out.get("result") if isinstance(out.get("result"), dict) else {}
-        safe_args = {k: v for k, v in args.items() if k not in {"content", "content_json", "inputs"}}
+        safe_args = {k: v for k, v in args.items() if k not in {"content", "content_json", "updates", "inputs"}}
         target = safe_args.get("path") or safe_args.get("workflow_file") or ""
         event = {
             "tool": name,
@@ -132,6 +132,8 @@ class ToolRegistry:
     def _update(self, a: dict[str, Any]) -> dict[str, Any]:
         self._require_policy("write")
         content = a.get("content")
+        if content is None:
+            content = a.get("updates")
         if content is None:
             content = json.dumps(a.get("content_json", {}), ensure_ascii=False, indent=2)
         return {

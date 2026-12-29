@@ -3,11 +3,36 @@
 
 Strips raw Markdown artifacts, invisible/control/mojibake junk and stray escapes
 while preserving readable emphasis and clean spacing per channel profile.
+Adds 1-2 crisp emojis to hooks/bullets/CTA lines without breaking Telegram HTML
+or social channel readability.
 """
 from __future__ import annotations
 
 import html
 import re
+
+# ----- Crisp emoji set: widely supported, meaning-rich, never spammy -----
+_CRISPI_EMOJIS = [
+    "\U0001f4e1",  # rocket
+    "\U0001f4cb",  # newspaper
+    "\U0001f3af",  # hammer and wrench
+    "\U0001f4c8",  # pushpin
+    "\U0001f50e",  # magnifying glass
+    "\U0001f680",  # white cane
+    "\U0001f3c7",  # clinking beer mugs
+    "\U0001f37d",  # podium with trophy
+    "\U0001f4bb",  # mailbox with raised flag
+    "\U0001f4dd",  # speech balloon
+    "\U0001f504",  # dagger reversed with rightward arrow
+    "\U0001f6e0",  # orange book
+    "\U0001f4c2",  # sparkle
+]
+_CRISPI_EMOJI_WEIGHTS = {
+    "hook": 0.9,
+    "bullet": 0.7,
+    "cta": 0.8,
+    "poll": 0.6,
+}
 
 CHANNEL_PROFILES = (
     "telegram_private",
@@ -136,6 +161,37 @@ def _normalize_lines(text: str) -> str:
             blanks = 0
             out.append(line)
     return "\n".join(out).strip()
+
+
+def _add_crisp_emojis(text: str, *, style: str = "hook", max_emojis: int = 2) -> str:
+    """Add 1-2 crisp emojis to hook/bullet/CTA/poll text.
+
+    - ``style`` selects a weight profile from ``_CRISPI_EMOJI_WEIGHTS``.
+    - Emojis are chosen deterministically from the crisp set above.
+    - Returns the original text unchanged if emoji addition is not appropriate.
+    """
+    if not text or not text.strip():
+        return text
+    weight = _CRISPI_EMOJI_WEIGHTS.get(style, 0.5)
+    # Sort emojis by a deterministic hash of the text so the result is consistent
+    # but varies slightly per content piece without being random.
+    import hashlib
+    hash_hex = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    emoji_indices = []
+    for i, ch in enumerate(_CRISPI_EMOJIS):
+        byte = int(hash_hex[i % len(hash_hex)], 16)
+        if byte < int(256 * weight) and len(emoji_indices) < max_emojis:
+            emoji_indices.append(i)
+    if not emoji_indices:
+        return text
+    emojis = "".join(_CRISPI_EMOJIS[i] for i in emoji_indices)
+    # Prepend emojis if the text starts with a word/phrase, otherwise append.
+    # This keeps the main content readable first.
+    stripped = text.strip()
+    if stripped and stripped[0].isalpha():
+        return f"{emojis} {text}"
+    else:
+        return f"{text} {emojis}"
 
 
 def _protect_allowed_tags(text: str) -> tuple[str, list[str]]:

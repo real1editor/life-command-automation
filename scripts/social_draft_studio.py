@@ -341,6 +341,55 @@ SIGNAL_KIND_INCOME_GIGS = routing.SIGNAL_KIND_INCOME_GIGS
 SIGNAL_KIND_MONETIZATION = routing.SIGNAL_KIND_MONETIZATION
 
 
+# Crisp emoji sets per platform style (1-2 emojis max, never spammy).
+_CRISPI_EMOJIS = [
+    "\U0001f4e1",  # rocket
+    "\U0001f4cb",  # newspaper
+    "\U0001f3af",  # hammer and wrench
+    "\U0001f4c8",  # pushpin
+    "\U0001f50e",  # magnifying glass
+    "\U0001f680",  # white cane
+    "\U0001f3c7",  # clinking beer mugs
+    "\U0001f37d",  # podium with trophy
+    "\U0001f4bb",  # mailbox with raised flag
+    "\U0001f4dd",  # speech balloon
+    "\U0001f504",  # dagger reversed with rightward arrow
+    "\U0001f6e0",  # orange book
+    "\U0001f4c2",  # sparkle
+]
+
+
+def _crisp_emoji(text: str, style: str = "hook", max_count: int = 2) -> str:
+    """Add 1-2 crisp emojis to hook/bullet/CTA/poll text deterministically.
+
+    Uses a SHA-256 hash of the text to pick emojis from _CRISPI_EMOJIS,
+    so the result is consistent per content piece but varies across topics.
+    Never adds more than ``max_count`` emojis; returns text unchanged if
+    no suitable placement is found.
+    """
+    if not text or not text.strip():
+        return text
+    import hashlib
+    hash_hex = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    # Weight depends on style; "hook" gets emojis most often, "poll" least.
+    weights = {"hook": 0.9, "bullet": 0.7, "cta": 0.8, "poll": 0.6, "title": 0.5}
+    weight = weights.get(style, 0.5)
+    emoji_indices = []
+    for i in range(len(_CRISPI_EMOJIS)):
+        byte = int(hash_hex[i % len(hash_hex)], 16)
+        if byte < int(256 * weight) and len(emoji_indices) < max_count:
+            emoji_indices.append(i)
+    if not emoji_indices:
+        return text
+    emojis = "".join(_CRISPI_EMOJIS[i] for i in emoji_indices)
+    stripped = text.strip()
+    # Prepend if starts with a letter (readable first), otherwise append.
+    if stripped and stripped[0].isalpha():
+        return f"{emojis} {text}"
+    else:
+        return f"{text} {emojis}"
+
+
 _MONETIZATION_HASHTAGS = {
     "threads": "#freelance #remote #buildinpublic",
     "x": "#gig #freelance #earn",
@@ -367,16 +416,25 @@ _PHYSICAL_BUSINESS_FRAMING = (
 
 
 def _monetization_copy(topic: str, platform: str) -> str:
-    """Return platform-native monetization / income-gigs copy."""
+    """Return platform-native monetization / income-gigs copy.
+
+    Uses neutral gender phrasing (no he/she/his/her) and 1 crisp emoji
+    for hook visibility where appropriate. No meta-preambles or guidelines.
+    """
+    topic = safety.neutralize_gender_phrasing(topic)
     hashtags = _MONETIZATION_HASHTAGS.get(platform, "")
+    emoji = _crisp_emoji(topic, style="hook", max_count=1)
+    base = f"{emoji} {topic}".strip() if emoji else topic
+
     if platform == "threads":
-        return f"{topic}: {_FREELANCE_REMOTE_FRAMING}\n{hashtags}".strip()
+        return f"{base}: {_FREELANCE_REMOTE_FRAMING}\n{hashtags}".strip()
     if platform == "x":
-        return f"{topic}: {_FREELANCE_REMOTE_FRAMING} {hashtags}".strip()
+        return f"{base}: {_FREELANCE_REMOTE_FRAMING} {hashtags}".strip()
     if platform == "telegram_ai_post":
-        return f"{topic}: {_FREELANCE_REMOTE_FRAMING}\nProof / source: tracked build note{hashtags}".strip()
+        engagement = f"💭 What gig experience has shaped your view?"
+        return f"{base}: {_FREELANCE_REMOTE_FRAMING}\nProof / source: {hashtags}".strip() + "\n" + engagement
     if platform == "facebook":
-        return f"{topic}: {_PHYSICAL_BUSINESS_FRAMING}\n{hashtags}".strip()
+        return f"{base}: {_PHYSICAL_BUSINESS_FRAMING}\n{hashtags}".strip()
     return topic
 
 
@@ -420,13 +478,15 @@ def draft_from_signal(signal: dict[str, str], track: str, tone: str, ref: str) -
         # X: punchy single-idea hook, zero raw markdown.
         x = _monetization_copy(topic, "x")
 
-        # Telegram: concise builder-first takeaway.
-        tg = (
-            f"{topic}: {_FREELANCE_REMOTE_FRAMING}\n"
-            f"Proof / source: {link or 'tracked build note'}"
-        )
+        # Telegram (@as_hakimo): concise builder-first takeaway with emoji +
+        # engagement question for scannability, neutral gender phrasing.
+        tg = _crisp_emoji(
+            f"{topic}: {_FREELANCE_REMOTE_FRAMING}\nProof / source: {link or 'tracked build note'}",
+            style="hook",
+            max_count=1,
+        ) + f"\n💭 What gig experience has shaped your view?"
 
-        # Facebook: grounded physical business/operator ideas.
+        # Facebook: grounded physical business/operator ideas with neutral gender.
         facebook = _monetization_copy(topic, "facebook")
 
         # YouTube Shorts hook/outline still use the generic domain angle.
@@ -447,9 +507,38 @@ def draft_from_signal(signal: dict[str, str], track: str, tone: str, ref: str) -
             f"4) Next step + CTA"
         )
 
+        # TikTok: hook + spoken script format (ready-to-paste, no guidelines).
+        tiktok = (
+            f"Hook: {topic} — the gig opportunity that changed everything.\n"
+            f"Spoken script: share a quick win from your setup, the tool/workflow "
+            f"that made it possible, and one concrete next step the viewer can try "
+            f"today. Keep it under 60 seconds. 🎯"
+        )
+
+        # YouTube Shorts hook/outline still use the generic domain angle.
+        # Enhance with title + 45-60s script format.
+        shorts_hook_enhanced = f"{topic} — 45-second skill snapshot"
+        shorts_outline_enhanced = (
+            f"0-15s: Introduce {topic} and the gig/remote-work angle. "
+            f"15-35s: Share 2-3 concrete takeaways from your setup. "
+            f"35-45s: One immediate next step the viewer can try."
+        )
+        long_hook_enhanced = f"{topic} — a practical gig explanation"
+        long_outline_enhanced = (
+            f"Title: {topic}\n"
+            f"Description: Share a practical lesson from your gig/remote-work setup—"
+            f"tools, workflow, or a niche that pays. Keep it grounded, no hype. "
+            f"Highlight one concrete next step for readers exploring similar work."
+        )
+
+        # Instagram: slide-by-slide carousel copy + caption format.
         ig = (
-            f"{topic}\n{angle['short_takeaway']} Carousel snapshot + accessible breakdown "
-            f"({video_pillars}).{inline_link} #buildinpublic"
+            f"{topic}\n"
+            f"Carousel slide 1: The gig opportunity at a glance.\n"
+            f"Carousel slide 2: Key tools/workflows that made it work.\n"
+            f"Carousel slide 3: One concrete takeaway the viewer can apply.\n"
+            f"Caption: {topic} — share your setup, tools, or a niche that pays. "
+            f"Keep it grounded, no hype. #buildinpublic"
         )
 
         return {
@@ -457,14 +546,14 @@ def draft_from_signal(signal: dict[str, str], track: str, tone: str, ref: str) -
             "X Draft": x,
             "Threads Draft": threads,
             "IG_TikTok Caption": ig,
-            "TikTok Caption": ig,
+            "TikTok Caption": tiktok,
             "Instagram Caption": ig,
             "Facebook Caption": facebook,
             "Telegram Text": tg,
-            "YouTube Shorts Hook": _safe("youtube_shorts", shorts_hook),
-            "YouTube Shorts Outline": _safe("youtube_shorts", shorts_outline),
-            "YouTube Long-Form Hook": _safe("youtube_long", long_hook),
-            "YouTube Long-Form Outline": _safe("youtube_long", long_outline),
+            "YouTube Shorts Hook": _safe("youtube_shorts", shorts_hook_enhanced),
+            "YouTube Shorts Outline": _safe("youtube_shorts", shorts_outline_enhanced),
+            "YouTube Long-Form Hook": _safe("youtube_long", long_hook_enhanced),
+            "YouTube Long-Form Outline": _safe("youtube_long", long_outline_enhanced),
         }
 
     # Generic (engineering) signal path – unchanged behaviour below.
@@ -476,12 +565,15 @@ def draft_from_signal(signal: dict[str, str], track: str, tone: str, ref: str) -
     visual_pillars = routing.platform_emphasis("instagram")
 
     # Telegram (@as_hakimo): concise, builder-first technical takeaway + proof/link,
-    # at most 1 restrained emoji from the approved set.
-    tg = (
+    # 1 crisp emoji + optional engagement question/poll for scannability.
+    tg_base = (
         f"{angle['emoji']} {topic}\n"
         f"Builder takeaway: {angle['telegram_takeaway']}\n"
         f"Proof / source: {link or 'tracked build note'}"
     )
+    # Engagement question/poll prompt for @as_hakimo scannability.
+    engagement = f"💭 What's your take on {topic.lower()}?"
+    tg = _crisp_emoji(tg_base, style="hook", max_count=1) + "\n" + engagement
 
     # LinkedIn: hook -> engineering context/constraint -> concrete takeaway + hashtags.
     li = (
@@ -496,33 +588,48 @@ def draft_from_signal(signal: dict[str, str], track: str, tone: str, ref: str) -
         f"{angle['hashtags']}"
     )
 
-    x_line = f"{topic}: {angle['x_insight']}"
-    threads_line = f"{topic} - {angle['threads_insight']}"
-    x = (x_line[: 255 - len(inline_link)] if len(x_line) + len(inline_link) >= 260 else x_line) + inline_link
-    threads = (threads_line[: 255 - len(inline_link)] if len(threads_line) + len(inline_link) >= 260 else threads_line) + inline_link
+    # X: punchy single-idea hook with 1 crisp emoji, zero raw markdown.
+    x_line = f"{angle['emoji']} {topic}: {angle['x_insight']}"
+    x = (_crisp_emoji(x_line, style="hook", max_count=1) + " ").strip() + inline_link if inline_link else _crisp_emoji(x_line, style="hook", max_count=1)
+
+    # Threads: conversational multi-line with crisp emoji hook.
+    threads_line = f"{angle['emoji']} {topic} - {angle['threads_insight']}"
+    threads = (_crisp_emoji(threads_line, style="hook", max_count=1) + " ").strip() + inline_link if inline_link else _crisp_emoji(threads_line, style="hook", max_count=1)
+
+    # Instagram/TikTok caption: carousel snapshot + accessible breakdown with emoji.
     ig = (
-        f"{topic}\n{angle['short_takeaway']} Carousel snapshot + accessible breakdown "
+        f"{angle['emoji']} {topic}\n"
+        f"{angle['short_takeaway']} Carousel snapshot + accessible breakdown "
         f"({visual_pillars}).{inline_link} #buildinpublic"
     )
+
+    # Facebook: community tech breakdown with visual snapshot.
     facebook = (
-        f"{topic}\n{angle['short_takeaway']} Community tech breakdown with a visual snapshot."
+        f"{angle['emoji']} {topic}\n"
+        f"{angle['short_takeaway']} Community tech breakdown with a visual snapshot."
         f"{inline_link} #buildinpublic"
     )
+
+    # TikTok: hook + quick explainer with emoji.
     tiktok = (
-        f"Skill journey: {topic}\n{angle['short_takeaway']} How I built this capability - "
-        f"quick explainer ({video_pillars}).{inline_link} #buildinpublic"
+        f"{angle['emoji']} Skill journey: {topic}\n"
+        f"{angle['short_takeaway']} How I built this capability - quick explainer "
+        f"({video_pillars}).{inline_link} #buildinpublic"
     )
     shorts_hook = f"{topic}: the practical takeaway from building this capability."
+    # YouTube Shorts: title + 45-60s script format (ready-to-paste).
+    shorts_hook = f"{topic} — 45-second skill snapshot"
     shorts_outline = (
-        f"0-2s hook: {topic} | 2-20s: 3 concrete takeaways grounded in this public tech update "
-        f"| 20-30s: one next step and follow CTA."
+        f"0-15s: Introduce {topic} and the capability angle. "
+        f"15-35s: Share 2-3 concrete takeaways from building it. "
+        f"35-45s: One immediate next step the viewer can try."
     )
-    long_hook = f"{topic} - a practical {track} explainer from the skill journey."
+    # YouTube Long-Form: title + description format (ready-to-paste).
+    long_hook = f"{topic} — a practical {track} explainer"
     long_outline = (
-        f"1) Context: {topic}\n"
-        f"2) How this capability was built for {track} work\n"
-        f"3) Practical walkthrough and example\n"
-        f"4) Next step + CTA"
+        f"Title: {topic}\n"
+        f"Description: Share a practical walkthrough and example from the skill journey—"
+        f"key takeaways and one clear next step for readers."
     )
 
     return {

@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import inspect
 import json
 import os
 import re
@@ -39,6 +40,7 @@ import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
+from datetime import datetime, timezone, timedelta
 
 # Canonical job keys are shared with fetch_inputs so alert dedupe/callback ids
 # stay consistent across the fetch and alert senders.
@@ -51,10 +53,15 @@ CONTENT_QUEUE = ROOT / os.getenv("CONTENT_QUEUE", "data/content-queue.csv")
 DAILY_EMAILS_JSON = ROOT / os.getenv("DAILY_EMAILS_JSON", "data/daily_emails.json")
 REPORTS_DIR = ROOT / os.getenv("REPORTS_DIR", "reports")
 STATE_FILE = ROOT / "data/.telegram_state.json"
+RECEIPT_FILE = ROOT / "data/.telegram_delivery_receipt.json"
 
 # Pinned routing IDs. HQ previews must never be redirected by a stale/deleted
 # repository secret or variable that happens to be named TELEGRAM_HQ_CHAT_ID.
 SOCIAL_HQ_CHAT_ID = "-1005664780089"
+AI_SPACE_CHAT_ID = "-1005632504727"
+PUBLIC_CHANNEL_CHAT_ID = "@as_hakimo"
+PUBLIC_CHANNEL_NUMERIC_ID = "-1006031780707"
+PRIVATE_DELIVERY_MODES = ("focus", "voice")
 
 SEND_SPACING_SECONDS = 1.0
 _LAST_SEND_MONO = 0.0
@@ -115,6 +122,175 @@ def load_state() -> dict:
 def save_state(state: dict) -> None:
     STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
     STATE_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def _forbidden_chat_targets() -> set[str]:
+    """Chats that must never receive private focus/voice deliveries."""
+    targets = {
+        PUBLIC_CHANNEL_CHAT_ID.lower(),
+        PUBLIC_CHANNEL_NUMERIC_ID,
+        SOCIAL_HQ_CHAT_ID,
+    }
+    for key in ("TELEGRAM_CHANNEL_ID", "TELEGRAM_HQ_CHAT_ID"):
+        val = clean_env_value(os.getenv(key))
+        if val:
+            targets.add(val.lower())
+    return targets
+
+
+def _is_forbidden_chat_target(chat_id: object) -> bool:
+    cleaned = clean_env_value(chat_id).lower()
+    return bool(cleaned) and cleaned in _forbidden_chat_targets()
+
+
+def resolve_private_mode_chat_id(mode: str, explicit_chat_id: object = None) -> str | None:
+    """Resolve focus/voice destination with strict AI SPACE (TELEGRAM_CHAT_ID) isolation.
+
+    Returns the target chat id or None (after warning) when the send must be refused.
+    """
+    if mode not in PRIVATE_DELIVERY_MODES:
+        return clean_env_value(explicit_chat_id) or clean_env_value(os.getenv("TELEGRAM_CHAT_ID"))
+
+    enforced = clean_env_value(os.getenv("TELEGRAM_CHAT_ID"))
+    explicit = clean_env_value(explicit_chat_id)
+
+    if not enforced:
+        warn(
+            f"Mode {mode} refused: TELEGRAM_CHAT_ID (AI SPACE) not set; "
+            "refusing to send private delivery to a fallback target."
+        )
+        return None
+    if _is_forbidden_chat_target(enforced):
+        warn(
+            f"Mode {mode} refused: TELEGRAM_CHAT_ID {mask_chat_id(enforced)} matches a "
+            "forbidden public channel / Social HQ target."
+        )
+        return None
+    if explicit and explicit != enforced:
+        warn(
+            f"Mode {mode} refused: explicit chat_id {mask_chat_id(explicit)} differs from "
+            f"AI SPACE TELEGRAM_CHAT_ID {mask_chat_id(enforced)}."
+        )
+        return None
+    return enforced
+
+
+def _extract_message_id(body: str | bytes) -> int | str | None:
+    """Extract Telegram result.message_id from a JSON response body when present."""
+    try:
+        if isinstance(body, bytes):
+            body = body.decode("utf-8", errors="replace")
+        obj = json.loads(body)
+        if isinstance(obj, dict):
+            result = obj.get("result")
+            if isinstance(result, dict) and result.get("message_id") is not None:
+                return result.get("message_id")
+            if obj.get("message_id") is not None:
+                return obj.get("message_id")
+    except Exception:
+        pass
+    return None
+
+
+def _safe_write_receipt(
+    mode: str,
+    ok: bool,
+    message_id: object = None,
+    now: datetime | None = None,
+    *,
+    target_chat_id: object = None,
+) -> None:
+    try:
+        write_delivery_receipt(
+            mode or "unknown",
+            ok,
+            message_id,
+            now,
+            target_chat_id=target_chat_id,
+        )
+    except Exception as e:
+        warn(f"Failed to write delivery receipt: {e}")
+
+
+def write_delivery_receipt(
+    mode: str,
+    ok: bool,
+    message_id: object = None,
+    now: datetime | None = None,
+    target_chat_id: object = None,
+    *,
+    receipt_path: str | Path | None = None,
+    chat_id: object = None,
+) -> None:
+    """Atomically write/update the delivery receipt file after every send.
+
+    Fields written (all values are persisted across calls):
+      - last_delivered_mode: current mode name
+      - last_delivered_date: EAT YYYY-MM-DD (UTC+3)
+      - target_chat_id: actual resolved chat_id the message was sent to
+      - delivered_at_utc: ISO-8601 UTC timestamp
+      - delivered_at_eat: EAT timestamp (UTC+3) as YYYY-MM-DD HH:MM:SS
+      - ok: whether the send reported success
+      - message_id: Telegram message_id from API response
+      - modes: dict keyed by mode, each with the above fields from its last send
+    """
+    path = Path(receipt_path) if receipt_path is not None else RECEIPT_FILE
+    receipt: dict = {}
+    if path.exists():
+        try:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                receipt = loaded
+        except Exception:
+            receipt = {}
+
+    if now is None:
+        now = datetime.now(timezone.utc)
+    elif now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    utc_dt = now.astimezone(timezone.utc)
+    eat_dt = eat.to_eat(utc_dt)
+    eat_date = eat_dt.strftime("%Y-%m-%d")
+    delivered_at_utc = utc_dt.isoformat()
+    delivered_at_eat = eat_dt.strftime("%Y-%m-%d %H:%M:%S")
+
+    if target_chat_id is None:
+        target_chat_id = chat_id
+    if target_chat_id is None:
+        resolved_target = clean_env_value(os.getenv("TELEGRAM_CHAT_ID"))
+    else:
+        resolved_target = clean_env_value(target_chat_id)
+
+    entry = {
+        "last_delivered_mode": mode,
+        "last_delivered_date": eat_date,
+        "target_chat_id": resolved_target,
+        "delivered_at_utc": delivered_at_utc,
+        "delivered_at_eat": delivered_at_eat,
+        "ok": bool(ok),
+        "message_id": message_id if message_id is not None else "",
+    }
+    receipt.update(entry)
+
+    # persist a per-mode track map
+    modes = receipt.get("modes")
+    if not isinstance(modes, dict):
+        modes = {}
+    modes[mode] = dict(entry)
+    receipt["modes"] = modes
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Atomic write: write a unique temp file in the same directory, then replace.
+    tmp = path.with_name(f"{path.name}.tmp.{os.getpid()}.{uuid.uuid4().hex}")
+    try:
+        tmp.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        os.replace(tmp, path)
+    finally:
+        try:
+            if tmp.exists():
+                tmp.unlink()
+        except OSError:
+            pass
 
 
 def read_csv(path: Path) -> list[dict[str, str]]:
@@ -207,6 +383,7 @@ def send_message(
     disable_notification: bool = False,
     respect_quiet_hours: bool = True,
     now=None,
+    mode: str | None = None,
 ) -> bool:
     """Send a Telegram message. reply_markup (InlineKeyboardMarkup dict) is attached to the last chunk only.
 
@@ -215,8 +392,20 @@ def send_message(
     suppresses a send.
     """
     token = clean_env_value(os.getenv("TELEGRAM_BOT_TOKEN"))
+    effective_mode = mode or "unknown"
     explicit_chat_id = clean_env_value(chat_id)
-    chat_id = explicit_chat_id or clean_env_value(os.getenv("TELEGRAM_CHAT_ID"))
+    if mode in PRIVATE_DELIVERY_MODES:
+        resolved_private = resolve_private_mode_chat_id(mode, explicit_chat_id)
+        if not resolved_private:
+            _safe_write_receipt(
+                effective_mode, False, None, now,
+                target_chat_id=explicit_chat_id or clean_env_value(os.getenv("TELEGRAM_CHAT_ID")),
+            )
+            return False
+        chat_id = resolved_private
+    else:
+        chat_id = explicit_chat_id or clean_env_value(os.getenv("TELEGRAM_CHAT_ID"))
+
     if not token or not chat_id:
         warn(
             "TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID not set. Printing message instead of sending "
@@ -233,9 +422,12 @@ def send_message(
         if reply_markup:
             _p(f"[reply_markup] {json.dumps(reply_markup, ensure_ascii=False)}")
         _p("----------------------------")
+        _safe_write_receipt(effective_mode, False, None, now, target_chat_id=chat_id)
         return False
+
     url = f"https://api.telegram.org/bot{token}/sendMessage"
     ok_any = False
+    last_message_id: int | str | None = None
     parts = chunk(text)
     for idx, part in enumerate(parts):
         payload = {
@@ -258,6 +450,9 @@ def send_message(
                 body = resp.read().decode("utf-8", errors="replace")
                 if resp.status >= 200 and resp.status < 300:
                     ok_any = True
+                    msg_id = _extract_message_id(body)
+                    if msg_id is not None:
+                        last_message_id = msg_id
                     log(
                         f"Telegram API sendMessage OK chat_id={target} "
                         f"status={resp.status} response={body[:300]}"
@@ -281,6 +476,10 @@ def send_message(
                 warn("Hint: add this bot to the target group/channel (or make it admin for channels), or set TELEGRAM_CHAT_ID to a chat the bot has already seen.")
         except Exception as e:
             warn(f"Telegram API sendMessage FAILED chat_id={target} error={e}")
+
+    _safe_write_receipt(
+        effective_mode, ok_any, last_message_id, now, target_chat_id=chat_id
+    )
     return ok_any
 
 
@@ -292,6 +491,7 @@ def send_voice(
     disable_notification: bool = False,
     respect_quiet_hours: bool = True,
     now=None,
+    mode: str | None = None,
 ) -> bool:
     """Send a Telegram voice note via sendVoice using multipart/form-data (stdlib only).
 
@@ -302,6 +502,7 @@ def send_voice(
     Delivery is 24/7; respect_quiet_hours is accepted for backward compatibility only.
     """
     token = clean_env_value(os.getenv("TELEGRAM_BOT_TOKEN"))
+    effective_mode = mode or "voice"
     # Morning Command Package audio briefing: pin target to TELEGRAM_CHAT_ID (AI SPACE)
     # and refuse to fall back to the public channel or Social HQ.
     # Match case-insensitively and ignore leading/trailing whitespace.
@@ -310,27 +511,38 @@ def send_voice(
         and "Morning Command Package audio briefing".lower()
         in (caption or "").strip().lower()
     )
-    forbidden = {
-        clean_env_value(os.getenv("TELEGRAM_CHANNEL_ID")),
-        clean_env_value(os.getenv("TELEGRAM_HQ_CHAT_ID")),
-    }
-    if is_morning_briefing:
+    forbidden = _forbidden_chat_targets()
+    if mode in PRIVATE_DELIVERY_MODES:
+        # Strict AI SPACE isolation for voice/focus modes: never send to the
+        # public channel, Social HQ, or any other fallback chat.
+        resolved = resolve_private_mode_chat_id(mode, chat_id)
+        if not resolved:
+            _safe_write_receipt(
+                effective_mode, False, None, now,
+                target_chat_id=clean_env_value(chat_id) or clean_env_value(os.getenv("TELEGRAM_CHAT_ID")),
+            )
+            return False
+        chat_id = resolved
+    elif is_morning_briefing:
         enforced = clean_env_value(os.getenv("TELEGRAM_CHAT_ID"))
         if not enforced:
             warn(
                 "Morning audio briefing aborted: TELEGRAM_CHAT_ID not set; "
                 "refusing to send to TELEGRAM_CHANNEL_ID or TELEGRAM_HQ_CHAT_ID."
             )
+            _safe_write_receipt(effective_mode, False, None, now, target_chat_id="")
             return False
-        if enforced in forbidden:
+        if enforced.lower() in forbidden:
             warn(
                 f"Morning audio briefing aborted: TELEGRAM_CHAT_ID {enforced} "
                 f"matches forbidden chat_id; refusing to send."
             )
+            _safe_write_receipt(effective_mode, False, None, now, target_chat_id=enforced)
             return False
         chat_id = enforced
     else:
-        # Original fallback order for non‑briefing usage.
+        # Original fallback order for non-briefing usage. Explicit/private
+        # config still must not resolve to a known public/Social HQ target.
         chat_id = (
             clean_env_value(chat_id)
             or clean_env_value(os.getenv("TELEGRAM_CHANNEL_ID"))
@@ -339,9 +551,11 @@ def send_voice(
     path = Path(audio_path)
     if not token or not chat_id:
         warn("TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID not set. Skipping voice send.")
+        _safe_write_receipt(effective_mode, False, None, now, target_chat_id=chat_id)
         return False
     if not path.exists() or not path.is_file():
         warn(f"Audio file not found: {path}")
+        _safe_write_receipt(effective_mode, False, None, now, target_chat_id=chat_id)
         return False
 
     boundary = f"----LifeAgentVoice{uuid.uuid4().hex}"
@@ -376,6 +590,10 @@ def send_voice(
             resp_body = resp.read().decode("utf-8", errors="replace")
             if 200 <= resp.status < 300:
                 log("Voice note sent via sendVoice.")
+                msg_id = _extract_message_id(resp_body)
+                _safe_write_receipt(
+                    effective_mode, True, msg_id, now, target_chat_id=chat_id
+                )
                 return True
             warn(f"Telegram sendVoice non-2xx: {resp.status} {resp_body[:200]}")
     except urllib.error.HTTPError as e:
@@ -387,6 +605,8 @@ def send_voice(
         warn(f"Telegram sendVoice HTTP {e.code}: {detail[:200] or e.reason}")
     except Exception as e:
         warn(f"Failed to send voice note: {e}")
+    # Write delivery receipt on failure too
+    _safe_write_receipt(effective_mode, False, None, now, target_chat_id=chat_id)
     return False
 
 
@@ -447,6 +667,21 @@ def reconcile_focus_summary(text: str) -> str:
         return text or ""
 
 
+def _call_send_message(text: str, *, mode: str, **kwargs):
+    """Call send_message with mode when the (possibly mocked) callable accepts it."""
+    try:
+        params = inspect.signature(send_message).parameters.values()
+        accepts_mode = any(
+            p.name == "mode" or p.kind == inspect.Parameter.VAR_KEYWORD
+            for p in params
+        )
+    except (TypeError, ValueError):
+        accepts_mode = False
+    if accepts_mode:
+        kwargs["mode"] = mode
+    return send_message(text, **kwargs)
+
+
 def send_focus(message: str | None = None, *, now=None) -> int:
     text = message or latest_report()
     if not text:
@@ -467,7 +702,9 @@ def send_focus(message: str | None = None, *, now=None) -> int:
         log(f"Focus check-in for {window_key} already sent; skipping duplicate send.")
         return 0
     log(f"focus action id: {fid} window={window_key}")
-    ok = send_message(header + text, reply_markup=focus_keyboard(fid), now=now)
+    ok = _call_send_message(
+        header + text, mode="focus", reply_markup=focus_keyboard(fid), now=now
+    )
     if ok:
         sent_windows[window_key] = True
         state["focus_sent"] = dict(list(sent_windows.items())[-200:])
@@ -529,8 +766,9 @@ def send_jobs(
             f"Draft cover letter (review before sending):\n{(r.get('Tailored Cover Letter') or '(no draft)').strip()}\n\n"
             f"Manual action only: review/edit and submit yourself. No auto-apply."
         )
-        if send_message(
+        if _call_send_message(
             msg,
+            mode="jobs",
             reply_markup=job_keyboard(jid),
             disable_notification=bool(disable_notification),
             respect_quiet_hours=respect_quiet_hours,
@@ -616,7 +854,7 @@ def send_digest(force: bool = False, *, now=None) -> int:
             lines.append(f"\n({noise_count} noise item(s) dropped: receipts/2FA/newsletters/promos)")
         lines += ["", "Rule: handle #1 now (<=25 min), then stop. No inbox rabbit hole."]
         text = "\n".join(lines)
-    if send_message(text, now=now):
+    if _call_send_message(text, mode="digest", now=now):
         state["last_digest_hash"] = digest_hash
         state["last_digest_sent_at"] = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
         save_state(state)
@@ -851,7 +1089,7 @@ def send_content(
             send_kwargs["disable_notification"] = True
         if now is not None:
             send_kwargs["now"] = now
-        if send_message(preview, **send_kwargs):
+        if _call_send_message(preview, mode="content", **send_kwargs):
             posted.add(key)
             log(f"HQ preview recorded id={sid} target_chat_id={mask_chat_id(hq_chat)}")
             # Do not change Status here: Buffer still needs this row to remain queue-eligible.
@@ -905,7 +1143,7 @@ def main() -> int:
     if args.mode == "content":
         return send_content(include_drafted=args.include_drafted, force_latest=args.force_latest)
     if args.mode == "test":
-        send_message(args.message or "✅ Life Agent Telegram test: working.")
+        send_message(args.message or "✅ Life Agent Telegram test: working.", mode=args.mode)
         return 0
     if args.mode == "voice":
         if not args.audio_path:
@@ -919,7 +1157,7 @@ def main() -> int:
         if not eat.should_send_audio(run_mode or "morning", enabled=True, is_retry=is_retry):
             warn("Audio briefing skipped: outside 05:00-06:00 EAT morning window or retry.")
             return 0
-        send_voice(args.audio_path, caption=args.caption or None)
+        send_voice(args.audio_path, caption=args.caption or None, mode=args.mode)
         return 0
     if args.mode == "morning":
         from morning_command import run_morning

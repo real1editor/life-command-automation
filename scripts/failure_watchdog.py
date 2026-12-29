@@ -10,6 +10,10 @@ Target chat resolution (private "My Life & Agent HQ" preferred):
   3) TELEGRAM_CHAT_ID only when WATCHDOG_FALLBACK_TO_TELEGRAM_CHAT_ID is truthy
 If no target is resolved, logs a warning and exits 0 (no-op).
 
+Delivery receipt guard (Phase 5): verifies that the most recent Telegram
+delivery for the given mode was successful within max-age-hours and, for
+focus/voice modes, that the target chat matches TELEGRAM_CHAT_ID (AI SPACE).
+
 State (optional dedup/cooldown): data/.watchdog_state.json (ephemeral in CI unless committed).
 """
 from __future__ import annotations
@@ -31,6 +35,13 @@ import eat_schedule as eat
 ROOT = Path(__file__).resolve().parents[1]
 STATE_FILE = ROOT / "data/.watchdog_state.json"
 TELEGRAM_STATE_FILE = ROOT / "data/.telegram_state.json"
+RECEIPT_FILE = ROOT / "data/.telegram_delivery_receipt.json"
+
+AI_SPACE_CHAT_ID = "-1005632504727"
+SOCIAL_HQ_CHAT_ID = "-1005664780089"
+PUBLIC_CHANNEL_CHAT_ID = "@as_hakimo"
+PUBLIC_CHANNEL_NUMERIC_ID = "-1006031780707"
+PRIVATE_DELIVERY_MODES = ("focus", "voice")
 
 SECRET_PATTERNS = [
     re.compile(r"(bot\d+:[A-Za-z0-9_-]{20,})"),  # telegram bot token
@@ -240,6 +251,135 @@ def send_telegram(token: str, chat_id: str, text: str, timeout: int = 15) -> tup
         return False, redact(str(e), 200)
 
 
+def clean_env_value(value: object) -> str:
+    s = str(value or "").strip()
+    while True:
+        cleaned = s.strip().strip("\"'").strip()
+        if cleaned == s:
+            return s
+        s = cleaned
+
+
+def _send_delivery_alert(mode: str, reason: str, receipt_path: Path) -> bool:
+    """Send a concise watchdog alert for a failed delivery receipt check."""
+    text = redact(
+        "ALERT: Telegram delivery receipt check failed\n"
+        f"Mode: {mode}\n"
+        f"Reason: {reason}\n"
+        f"Receipt: {receipt_path.name}\n"
+        "Action: inspect the latest workflow send and delivery receipt.",
+        800,
+    )
+    chat_id, source = resolve_chat_id()
+    token = clean_env_value(os.getenv("TELEGRAM_BOT_TOKEN"))
+    if not chat_id or not token:
+        warn("Delivery receipt alert not sent: watchdog chat target or TELEGRAM_BOT_TOKEN is missing.")
+        return False
+    sent, info = send_telegram(token, chat_id, text)
+    if sent:
+        log(f"Delivery receipt alert sent (target source={source}).")
+    else:
+        warn(f"Delivery receipt alert failed: {redact(info, 200)}")
+    return sent
+
+
+def check_delivery_mode(
+    mode: str,
+    receipt_path: Path,
+    max_age_hours: int = 24,
+    strict_exit: bool = False,
+) -> bool:
+    """Verify the delivery receipt for the given mode.
+
+    Returns True only when the mode's last send was ok, fresh, and (for
+    focus/voice) targeted at AI SPACE. Any failure triggers a watchdog alert
+    and returns False; callers map False to exit code 1 with --strict-exit.
+    """
+    receipt_path = Path(receipt_path)
+
+    def _fail(reason: str) -> bool:
+        warn(reason)
+        _send_delivery_alert(mode, reason, receipt_path)
+        return False
+
+    if not receipt_path.exists():
+        return _fail(f"Receipt file not found: {receipt_path}")
+
+    try:
+        receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    except Exception as e:
+        return _fail(f"Could not read receipt file: {e}")
+
+    if not isinstance(receipt, dict):
+        return _fail("Receipt file is not a valid JSON object.")
+
+    # Check the mode-specific entry
+    modes = receipt.get("modes", {})
+    if not isinstance(modes, dict):
+        return _fail("Receipt 'modes' field is not a valid JSON object.")
+    mode_entry = modes.get(mode)
+    if not isinstance(mode_entry, dict):
+        return _fail(f"No delivery receipt entry for mode '{mode}'.")
+
+    # Check ok=True
+    if not mode_entry.get("ok", False):
+        return _fail(f"Mode '{mode}' last send had ok=False.")
+
+    # Check age within max-age-hours
+    delivered_at_utc = str(mode_entry.get("delivered_at_utc") or "").strip()
+    delivered_at_eat = str(mode_entry.get("delivered_at_eat") or "").strip()
+    delivered_dt = None
+    if delivered_at_utc:
+        try:
+            delivered_dt = datetime.fromisoformat(delivered_at_utc.replace("Z", "+00:00"))
+        except Exception as e:
+            return _fail(f"Could not parse delivered_at_utc: {e}")
+    elif delivered_at_eat:
+        try:
+            delivered_dt = datetime.strptime(delivered_at_eat, "%Y-%m-%d %H:%M:%S").replace(
+                tzinfo=eat.EAT
+            )
+        except Exception as e:
+            return _fail(f"Could not parse delivered_at_eat: {e}")
+    else:
+        return _fail(f"Mode '{mode}' receipt is missing a delivery timestamp.")
+
+    if delivered_dt.tzinfo is None:
+        delivered_dt = delivered_dt.replace(tzinfo=timezone.utc)
+    now = datetime.now(timezone.utc)
+    age_hours = (now - delivered_dt.astimezone(timezone.utc)).total_seconds() / 3600
+    if age_hours > max_age_hours:
+        return _fail(
+            f"Mode '{mode}' delivery is {age_hours:.1f}h old, "
+            f"exceeding max-age-hours={max_age_hours}."
+        )
+
+    # For focus/voice modes, enforce AI SPACE (TELEGRAM_CHAT_ID) isolation.
+    if mode in PRIVATE_DELIVERY_MODES:
+        receipt_chat_id = clean_env_value(mode_entry.get("target_chat_id"))
+        telegram_chat_id = clean_env_value(os.getenv("TELEGRAM_CHAT_ID"))
+        forbidden = {
+            PUBLIC_CHANNEL_CHAT_ID.lower(),
+            PUBLIC_CHANNEL_NUMERIC_ID,
+            SOCIAL_HQ_CHAT_ID,
+            clean_env_value(os.getenv("TELEGRAM_CHANNEL_ID")).lower(),
+            clean_env_value(os.getenv("TELEGRAM_HQ_CHAT_ID")).lower(),
+        }
+        forbidden.discard("")
+        expected_chat_id = telegram_chat_id or AI_SPACE_CHAT_ID
+        if not receipt_chat_id:
+            return _fail(
+                f"Mode '{mode}' receipt is missing target_chat_id (AI SPACE isolation check failed)."
+            )
+        if receipt_chat_id.lower() in forbidden or receipt_chat_id != expected_chat_id:
+            return _fail(
+                f"Mode '{mode}' receipt target_chat_id={receipt_chat_id} does not match "
+                f"AI SPACE TELEGRAM_CHAT_ID={expected_chat_id} (misrouted delivery)."
+            )
+
+    return True
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Send CI failure watchdog alert to Telegram (safe no-op on misconfig).")
     ap.add_argument("--workflow", default="")
@@ -255,9 +395,29 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--hint", default="")
     ap.add_argument("--cooldown-seconds", type=int, default=int(os.getenv("WATCHDOG_COOLDOWN_SECONDS", "600")))
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument(
+        "--check-delivery-mode",
+        type=str,
+        default="",
+        metavar="MODE",
+        help="Verify the latest delivery receipt for MODE (e.g. voice, focus)",
+    )
+    ap.add_argument("--max-age-hours", type=int, default=24, help="Maximum age in hours for delivery receipt validation")
+    ap.add_argument("--receipt-path", default=str(RECEIPT_FILE), help="Path to delivery receipt JSON file")
+    ap.add_argument("--strict-exit", action="store_true", help="Exit with code 1 if delivery check fails")
     args = ap.parse_args(argv)
 
     try:
+        if (args.check_delivery_mode or "").strip():
+            delivery_ok = check_delivery_mode(
+                args.check_delivery_mode.strip(),
+                Path(args.receipt_path),
+                args.max_age_hours,
+                args.strict_exit,
+            )
+            if not delivery_ok and args.strict_exit:
+                return 1
+
         run_url = build_run_url(args)
         message = build_message(args, run_url)
         key = dedupe_key(message)
@@ -304,7 +464,6 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         warn(f"Alert delivery failed (non-fatal): {info}")
-        print(message)
         return 0
     except Exception as e:
         warn(f"Watchdog error (non-fatal): {redact(str(e), 300)}")

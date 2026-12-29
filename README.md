@@ -10,6 +10,10 @@ It combines:
 
 > Safety: **No auto-apply / no auto-login to job boards.** The system stops at draft + alert + tracker update. You review and submit manually.
 
+## Release baseline
+
+This repository is frozen at `v1.0.0-command-os`. See [FREEZE.md](FREEZE.md) for the baseline runbook: architecture, security boundaries, state rotation and Git contention controls, required secret/env var names, verification commands, explicit non-goals, and rollback/recovery steps.
+
 ## Architecture
 
 ```text

@@ -28,6 +28,78 @@ DAILY_EMAILS = ROOT / "data/daily_emails.json"
 DEFAULT_OUTPUT = ROOT / "data/audio-briefing.mp3"
 MAX_CHARS = 3500
 
+_EMOJI_RE = re.compile(
+    "["
+    "\U0001F000-\U0001FAFF"
+    "\U00002600-\U000027BF"
+    "\U0001F1E6-\U0001F1FF"
+    "\U00002B00-\U00002BFF"
+    "\U0000FE00-\U0000FE0F"
+    "\U0000200D"
+    "\U000E0000-\U000E007F"
+    "]+"
+)
+
+_PATH_PHRASES: tuple[tuple[str, str], ...] = (
+    (r"\bdata[/\\]activity[-_ ]?log\.csv\b", "the activity log"),
+    (r"\bactivity[-_ ]?log\.csv\b", "the activity log"),
+    (r"\bdata[/\\]job[-_ ]?tracker\.csv\b", "the job tracker"),
+    (r"\bjob[-_ ]?tracker\.csv\b", "the job tracker"),
+    (r"\bdata[/\\]content[-_ ]?queue\.csv\b", "the content queue"),
+    (r"\bcontent[-_ ]?queue\.csv\b", "the content queue"),
+    (r"\bdata[/\\]daily_emails\.json\b", "the email digest"),
+    (r"\bdaily_emails\.json\b", "the email digest"),
+    (r"\bdata[/\\]source_health\.json\b", "the source health file"),
+    (r"\bsource_health\.json\b", "the source health file"),
+    (r"\bLIFE_GOALS\.md\b", "the life goals file"),
+    (r"\breports[/\\]focus-\d{4}-\d{2}-\d{2}\.md\b", "the focus report"),
+    (r"\bmemory[/\\]lessons-learned\.md\b", "the lessons learned file"),
+)
+
+_KNOWN_DIRS = {
+    "data", "reports", "memory", "scripts", "tests", "profiles",
+    "live_bridge", "webhook", ".github", ".opencode",
+}
+
+_TRACK_PHRASES: tuple[tuple[str, str], ...] = (
+    (r"\bAI[-_ ]?ML[-_ ]?data\b", "AI and ML data"),
+    (r"\bAI[-_ ]?ML\b", "AI and ML"),
+    (r"\bqa[-_ ]testing\b", "Q A testing"),
+    (r"\bfullstack[-_ ]web\b", "fullstack web"),
+    (r"\bpython[-_ ]automation\b", "python automation"),
+    (r"\bvideo[-_ ]editing\b", "video editing"),
+    (r"\bece[-_ ]exit[-_ ](\d{4})\b", r"E C E exit \1"),
+)
+
+_PROMO_RE = re.compile(
+    r"\b(?:"
+    r"unsubscribe|sponsored|promotion|promotional|promo\s*code|"
+    r"limited[- ]time|special offer|flash sale|on sale|buy now|shop now|"
+    r"click here|sign up|register now|subscribe now|"
+    r"newsletter|webinar|free trial|free time|new hobby|pick up a new hobby|"
+    r"enroll now|intern with|leading brands|leading companies|"
+    r"referral (?:bonus|program)|giveaway|prize draw|"
+    r"course wants to spend|got a minute|ignoring us|we.ll stop these emails|"
+    r"unlock more|first (?:6|six) months|discount|voucher|coupon"
+    r")\b|\b\d+\s*(?:%|percent)\s*off\b",
+    re.I,
+)
+
+_MONTHS = (
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+)
+
+_SECTION_LABELS: tuple[str, ...] = (
+    r"Focus\s+check-in",
+    r"Priority\s+(?:one|1)\s*:",
+    r"If\s+blocked(?:,|\s*:)",
+    r"Next\s+(?:five|5)[- ]minute\s+step\s*:",
+    r"Memory\s+note\s*:",
+    r"Inbox\s+highlights\s*:",
+    r"Keep\s+the\s+scope\s+small",
+)
+
 
 def log(msg: str) -> None:
     print(f"[audio-briefing] {msg}", flush=True)
@@ -129,6 +201,249 @@ def digest_topics(limit: int = 2) -> list[str]:
     return out
 
 
+def _canon_key(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", str(text or "").lower())
+
+
+def _path_to_phrase(raw: str) -> str:
+    base = re.split(r"[\\/]", raw.rstrip("/\\"))[-1]
+    base = re.sub(r"\.(?:csv|md|json|txt|ya?ml|xlsx?|py)\b", "", base, flags=re.I)
+    words = re.sub(r"[-_]+", " ", base)
+    words = re.sub(r"\s+", " ", words).strip()
+    return f"the {words}" if words else "the file"
+
+
+def _clean_inbox_highlights(text: str) -> str:
+    pattern = re.compile(
+        r"(?is)\b(Inbox\s+highlights\s*:)\s*(.*?)"
+        r"(?=\n{2,}|\b(?:Keep\s+the\s+scope\s+small|Memory\s+note\s*:|"
+        r"Next\s+(?:five|5)[- ]minute\s+step\s*:|Final\s+note)\b|$)"
+    )
+    match = pattern.search(text)
+    if not match:
+        return text
+    label, body = match.group(1), match.group(2)
+    kept: list[str] = []
+    for raw_seg in re.split(r"(?<=[.!?])\s+|\n+", body):
+        seg = raw_seg.strip(" \t\r\n-*+-•·–—")
+        if not seg:
+            continue
+        # Strip leading email-style tags and slug prefixes such as "[GitHub]"
+        # or "newsletter-2026: ...".
+        while True:
+            new_seg = re.sub(r"^\[[^\]]{1,40}\]\s*", "", seg)
+            if new_seg == seg:
+                break
+            seg = new_seg
+        seg = re.sub(r"^(?:re|fwd?):\s*", "", seg, flags=re.I)
+        seg = re.sub(
+            r"^[a-z0-9]+(?:[-_][a-z0-9]+)+(?:\s*[:|]\s*|\s+-\s+)",
+            "",
+            seg,
+            flags=re.I,
+        )
+        seg = re.sub(r"(?<=\w)[-_](?=\w)", " ", seg)
+        seg = re.sub(r"\s+", " ", seg).strip()
+        if not seg or _PROMO_RE.search(seg):
+            continue
+        if seg.casefold() in {k.casefold() for k in kept}:
+            continue
+        kept.append(seg)
+    cleaned = " ".join(kept) if kept else "no priority updates"
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return text[: match.start()] + f"{label} {cleaned} " + text[match.end():]
+
+
+def _fix_blocked_fallback(text: str) -> str:
+    pm = re.search(
+        r"Priority\s+(?:one|1)\s*:\s*(.+?)(?:\.(?=\s|$)|\n|$)",
+        text,
+        re.I,
+    )
+    priority_key = _canon_key(pm.group(1)) if pm else ""
+    blocked = re.search(r"\bIf\s+blocked\b", text, re.I)
+    if not blocked or not priority_key:
+        return text
+    start = blocked.start()
+    after = text[start + len(blocked.group(0)):]
+    end_m = re.search(
+        r"\b(?:Next\s+(?:five|5)[- ]minute\s+step|Memory\s+note\s*:|"
+        r"Inbox\s+highlights\s*:|Keep\s+the\s+scope\s+small)\b",
+        after,
+        re.I,
+    )
+    end = start + len(blocked.group(0)) + (end_m.start() if end_m else len(after))
+    block = text[start:end]
+    if priority_key in _canon_key(block):
+        replacement = (
+            "If blocked, log the blocker in the activity log within two minutes."
+        )
+        return (text[:start].rstrip() + " " + replacement + " " + text[end:].lstrip()).strip()
+    return text
+
+
+def _dedupe_sentences(text: str) -> str:
+    chunks = re.split(r"(\n+)", text)
+    out: list[str] = []
+    for chunk in chunks:
+        if not chunk:
+            continue
+        if chunk.startswith("\n"):
+            out.append(chunk)
+            continue
+        sentences = re.split(r"(?<=[.!?])\s+", chunk.strip())
+        kept: list[str] = []
+        for sent in sentences:
+            sent = sent.strip()
+            if not sent:
+                continue
+            key = _canon_key(sent)
+            if not key:
+                continue
+            duplicate = False
+            for prev in kept[-2:]:
+                prev_key = _canon_key(prev)
+                if key == prev_key:
+                    duplicate = True
+                    break
+                if len(key) >= 24 and (key in prev_key or prev_key in key):
+                    duplicate = True
+                    break
+            if not duplicate:
+                kept.append(sent)
+        out.append(" ".join(kept))
+    return "".join(out)
+
+
+def _finalize_speech(text: str) -> str:
+    text = re.sub(r"[ \t]+", " ", text)
+    for label in _SECTION_LABELS:
+        text = re.sub(r"\s*(" + label + r")", r"\n\n\1", text, count=1, flags=re.I)
+    text = re.sub(r"[ \t]*\n[ \t]*", "\n", text)
+    text = re.sub(r"\n+", "\n\n", text)
+    paragraphs: list[str] = []
+    for para in text.split("\n\n"):
+        para = para.strip()
+        if not para:
+            continue
+        para = re.sub(r"\.{2,}", ".", para)
+        para = re.sub(r",\s*(?=[.!?])", "", para)
+        para = re.sub(r"\s+([.,!?;:])", r"\1", para)
+        para = re.sub(r",\s*,+", ",", para)
+        para = re.sub(r"[,;:]\s*[,;:]+", lambda m: m.group(0)[0], para)
+        para = re.sub(r"\s+", " ", para).strip()
+        para = re.sub(r"^[,\s]+", "", para).rstrip(" ,;:-")
+        if not para:
+            continue
+        if not re.search(r"[.!?]$", para):
+            para += "."
+        paragraphs.append(para)
+    return "\n\n".join(paragraphs).strip()
+
+
+def format_for_speech(text: str) -> str:
+    """Sanitize briefing text into natural, concise TTS-ready speech."""
+    if text is None:
+        return ""
+    s = str(text).replace("\r\n", "\n").replace("\r", "\n")
+    # Strip markdown/code wrappers and control characters.
+    s = re.sub(r"```.*?```", " ", s, flags=re.S)
+    s = re.sub(r"`([^`]*)`", r"\1", s)
+    s = re.sub(r"\*\*|__|~~", "", s)
+    s = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", " ", s)
+    s = _EMOJI_RE.sub(" ", s).replace("\ufffd", " ")
+    s = re.sub(r"\bdY[`'\"]?\s*", "", s)
+    # URLs should not be read as slash-separated paths.
+    s = re.sub(r"\b(?:https?://|www\.)\S+", " the link ", s, flags=re.I)
+    # Explicit file paths -> natural nouns.
+    for pattern, repl in _PATH_PHRASES:
+        s = re.sub(pattern, repl, s, flags=re.I)
+    # Generic path tokens containing a known directory or file extension.
+    path_re = re.compile(
+        r"(?<![\w/\\])(?:[A-Za-z0-9_.-]+[\\/])+[A-Za-z0-9_.-]+(?:\.[A-Za-z0-9]+)?"
+    )
+
+    def _replace_path(m: re.Match) -> str:
+        raw = m.group(0)
+        parts = re.split(r"[\\/]", raw)
+        first = parts[0].lower()
+        has_ext = bool(re.search(r"\.[A-Za-z0-9]{1,8}$", parts[-1]))
+        if first in _KNOWN_DIRS or has_ext:
+            return _path_to_phrase(raw)
+        return raw
+
+    s = path_re.sub(_replace_path, s)
+    # Bare filenames.
+    s = re.sub(
+        r"\b([A-Za-z0-9][A-Za-z0-9_-]*)\.(?:csv|md|json|txt|ya?ml|xlsx?|py)\b",
+        lambda m: "the " + re.sub(r"[-_]+", " ", m.group(1)).strip(),
+        s,
+        flags=re.I,
+    )
+    # Clean Inbox Highlights before generic symbol/slug normalization.
+    s = _clean_inbox_highlights(s)
+    # Acronym/track slugs.
+    for pattern, repl in _TRACK_PHRASES:
+        s = re.sub(pattern, repl, s, flags=re.I)
+    s = re.sub(r"\bQA\b", "Q A", s, flags=re.I)
+    # Dates -> speakable form.
+    def _replace_date(m: re.Match) -> str:
+        y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        if 1 <= mo <= 12 and 1 <= d <= 31:
+            return f"{_MONTHS[mo - 1]} {d}, {y}"
+        return m.group(0)
+
+    s = re.sub(r"\b(\d{4})-(\d{2})-(\d{2})\b", _replace_date, s)
+    # Protect the phonetic name from hyphen-to-space slug cleanup.
+    name_token = "\x00NAME\x00"
+    s = re.sub(r"\bAb[-\s]?dre[-\s]?zak\b|\bAbdrezak\b", name_token, s, flags=re.I)
+    # Remaining hyphens/underscores in slugs and compounds.
+    s = re.sub(r"(?<=\w)[-_](?=\w)", " ", s)
+    # Symbols and punctuation that TTS reads awkwardly.
+    s = s.replace("->", " to ").replace("=>", " to ")
+    s = re.sub(r">=", " at least ", s)
+    s = re.sub(r"<=", " at most ", s)
+    s = re.sub(r"#\s*1\s+Priority\b", "priority one", s, flags=re.I)
+    s = re.sub(r"#\s*(\d+)", r"number \1", s)
+    s = re.sub(r"\b([A-Za-z]+)\(s\)", r"\1s", s)
+    s = re.sub(r"\(([^()]*)\)", r", \1, ", s)
+    s = re.sub(r"[\[\]{}]", " ", s)
+    s = s.replace("|", ", ").replace("&", " and ").replace("%", " percent")
+    s = s.replace("@", " at ").replace("=", " equals ")
+    s = s.replace("•", " ").replace("·", " ").replace("—", ", ").replace("–", ", ")
+    s = re.sub(r"[*#]+", " ", s)
+    # Slash handling: paths are already gone; handle word pairs.
+    s = re.sub(r"\band\s*/\s*or\b", "or", s, flags=re.I)
+    s = re.sub(
+        r"\bdone\s*/\s*partial\s*/\s*dropped\s*/\s*missed\b",
+        "done, partial, dropped, or missed",
+        s,
+        flags=re.I,
+    )
+    s = re.sub(
+        r"\bdone\s*/\s*partial\s*/\s*missed\b",
+        "done, partial, or missed",
+        s,
+        flags=re.I,
+    )
+    s = re.sub(r"\bqueue\s*/\s*post\b", "queue and post", s, flags=re.I)
+    s = re.sub(r"\bslash\b", " or ", s, flags=re.I)
+
+    def _slash_repl(m: re.Match) -> str:
+        token = m.group(0)
+        return " or " if (" " in token or "\t" in token) else " and "
+
+    s = re.sub(r"[ \t]*/[ \t]*", _slash_repl, s)
+    s = s.replace("\\", " ").replace("/", " and ")
+    # Extension strip for any leftovers.
+    s = re.sub(r"\.(?:csv|md|json|txt|ya?ml|xlsx?|py)\b", "", s, flags=re.I)
+    # Deduplicate repeated fallback blocks and sentences.
+    s = _fix_blocked_fallback(s)
+    s = _dedupe_sentences(s)
+    s = s.replace(name_token, "Ab-dre-zak")
+    return _finalize_speech(s)
+
+
 def build_script(max_chars: int = MAX_CHARS) -> str:
     report = latest_focus_report()
     parts: list[str] = ["Good morning. Here is your daily briefing."]
@@ -171,14 +486,11 @@ def build_script(max_chars: int = MAX_CHARS) -> str:
 
     parts.append("Keep the scope small. Start one timer, do the first physical step, and log the outcome.")
 
-    text = strip_markdown(" ".join(parts))
-    # TTS-friendly replacements
-    text = text.replace("%", " percent").replace("&", " and ").replace(">=7", "seven or higher")
-    text = re.sub(r"\s+([.,!?])", r"\1", text)
-    text = text.strip()
+    text = "\n\n".join(strip_markdown(p) for p in parts if p and p.strip())
+    text = format_for_speech(text)
     if len(text) > max_chars:
         cut = text[: max_chars - 3].rsplit(" ", 1)[0].rstrip(" ,;:-")
-        text = cut + "..."
+        text = format_for_speech(cut)
     return text.strip()
 
 
@@ -190,6 +502,7 @@ def edge_tts_available() -> bool:
 
 def synthesize(text: str, output: Path, voice: str) -> tuple[bool, str]:
     try:
+        text = format_for_speech(text)
         cmd = ["edge-tts", "--voice", voice, "--text", text, "--write-media", str(output)]
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120, check=False)
         if proc.returncode == 0 and output.exists() and output.stat().st_size > 0:

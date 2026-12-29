@@ -25,6 +25,7 @@ from pathlib import Path
 import eat_schedule as eat
 import fetch_inputs as fi
 import send_telegram as st
+from generate_audio_briefing import format_for_speech  # re-exported for callers/tests
 
 ROOT = Path(__file__).resolve().parents[1]
 HORIZONS_FILE = ROOT / "data/horizons.json"

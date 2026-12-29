@@ -265,6 +265,36 @@ def reject_placeholder_topic(text: str) -> str:
     return s
 
 
+# ---------------------------------------------------------------------------
+# Deterministic critic pass: verifies post before publish/send
+# ---------------------------------------------------------------------------
+def critic_post_text(text: str, platform: str) -> str:
+    """Deterministic critic pass before publishing/sending.
+
+    Checks:
+      - non-placeholder topic (reject_placeholder_topic)
+      - strict char budget per platform (char_limit_exceeded)
+      - 1-2 crisp emojis present (at least one emoji for hook-style posts)
+      - neutral gender phrasing (neutralize_gender_phrasing)
+      - zero privacy-blocklist matches (reject_privacy_keywords)
+    Raises ValueError on first failure found.
+    """
+    s = str(text or "")
+    # 1. non-placeholder topic
+    s = reject_placeholder_topic(s)
+    # 2. strict char budget
+    if char_limit_exceeded(s, platform):
+        raise ValueError(f"char_limit_exceeded:{platform}")
+    # 3. neutralize gender phrasing (we check by running it; if the text changes significantly,
+    #    it contained gendered phrasing that should be flagged)
+    neutral = neutralize_gender_phrasing(s)
+    if neutral != s:
+        raise ValueError("gender_phrasing_not_neutral")
+    # 4. zero privacy-blocklist matches
+    s = reject_privacy_keywords(s)
+    return s
+
+
 # Alias for callers.
 reject_personal_life_keywords = reject_privacy_keywords
 

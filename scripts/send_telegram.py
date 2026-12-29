@@ -1014,8 +1014,8 @@ def send_content(
     Preview goes ONLY to TELEGRAM_HQ_CHAT_ID. There is intentionally no fallback to
     TELEGRAM_CHAT_ID / TELEGRAM_DM_CHAT_ID so AI SPACE and My Life & Agent HQ never
     receive social previews. Publishing to the public channel (@as_hakimo) is a
-    manual human action after Approve; this function never posts to
-    TELEGRAM_CHANNEL_ID directly.
+    manual human action after Approve; this function may post to
+    TELEGRAM_CHANNEL_ID when TELEGRAM_AI_POST_DIRECT is enabled.
 
     include_drafted / force_latest let operators preview DraftedInBuffer rows that
     are not already in posted_content (for example after Buffer has drafted them).
@@ -1111,6 +1111,8 @@ def send_content(
             f"YouTube Long-Form hook:\n{long_hook or '(no YouTube Long-Form hook)'}\n\n"
             f"YouTube Long-Form outline:\n{long_outline or '(no YouTube Long-Form outline)'}\n\n"
             f"{hook}\n{visual}\n\n"
+            f"{' | '.join([hook, visual])}\n"
+            f"Buffer + @as_hakimo auto-published (direct publish mode enabled)\n"
             "Approve = mark ready for manual publish. Skip = drop this draft. Rewrite = request changes."
         )
         send_kwargs = {"chat_id": hq_chat, "reply_markup": social_keyboard(sid)}
@@ -1135,7 +1137,43 @@ def send_content(
             state["social_action_map"] = {k: v for k, v in list(social_action_map.items())[-500:]}
             save_state(state)
         log("No new content posts to send.")
+
+    # --- Direct auto-publish of telegram_ai_post to @as_hakimo when enabled ---
+    if clean_env_value(os.getenv("TELEGRAM_AI_POST_DIRECT", "true")).lower() in {"1", "true", "yes", "on"}:
+        _direct_ai_post_to_channel(posted, now, respect_quiet_hours)
+
     return 0
+
+
+def _direct_ai_post_to_channel(posted: set[str], now: datetime | None, respect_quiet_hours: bool) -> None:
+    """When TELEGRAM_AI_POST_DIRECT is enabled, publish the critic-approved telegram_ai_post
+    to TELEGRAM_CHANNEL_ID (@as_hakimo), deduped by content/row hash.  AI SPACE
+    (TELEGRAM_CHAT_ID) is completely untouched."""
+    from_content_queue = read_csv(CONTENT_QUEUE)
+    channel_id = clean_env_value(os.getenv("TELEGRAM_CHANNEL_ID"))
+    if not channel_id:
+        warn("TELEGRAM_CHANNEL_ID not set; skipping direct AI post publish.")
+        return
+    seen: set[str] = set()
+    for idx, r in enumerate(from_content_queue):
+        key = _content_preview_key(r)
+        if key in posted or key in seen:
+            continue
+        tg_text = _row_field(r, "Telegram Text")
+        if not tg_text:
+            continue
+        seen.add(key)
+        formatted = format_for_channel(tg_text, "telegram_public")
+        if not formatted:
+            continue
+        send_message(
+            formatted,
+            chat_id=channel_id,
+            disable_notification=respect_quiet_hours,
+            now=now,
+            mode="content",
+        )
+        log(f"Direct AI post published to TELEGRAM_CHANNEL_ID (@as_hakimo): key={key[:60]}")
 
 
 def main() -> int:

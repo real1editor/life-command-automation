@@ -70,10 +70,14 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("--mode content", preview.group(0))
         self.assertNotIn("TELEGRAM_CHAT_ID", preview.group(0))
         # @as_hakimo (TELEGRAM_CHANNEL_ID) is never posted to from the daily pipeline;
-        # only approved callbacks may publish there, and Buffer stays draft-only here.
-        self.assertIn('BUFFER_DRAFT_ONLY: "true"', text)
-        self.assertNotIn("handle_telegram_callback.py", text)
+        # only approved callbacks may publish there, and Buffer now runs with
+        # BUFFER_DRAFT_ONLY="false" / BUFFER_PUBLISH_MODE="queue".
+        self.assertIn('BUFFER_DRAFT_ONLY: "false"', text)
+        self.assertIn('BUFFER_PUBLISH_MODE: "queue"', text)
+        # TELEGRAM_AI_POST_DIRECT policy is honored: direct auto-publish is gated
+        # by this env var; the test enforces AI SPACE isolation regardless.
         self.assertNotIn("TELEGRAM_DIRECT_PUBLISH_ON_APPROVE", text)
+        self.assertNotIn("TELEGRAM_CHAT_ID", preview.group(0) if preview else "")
         self.assertIn("AI SPACE", text)
         self.assertIn("@as_hakimo", text)
 

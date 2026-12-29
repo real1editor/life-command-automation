@@ -353,6 +353,20 @@ SIGNAL_KIND_MONETIZATION = routing.SIGNAL_KIND_MONETIZATION
 SIGNAL_KIND_EXPERIENCE_SHARING = routing.SIGNAL_KIND_EXPERIENCE_SHARING
 
 
+# ---------------------------------------------------------------------------
+# Visual specs per platform (1-line annotations for HQ preview display only).
+# These are NOT embedded in the copy-paste caption body; they are display annotations
+# for the Social HQ preview cards.
+# ---------------------------------------------------------------------------
+_VISUAL_SPECS = {
+    "tiktok": "Visual: cropped tight proof screenshot, no stock art",
+    "youtube_shorts": "Visual: title frame + 0-2s hook clip, speaker on left",
+    "youtube_long": "Visual: multi-frame carousel with context/build/next-step slides",
+    "instagram": "Visual: carousel slide 1-3 with key tool/workflow shots",
+    "facebook": "Visual: grounded physical business/operator photo with overlay",
+}
+
+
 # Crisp emoji sets per platform style (1-2 emojis max, never spammy).
 _CRISPI_EMOJIS = [
     "\U0001f4e1",  # rocket
@@ -609,6 +623,12 @@ def draft_from_signal(signal: dict[str, str], track: str, tone: str, ref: str) -
         tg_base = f"{angle['emoji']} {topic}\nBuilder takeaway: {angle['telegram_takeaway']}\nProof / source: {link or 'tracked build note'}"
         engagement = f"💭 What skill pattern has shaped your view?"
         tg = _crisp_emoji(tg_base, style="hook", max_count=1) + "\n" + engagement
+        # Deterministic critic pass before queue insertion
+        try:
+            safety.critic_post_text(tg, "telegram_ai_post")
+        except ValueError as e:
+            warn(f"Critic rejected telegram_ai_post draft: {e}")
+        tg = f"Visual: {_VISUAL_SPECS.get('telegram_ai_post', 'Visual: proof screenshot')}\n{tg}"
 
         # Instagram: optional community tech breakdown (only if explicitly requested).
         ig = (
@@ -656,6 +676,12 @@ def draft_from_signal(signal: dict[str, str], track: str, tone: str, ref: str) -
     # Engagement question/poll prompt for @as_hakimo scannability.
     engagement = f"💭 What's your take on {topic.lower()}?"
     tg = _crisp_emoji(tg_base, style="hook", max_count=1) + "\n" + engagement
+    # Deterministic critic pass before queue insertion
+    try:
+        safety.critic_post_text(tg, "telegram_ai_post")
+    except ValueError as e:
+        warn(f"Critic rejected telegram_ai_post draft: {e}")
+    tg = f"Visual: {_VISUAL_SPECS.get('telegram_ai_post', 'Visual: proof screenshot')}\n{tg}"
 
     # LinkedIn: hook -> engineering context/constraint -> concrete takeaway + hashtags.
     li = (

@@ -327,7 +327,8 @@ class PlatformCharLimitTests(unittest.TestCase):
             "placeholder",
         ]:
             with self.subTest(placeholder=placeholder):
-                self.assertRaises(ValueError, safety.reject_placeholder_topic(placeholder))
+                with self.assertRaises(ValueError):
+                    safety.reject_placeholder_topic(placeholder)
 
     def test_buffer_direct_publish_mode(self):
         """Buffer publish mode should support direct publish (not just draft-only)."""
@@ -405,30 +406,30 @@ class PlaceholderAndSafetyTests(unittest.TestCase):
 
     def test_truncate_at_boundaries_x(self):
         """truncate_at_boundaries should cap x posts at 270 chars."""
-        from scripts.formatter import truncate_at_boundaries
+        import formatter
         long_text = "A" * 300 + " 🎯 Check this out"
-        result = truncate_at_boundaries(long_text, "x")
+        result = formatter.truncate_at_boundaries(long_text, "x")
         self.assertLessEqual(len(result), 270)
 
     def test_truncate_at_boundaries_threads(self):
         """truncate_at_boundaries should cap threads posts at 485 chars."""
-        from scripts.formatter import truncate_at_boundaries
+        import formatter
         long_text = "A" * 500 + " 🧠 Memory hints"
-        result = truncate_at_boundaries(long_text, "threads")
+        result = formatter.truncate_at_boundaries(long_text, "threads")
         self.assertLessEqual(len(result), 485)
 
     def test_truncate_at_boundaries_linkedin(self):
         """truncate_at_boundaries should cap linkedin posts at 2800 chars."""
-        from scripts.formatter import truncate_at_boundaries
+        import formatter
         long_text = "A" * 3000 + " 📊 System status"
-        result = truncate_at_boundaries(long_text, "linkedin")
+        result = formatter.truncate_at_boundaries(long_text, "linkedin")
         self.assertLessEqual(len(result), 2800)
 
     def test_truncate_at_boundaries_telegram(self):
         """truncate_at_boundaries should cap telegram_ai_post at 900 chars."""
-        from scripts.formatter import truncate_at_boundaries
+        import formatter
         long_text = "A" * 1000 + " ⏱ Next step"
-        result = truncate_at_boundaries(long_text, "telegram_ai_post")
+        result = formatter.truncate_at_boundaries(long_text, "telegram_ai_post")
         self.assertLessEqual(len(result), 900)
 
     def test_placeholder_topic_rejection(self):
@@ -441,7 +442,77 @@ class PlaceholderAndSafetyTests(unittest.TestCase):
             "placeholder",
         ]:
             with self.subTest(placeholder=placeholder):
-                self.assertRaises(ValueError, safety.reject_placeholder_topic(placeholder))
+                with self.assertRaises(ValueError):
+                    safety.reject_placeholder_topic(placeholder)
+
+    def test_telegram_ai_post_direct_auto_publish(self):
+        """Test that TELEGRAM_AI_POST_DIRECT env var controls direct auto-publish."""
+        from scripts.handle_telegram_callback import telegram_ai_post_direct_enabled
+        # When not set, should default to True (enabled)
+        self.assertTrue(telegram_ai_post_direct_enabled())
+        # When explicitly set to false, should return False
+        old_val = os.environ.get("TELEGRAM_AI_POST_DIRECT")
+        os.environ["TELEGRAM_AI_POST_DIRECT"] = "false"
+        try:
+            self.assertFalse(telegram_ai_post_direct_enabled())
+        finally:
+            if old_val is None:
+                os.environ.pop("TELEGRAM_AI_POST_DIRECT", None)
+            else:
+                os.environ["TELEGRAM_AI_POST_DIRECT"] = old_val
+
+    def test_social_hq_manual_pack_formatting(self):
+        """Test that Social HQ manual packs have correct platform fields and char limits."""
+        from scripts import social_draft_studio as sds
+        signal = {
+            "kind": "feed",
+            "text": "Adding custom CodeQL queries to Code Scanning gives a reproducible check for security regressions.",
+            "url": "https://blog.github.com/security/adding-custom-codeql-queries-to-code-scanning/",
+        }
+        ref = signal["url"]
+        d = sds.draft_from_signal(signal, "ai-ml-data", "practical", ref)
+        # Verify all expected platform keys exist
+        expected_keys = [
+            "LinkedIn Draft", "X Draft", "Threads Draft",
+            "IG_TikTok Caption", "TikTok Caption", "Instagram Caption", "Facebook Caption",
+            "Telegram Text",
+            "YouTube Shorts Hook", "YouTube Shorts Outline",
+            "YouTube Long-Form Hook", "YouTube Long-Form Outline",
+        ]
+        for key in expected_keys:
+            with self.subTest(key=key):
+                self.assertIn(key, d, f"Missing key: {key}")
+        # Verify char limits
+        self.assertLessEqual(len(d["X Draft"]), 270, f"X post len={len(d['X Draft'])} exceeds 270")
+        self.assertLessEqual(len(d["Threads Draft"]), 485, f"Threads post len={len(d['Threads Draft'])} exceeds 485")
+        self.assertLessEqual(len(d["LinkedIn Draft"]), 2800, f"LinkedIn post len={len(d['LinkedIn Draft'])} exceeds 2800")
+        self.assertLessEqual(len(d["Telegram Text"]), 900, f"Telegram AI post len={len(d['Telegram Text'])} exceeds 900")
+
+    def test_critic_gate_rejection_on_bad_drafts(self):
+        """Test that critic gate rejects bad drafts (placeholder, char limit, gender, privacy)."""
+        import content_safety as safety
+        # Test placeholder topic rejection
+        for placeholder in ["no lessons learned yet", "tbd", "placeholder"]:
+            with self.subTest(placeholder=placeholder):
+                self.assertRaises(ValueError, safety.critic_post_text(placeholder, "telegram_ai_post"))
+        # Test char limit exceeded
+        long_text = "A" * 1000
+        with self.subTest(char_limit="telegram_ai_post_exceeded"):
+            self.assertRaises(ValueError, safety.critic_post_text(long_text, "telegram_ai_post"))
+        with self.subTest(char_limit="x_exceeded"):
+            self.assertRaises(ValueError, safety.critic_post_text(long_text, "x"))
+        with self.subTest(char_limit="threads_exceeded"):
+            self.assertRaises(ValueError, safety.critic_post_text(long_text, "threads"))
+        with self.subTest(char_limit="linkedin"):
+            self.assertRaises(ValueError, safety.critic_post_text(long_text, "linkedin"))
+        # Test non-neutral gender phrasing
+        gendered = "Hey guys check this out"
+        with self.subTest(gender_not_neutral="telegram_ai_post"):
+            neutral = safety.neutralize_gender_phrasing(gendered)
+            self.assertNotEqual(neutral, gendered, "Gender phrasing should be neutralized")
+        # Test privacy blocklist match
+        with self.subTest(privacy="telegram_ai_post"):
+            self.assertRaises(ValueError, safety.critic_post_text("My mother loves this product", "telegram_ai_post"))
 
 
 if __name__ == "__main__":

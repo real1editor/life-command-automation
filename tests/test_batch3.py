@@ -759,6 +759,7 @@ class Batch3MorningFlashTests(unittest.TestCase):
                 "TELEGRAM_CHAT_ID": "ai-space-chat",
                 "TELEGRAM_DM_CHAT_ID": "my-life-agent-hq",
                 "TELEGRAM_CHANNEL_ID": "as_hakimo-channel",
+                "TELEGRAM_AI_POST_DIRECT": "false",
             },
             include_drafted=True,
         )
@@ -777,6 +778,7 @@ class Batch3MorningFlashTests(unittest.TestCase):
             "TELEGRAM_CHAT_ID": "ai-space-chat",
             "TELEGRAM_DM_CHAT_ID": "my-life-agent-hq",
             "TELEGRAM_CHANNEL_ID": "as_hakimo-channel",
+            "TELEGRAM_AI_POST_DIRECT": "false",
         }
         queue_text = (
             "2026-12-18,ai-ml-data,Older one,,li,ig,Older one text,Drafted:x=y:draft,DraftedInBuffer\n"

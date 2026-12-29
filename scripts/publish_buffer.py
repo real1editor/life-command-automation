@@ -410,8 +410,9 @@ def main() -> int:
     if changed:
         write_csv(CONTENT_QUEUE, rows)
         log("Content queue updated.")
-    # Persist weekly caps so they survive across CI runs.
+    # Persist weekly caps and per-target idempotency tracking so they survive across CI runs.
     state["weekly_counts"] = weekly_counts
+    state["row_targets"] = row_targets
     save_state(state)
     if not changed and not state_changed:
         log("No content queued.")

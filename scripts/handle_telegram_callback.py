@@ -366,6 +366,20 @@ def direct_publish_enabled() -> bool:
     return clean_env_value(os.getenv("TELEGRAM_DIRECT_PUBLISH_ON_APPROVE")).lower() in {"1", "true", "yes", "on"}
 
 
+def telegram_ai_post_direct_enabled() -> bool:
+    """Check if telegram_ai_post should auto-publish directly to @as_hakimo.
+
+    Returns False when TELEGRAM_AI_POST_DIRECT=false is explicitly set,
+    allowing operators to gate direct auto-publish independently of the
+    general TELEGRAM_DIRECT_PUBLISH_ON_APPROVE flag.
+    """
+    val = clean_env_value(os.getenv("TELEGRAM_AI_POST_DIRECT"))
+    if val.lower() in {"0", "false", "no", "off"}:
+        return False
+    # If not set, default to enabled (matching previous behavior)
+    return True
+
+
 def approval_from_hq(source_chat_id: str | None) -> bool:
     # Match send_telegram HQ preview target ONLY (TELEGRAM_HQ_CHAT_ID; no fallback
     # to AI SPACE / My Life & Agent HQ chats), and never accept the public channel.

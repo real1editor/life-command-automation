@@ -9,9 +9,9 @@ on:
 permissions:
   contents: write
 
-# Serialize concurrent runs of this workflow without cancelling in-flight work.
+# All workflows writing data/ or reports/ share this group so state commits never race.
 concurrency:
-  group: daily-digest-social
+  group: repo-state-writer
   cancel-in-progress: false
 
 jobs:
@@ -162,7 +162,7 @@ jobs:
             exit 0
           fi
           git commit -m "chore: digest and social update [skip ci]"
-          bash scripts/git_push_with_rebase.sh origin "$GITHUB_REF_NAME" 4
+          bash scripts/git_push_with_rebase.sh origin "$GITHUB_REF_NAME" 3
       - name: Failure watchdog (Telegram)
         if: failure()
         continue-on-error: true

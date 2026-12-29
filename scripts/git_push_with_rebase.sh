@@ -2,9 +2,11 @@
 set -euo pipefail
 
 # Usage: git_push_with_rebase.sh <remote> <branch> <max_attempts>
+# Bounded pull --rebase + push loop with exponential-ish backoff so parallel
+# cron runs do not fail on non-fast-forward push races.
 remote="${1:-origin}"
 branch="${2:-${GITHUB_REF_NAME:-main}}"
-max_attempts="${3:-4}"
+max_attempts="${3:-3}"
 
 # Shared state files that concurrent automation runs rewrite independently.
 # Conflicts on these are expected; resolve them deterministically instead of
@@ -55,9 +57,8 @@ resolve_state_conflicts() {
 }
 
 for attempt in $(seq 1 "$max_attempts"); do
-  echo "[git-push] attempt ${attempt}/${max_attempts}: fetch+rebase ${remote}/${branch}"
-  git fetch "$remote" "$branch"
-  if git rebase "${remote}/${branch}"; then
+  echo "[git-push] attempt ${attempt}/${max_attempts}: pull --rebase ${remote}/${branch}"
+  if git pull --rebase "$remote" "$branch"; then
     if git push "$remote" "HEAD:${branch}"; then
       echo "[git-push] push succeeded"
       exit 0
@@ -77,6 +78,7 @@ for attempt in $(seq 1 "$max_attempts"); do
 
   if only_state_conflicts "${rebase_conflicts[@]}"; then
     echo "[git-push] shared state conflict; merging ${remote}/${branch} with deterministic resolution"
+    git fetch "$remote" "$branch" || true
     merged=0
     if git merge --no-edit "${remote}/${branch}"; then
       merged=1

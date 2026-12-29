@@ -49,7 +49,7 @@ jobs:
             exit 0
           fi
           git commit -m "chore: weekly retro memory update [skip ci]"
-          bash scripts/git_push_with_rebase.sh origin "$GITHUB_REF_NAME" 4
+          bash scripts/git_push_with_rebase.sh origin "$GITHUB_REF_NAME" 3
       - name: Failure watchdog (Telegram)
         if: failure()
         continue-on-error: true

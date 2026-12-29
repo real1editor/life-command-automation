@@ -37,6 +37,11 @@ webhook/.wrangler/
 # Local outputs
 data/daily_emails.json.bak
 data/.buffer_state.json
+# Local Telegram delivery receipt / atomic-write temp artifacts
+data/.telegram_delivery_receipt.json
+data/.telegram_delivery_receipt.json.tmp*
+data/.telegram_delivery_receipt.tmp*
+*.tmp.*
 # Generated audio briefings (Phase 5)
 *.mp3
 *.ogg

@@ -53,7 +53,7 @@ jobs:
           git add data reports || true
           if git diff --staged --quiet; then echo "No changes to commit."; exit 0; fi
           git commit -m "chore: daytime flash radar [skip ci]"
-          bash scripts/git_push_with_rebase.sh origin "$GITHUB_REF_NAME" 4
+          bash scripts/git_push_with_rebase.sh origin "$GITHUB_REF_NAME" 3
       - name: Failure watchdog (Telegram, quiet-hours aware)
         if: failure()
         continue-on-error: true

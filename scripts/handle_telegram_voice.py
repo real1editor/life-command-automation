@@ -545,7 +545,7 @@ def git_commit_push(changed: list[str]) -> bool:
         if diff.returncode == 0:
             log('no staged changes'); return False
         subprocess.run(['git', 'commit', '-m', 'chore: telegram voice command update [skip ci]'], cwd=ROOT, check=False)
-        rc = subprocess.run(['bash', 'scripts/git_push_with_rebase.sh', 'origin', os.getenv('GITHUB_REF_NAME', 'master'), '4'], cwd=ROOT)
+        rc = subprocess.run(['bash', 'scripts/git_push_with_rebase.sh', 'origin', os.getenv('GITHUB_REF_NAME', 'master'), '3'], cwd=ROOT)
         return rc.returncode == 0
     except Exception as e:
         warn(f'git commit/push failed: {type(e).__name__}: {str(e)[:200]}'); return False

@@ -1,0 +1,9 @@
+{
+  "style": "concise technical",
+  "platform_focus": "linkedin",
+  "weekly_cap": 5,
+  "track_priorities": {
+    "ai-ml-data": "up",
+    "fullstack-web": "down"
+  }
+}

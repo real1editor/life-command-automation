@@ -137,6 +137,7 @@ jobs:
           # send_content still previews the newest unposted DraftedInBuffer row.
           python scripts/prepare_content_fallback.py || true
           python scripts/send_telegram.py --mode content || true
+        continue-on-error: true
 
       - name: Content queue status summary
         if: always()
@@ -153,6 +154,10 @@ jobs:
       - name: Queue Buffer posts (best-effort)
         if: always()
         run: python scripts/publish_buffer.py || true
+
+      - name: Dead-letter summary
+        if: always()
+        run: python scripts/dead_letter_summary.py || true
 
       - name: Commit and push updates
         run: |

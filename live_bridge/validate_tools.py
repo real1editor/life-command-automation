@@ -14,6 +14,10 @@ EXPECTED = {
     "read_state_file",
     "update_state_file",
     "trigger_github_workflow",
+    "parse_telegram_command",
+    "execute_dispatch",
+    "get_bot_directives",
+    "ideas_backlog",
 }
 
 

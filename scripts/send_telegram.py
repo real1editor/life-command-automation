@@ -53,6 +53,11 @@ from content_safety import (
     strip_meta_preamble,
 )
 
+try:
+    import publish_ledger as pl
+except ImportError:  # imported as part of the scripts package
+    from scripts import publish_ledger as pl
+
 ROOT = Path(__file__).resolve().parents[1]
 JOB_TRACKER = ROOT / os.getenv("JOB_TRACKER", "data/job-tracker.csv")
 CONTENT_QUEUE = ROOT / os.getenv("CONTENT_QUEUE", "data/content-queue.csv")
@@ -723,6 +728,7 @@ def send_focus(message: str | None = None, *, now=None) -> int:
         sent_windows = {}
     if sent_windows.get(window_key):
         log(f"Focus check-in for {window_key} already sent; skipping duplicate send.")
+        pl.record_skip(window_key, detail="duplicate focus window (already sent)", source="send_telegram")
         return 0
     log(f"focus action id: {fid} window={window_key}")
     ok = _call_send_message(
@@ -732,7 +738,10 @@ def send_focus(message: str | None = None, *, now=None) -> int:
         sent_windows[window_key] = True
         state["focus_sent"] = dict(list(sent_windows.items())[-200:])
         save_state(state)
+        pl.record_publish(fid, detail=f"focus check-in sent for window {window_key}", source="send_telegram")
         log(f"Focus check-in for {window_key} recorded as sent.")
+    else:
+        pl.record_block(fid, detail=f"focus check-in send failed for window {window_key}", source="send_telegram")
     return 0
 
 
@@ -1069,6 +1078,7 @@ def send_content(
             continue
         key = _content_preview_key(r)
         if key in posted:
+            pl.record_skip(key, detail="already previewed", source="send_telegram")
             continue
         sid = short_id(key)
         social_action_map[sid] = {
@@ -1122,11 +1132,13 @@ def send_content(
             send_kwargs["now"] = now
         if _call_send_message(preview, mode="content", **send_kwargs):
             posted.add(key)
+            pl.record_publish(key, detail=f"HQ preview sent for id={sid}", source="send_telegram")
             log(f"HQ preview recorded id={sid} target_chat_id={mask_chat_id(hq_chat)}")
             # Do not change Status here: Buffer still needs this row to remain queue-eligible.
             # Duplicate previews are prevented by posted_content state, not by Status.
         else:
             log(f"HQ preview not sent id={sid} target_chat_id={mask_chat_id(hq_chat)}")
+            pl.record_block(key, detail=f"HQ preview send failed for id={sid}", source="send_telegram")
     if posted:
         state["posted_content"] = sorted(posted)[-500:]
         state["social_action_map"] = {k: v for k, v in social_action_map.items() if v.get("key") in set(state["posted_content"])}

@@ -172,6 +172,52 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "required": ["workflow_file"],
         },
     },
+    # --- Unified Bot Command OS tools (Milestone 3) ---
+    {
+        "name": "parse_telegram_command",
+        "description": "Parse a natural-language Telegram text or voice-transcript command into a structured action across 5 domains: social, plan_idea, calendar, system_directive, workflow_run. Validates privacy boundaries and returns dispatch-ready payload.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "transcript": {"type": "string"},
+                "chat_context": {"type": "string", "enum": ["AI_SPACE", "SocialHQ"], "default": "AI_SPACE"},
+            },
+            "required": ["transcript"],
+        },
+    },
+    {
+        "name": "execute_dispatch",
+        "description": "Execute a dispatched command action from parsed intent. Routes to social, plan_idea, calendar, system_directive, or workflow_run domains. Enforces privacy: calendar and system_directive stay in private state; social and workflow_run may affect public queues.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "domain": {"type": "string"},
+                "action": {"type": "string"},
+                "payload": {"type": "object"},
+                "target_chat": {"type": "string", "enum": ["AI_SPACE", "SocialHQ"], "default": "AI_SPACE"},
+            },
+            "required": ["domain", "action", "payload"],
+        },
+    },
+    {
+        "name": "get_bot_directives",
+        "description": "Read the current bot-directives.json file containing persistent user style, platform-focus, weekly-cap, and workflow-trigger settings that social_draft_studio.py, prepare_content_fallback.py, and Life Focus Coach read on every run.",
+        "parameters": {
+            "type": "object",
+            "properties": {"path": {"type": "string", "default": "data/bot-directives.json"}},
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "ideas_backlog",
+        "description": "Read or append to the ideas-backlog.json file where new project/business/content ideas are stored via /plan_idea add commands.",
+        "parameters": {
+            "type": "object",
+            "properties": {"action": {"type": "string", "enum": ["read", "append"]},
+                         "idea": {"type": "string"}},
+            "required": ["action"],
+        },
+    },
 ]
 
 
@@ -184,6 +230,10 @@ class ToolRegistry:
             "read_state_file": self._read,
             "update_state_file": self._update,
             "trigger_github_workflow": self._trigger,
+            "parse_telegram_command": self._parse_command,
+            "execute_dispatch": self._execute_dispatch,
+            "get_bot_directives": self._get_directives,
+            "ideas_backlog": self._ideas_backlog,
         }
 
     def call(self, name: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -283,6 +333,71 @@ class ToolRegistry:
             ),
         }
 
+    def _parse_command(self, a: dict[str, Any]) -> dict[str, Any]:
+        """Parse a Telegram transcript into a structured command."""
+        transcript = a.get("transcript", "") or ""
+        chat_context = a.get("chat_context", "AI_SPACE")
+        from scripts.bot_command_os import process_command
+        result = process_command(transcript, chat_context=chat_context)
+        return {"ok": result.get("ok", False), "response": result.get("response", ""),
+                "domain": result.get("domain"), "action": result.get("action")}
+
+    def _execute_dispatch(self, a: dict[str, Any]) -> dict[str, Any]:
+        """Execute a dispatched command action."""
+        domain = a.get("domain", "")
+        action = a.get("action", "")
+        payload = a.get("payload", {})
+        target_chat = a.get("target_chat", "AI_SPACE")
+        from scripts import bot_command_os as bcos
+        dispatch_fn = {
+            "social": bcos.dispatch_social,
+            "plan_idea": bcos.dispatch_plan_idea,
+            "calendar": bcos.dispatch_calendar,
+            "system_directive": bcos.dispatch_system_directive,
+            "workflow_run": bcos.dispatch_workflow_run,
+        }.get(domain)
+        if not dispatch_fn:
+            return {"ok": False, "error": f"Unknown domain: {domain}"}
+        result = dispatch_fn(payload)
+        return {"ok": result.get("ok", False), "result": result.get("result", ""),
+                "error": result.get("error")}
+
+    def _get_directives(self, a: dict[str, Any]) -> dict[str, Any]:
+        """Read the current bot-directives.json."""
+        from live_bridge.github_client import GitHubClient
+        client = GitHubClient(dry_run=True)
+        try:
+            data = client.read_state_file(a.get("path", "data/bot-directives.json"))
+            return {"ok": True, "result": data.get("content", "{}")}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    def _ideas_backlog(self, a: dict[str, Any]) -> dict[str, Any]:
+        """Read or append to ideas-backlog.json."""
+        action = a.get("action", "read")
+        idea = a.get("idea", "")
+        from live_bridge.github_client import GitHubClient
+        import re
+        from datetime import datetime
+        client = GitHubClient(dry_run=True)
+        try:
+            if action == "read":
+                data = client.read_state_file("data/ideas-backlog.json")
+                return {"ok": True, "result": json.loads(data.get("content", "[]"))}
+            elif action == "append":
+                existing_data = client.read_state_file("data/ideas-backlog.json")
+                existing = json.loads(existing_data.get("content", "[]"))
+                new_id = re.sub(r"[^a-z0-9]", "", (idea + str(datetime.now(timezone.utc).timestamp()))[-16:])
+                entry = {"id": new_id, "idea": idea, "created": datetime.now(timezone.utc).isoformat(), "status": "pending"}
+                existing.append(entry)
+                client.update_state_file(
+                    "data/ideas-backlog.json",
+                    json.dumps(existing, ensure_ascii=False, indent=2) + "\n",
+                    "ideas added via voice command",
+                )
+                return {"ok": True, "result": f"Idea appended: {idea[:60]}..."}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
 
 def dry_run_registry(unlocked: bool = False) -> ToolRegistry:
     return ToolRegistry(GitHubClient(dry_run=True), unlocked=unlocked)

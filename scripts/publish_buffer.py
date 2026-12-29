@@ -28,6 +28,11 @@ import content_safety as safety
 from content_safety import format_for_channel
 
 try:
+    import publish_ledger as pl
+except ImportError:  # imported as part of the scripts package
+    from scripts import publish_ledger as pl
+
+try:
     from . import platform_routing as routing
 except ImportError:
     import platform_routing as routing
@@ -321,6 +326,7 @@ def main() -> int:
             continue  # already sent to Buffer; never duplicate on a fresh runner
         key = (r.get("Date","") + "|" + r.get("Topic or Certificate","") + "|" + (r.get("LinkedIn Draft","") or "")[:60]).strip()
         if key in set(state.get("queued_keys", [])):
+            pl.record_skip(key, detail="already queued in state")
             continue
 
         # Merge per-target successes from both the CSV (durable across CI runs)
@@ -348,20 +354,24 @@ def main() -> int:
             current_count = weekly_counts.get(ckey, 0)
             if current_count >= weekly_cap_per_channel:
                 log(f"Weekly cap ({weekly_cap_per_channel}) reached for {cid}; skipping dispatch for row key={key[:50]}")
+                pl.record_skip(key, detail=f"weekly cap reached for channel {cid}")
                 continue
 
             cid = t["channel_id"]
             text = text_for_platform(r, t.get("platform", ""))
             if not text:
+                pl.record_skip(key, detail=f"no draft text for target {tid}")
                 continue
             # Hard gate before dispatch: sanitize and reject minified JS/code blobs.
             try:
                 text = safety.sanitize_post_text(text, reject_code=True, platform=(t.get("platform") or "x"))
             except ValueError as e:
                 warn(f"Refusing Buffer dispatch for {tid} ({cid}): {e}")
+                pl.record_block(key, detail=f"target {tid}: {e}")
                 continue
             text = format_for_channel(text, _channel_for_buffer_platform(t.get("platform", "")))
             if not text:
+                pl.record_skip(key, detail=f"no formatted text for target {tid}")
                 continue
 
             # Determine draft_only flag for this channel based on mode and config.
@@ -385,9 +395,11 @@ def main() -> int:
                     # Increment weekly count for this channel when we actually queue/publish.
                     weekly_counts[ckey] = current_count + 1
                 log(f"{'Published' if not channel_draft_only else 'Drafted'} to {tid} ({cid}): {info} status={remote_status}")
+                pl.record_publish(key, detail=f"target {tid} ({cid}): {info} status={remote_status}")
             else:
                 ok_all = False
                 warn(f"Failed Buffer createPost for {tid} ({cid}): {info}")
+                pl.record_block(key, detail=f"target {tid} ({cid}): {info}")
         if ok_all and done:
             queued.add(key)
             label = "Queued" if queued_any else "Drafted"

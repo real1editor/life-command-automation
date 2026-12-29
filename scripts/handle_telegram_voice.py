@@ -289,6 +289,29 @@ def fast_path_intent(text: str) -> dict[str, Any] | None:
     return normalize_result({"transcript": str(text or "").strip(), "intent": intent, "reply_text": reply})
 
 
+def route_bot_command_os(text: str, chat_context: str = "AI_SPACE") -> dict | None:
+    """Route a text/transcript through scripts/bot_command_os.py if it parses.
+
+    Returns a normalized voice-handler result dict (transcript/intent/
+    reply_text) whose reply_text is the bot command OS confirmation, or None
+    when the text is not a recognized bot command.
+    """
+    import bot_command_os as bcos
+    if not text or not str(text).strip():
+        return None
+    if bcos.parse_command(str(text)) is None:
+        return None
+    try:
+        resp = bcos.process_command(str(text), target_chat=chat_context)
+    except Exception:
+        return None
+    return {
+        "transcript": str(text).strip()[:4000],
+        "intent": "bot_command",
+        "reply_text": bcos.generate_confirmation(resp),
+    }
+
+
 def log(msg: str) -> None:
     print(f"[voice-handler] {msg}", flush=True)
 
@@ -664,6 +687,12 @@ def main(argv: list[str] | None = None) -> int:
                          "reply_text": "I couldn't process that text command. Please try /status, help, or link."},
                         fallback_text=transcript_fallback,
                     )
+
+        # Milestone 4 wiring: recognized natural-language commands (text or
+        # voice transcript) dispatch through scripts/bot_command_os.py.
+        routed = route_bot_command_os(str(result.get("transcript") or caption))
+        if routed is not None:
+            result = routed
 
         changed = []
         if truthy(os.getenv('VOICE_ENABLE_WRITES')):

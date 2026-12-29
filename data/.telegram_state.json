@@ -25,6 +25,7 @@
     "2026-04-18|Short-form editing tip: hook in first 2 seconds|Update (video-editing): Short-form editing tip: hook in firs",
     "2026-12-20|Ship one small portfolio improvement: Edited hero section but did not deploy|Update (ai-ml-data): Ship one small portfolio improvement: E",
     "2026-12-21|How GitHub Copilot Fusion picks a model, and other questions from GitHub Copilot Day|Update (ai-ml-data): How GitHub Copilot Fusion picks a model",
+    "2026-12-21|If energy is low: do a 5-minute starter only (open file, write 3 bullets).|Update (ai-ml-data): If energy is low: do a 5-minute starter",
     "2026-12-21|No lessons learned yet (weekly retro will populate memory/lessons-learned.md).|Update (ai-ml-data): No lessons learned yet (weekly retro wi",
     "2026-12-21|No recent Done entries logged yet. Use the log to build momentum.|Update (ai-ml-data): No recent Done entries logged yet. Use",
     "2026-12-21|These are the Copilot skills GitHub employees use every day|Update (ai-ml-data): These are the Copilot skills GitHub emp",
@@ -238,6 +239,13 @@
       "key": "2026-12-21|No lessons learned yet (weekly retro will populate memory/lessons-learned.md).|Update (ai-ml-data): No lessons learned yet (weekly retro wi",
       "date": "2026-12-21",
       "topic": "No lessons learned yet (weekly retro will populate memory/lessons-learned.md).",
+      "track": "ai-ml-data",
+      "status": "DraftedInBuffer"
+    },
+    "528aed847fe1b731": {
+      "key": "2026-12-21|If energy is low: do a 5-minute starter only (open file, write 3 bullets).|Update (ai-ml-data): If energy is low: do a 5-minute starter",
+      "date": "2026-12-21",
+      "topic": "If energy is low: do a 5-minute starter only (open file, write 3 bullets).",
       "track": "ai-ml-data",
       "status": "DraftedInBuffer"
     }

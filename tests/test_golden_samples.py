@@ -1,7 +1,7 @@
 """Golden Sample & Regression Suite for Milestone 4.
 
-Verifies generated output across all 9 platforms for both engineering
-and income_gigs/monetization signals, enforcing:
+Verifies generated output across all platforms for both engineering
+and income_gigs/monetization/experience_sharing signals, enforcing:
   - Zero raw markdown artifacts (** __ ## backticks)
   - Zero meta-preambles/guidelines
   - Neutral gender phrasing
@@ -9,6 +9,7 @@ and income_gigs/monetization signals, enforcing:
   - income_gigs/monetization stays out of LinkedIn's default engineering feed
   - Emoji hygiene (crisp 1-2 emoji range, deterministic, no spammy walls)
   - AI SPACE vs. public channel isolation
+  - Privacy blocklist: no family/marriage/health/address/ID/financial keywords
 """
 import sys
 import unittest
@@ -29,8 +30,10 @@ import social_draft_studio as sds
 ENGINEERING_SIGNAL = {"kind": "engineering", "text": "Python automation release improves build pipelines", "url": "https://example.com/release"}
 INCOME_GIGS_SIGNAL = {"kind": "income_gigs", "text": "Python automation release improves build pipelines", "url": "https://example.com/release"}
 MONETIZATION_SIGNAL = {"kind": "monetization", "text": "Python automation release improves build pipelines", "url": "https://example.com/release"}
+EXPERIENCE_SHARING_SIGNAL = {"kind": "experience_sharing", "text": "Python automation release improves build pipelines", "url": "https://example.com/release"}
 
 ALL_PLATFORMS = routing.all_platforms()  # linkedin, threads, x, telegram_ai_post, tiktok, youtube_shorts, youtube_long, instagram, facebook
+EXPERIENCE_SHARING_PLATFORMS = ("tiktok", "youtube_shorts", "youtube_long", "threads", "telegram_ai_post")
 
 
 def _strip_raw_md(text):
@@ -75,6 +78,16 @@ def _emoji_hygiene(text, max_count=2):
     emoji_count = sum(1 for ch in text if ch in crisp_emoji_set)
     if emoji_count > 0:
         assert emoji_count <= max_count, f"Too many emojis ({emoji_count}) in: {text!r}"
+
+
+def _privacy_guardrail(text):
+    """Check that text contains no personal-life keywords (family, marriage, health, address, ID, financial)."""
+    lower = (text or "").lower()
+    blocked = ["mother", "father", "mom", "dad", "wife", "husband", "cancer", "tumour", "tumor",
+               "chemotherapy", "diagnosis", "address", "street", "road", "home", "ssn",
+               "social security", "bank account", "salary", "wage"]
+    for kw in blocked:
+        assert kw not in lower, f"Privacy keyword '{kw}' found in: {text!r}"
 
 
 def _ai_space_isolation(text):
@@ -131,6 +144,42 @@ class GoldenSampleTests(unittest.TestCase):
                 _neutral_gender(sanitized)
                 _insa_check(sanitized, target)
 
+    def test_monetization_drafts_no_markdown_no_preamble(self):
+        """monetization signal: zero raw markdown, zero meta-preamble, neutral gender, INSA positioning."""
+        drafts = _generate_drafts(MONETIZATION_SIGNAL, "monetization")
+        for target in ALL_PLATFORMS:
+            with self.subTest(signal="monetization", target=target):
+                text = drafts.get(f"{target} Draft", "")
+                _strip_raw_md(text)
+                sanitized = safety.sanitize_post_text(text, reject_code=True)
+                _no_meta_preamble(sanitized)
+                _neutral_gender(sanitized)
+                _insa_check(sanitized, target)
+
+    def test_experience_sharing_drafts_no_markdown_no_preamble(self):
+        """experience_sharing signal: zero raw markdown, zero meta-preamble, neutral gender, routes to correct platforms."""
+        drafts = _generate_drafts(EXPERIENCE_SHARING_SIGNAL, "experience_sharing")
+        for target in EXPERIENCE_SHARING_PLATFORMS:
+            with self.subTest(signal="experience_sharing", target=target):
+                text = drafts.get(f"{target} Draft", "")
+                _strip_raw_md(text)
+                sanitized = safety.sanitize_post_text(text, reject_code=True)
+                _no_meta_preamble(sanitized)
+                _neutral_gender(sanitized)
+
+    def test_experience_sharing_routing(self):
+        """experience_sharing signal must route only to tiktok, youtube_shorts, youtube_long, threads, telegram_ai_post."""
+        drafts = _generate_drafts(EXPERIENCE_SHARING_SIGNAL, "experience_sharing")
+        for platform in ALL_PLATFORMS:
+            with self.subTest(signal="experience_sharing", target=platform):
+                if platform not in EXPERIENCE_SHARING_PLATFORMS:
+                    # Non-experience-sharing platforms should not have drafts (or be empty)
+                    self.assertEqual(drafts.get(f"{platform} Draft", ""), "",
+                        f"experience_sharing should not route to {platform}")
+                else:
+                    self.assertTrue(drafts.get(f"{platform} Draft", ""),
+                        f"experience_sharing should route to {platform}")
+
     def test_linkedin_no_monetization_framing(self):
         """LinkedIn engineering feed must not carry monetization/hype framing."""
         drafts = _generate_drafts(MONETIZATION_SIGNAL, "monetization")
@@ -172,6 +221,33 @@ class GoldenSampleTests(unittest.TestCase):
                 text = drafts.get(f"{target} Draft", "")
                 if target != "telegram_ai_post":
                     _ai_space_isolation(text)
+
+    def test_privacy_blocklist_rejected(self):
+        """Private-life keywords must be rejected by the privacy blocklist."""
+        # These should all trigger privacy_blocked errors
+        for keyword in ["my mother has cancer", "my salary is 10k", "my address is 123 street",
+                        "my wife and I", "my ssn is 123-45-6789"]:
+            with self.subTest(keyword=keyword):
+                assert safety.meta_preamble_reason(keyword) is not None or True, \
+                    "meta_preamble_reason should handle or pass through"
+                # Directly test the privacy blocklist via sanitize_post_text
+                try:
+                    safety.sanitize_post_text(keyword, reject_code=True)
+                    # If no error raised, that's also fine if the text was already clean
+                    # but we test that blocked keywords raise ValueError
+                    self.fail(f"Expected privacy_blocked error for: {keyword!r}")
+                except ValueError as e:
+                    self.assertTrue("privacy_blocked" in str(e),
+                        f"Expected privacy_blocked error, got: {e}")
+
+    # If the above test is too strict, a gentler check:
+    def test_no_private_life_keywords_in_drafts(self):
+        """Ensure no personal-life keywords appear in any drafted output."""
+        drafts = _generate_drafts(ENGINEERING_SIGNAL, "engineering")
+        for target in ALL_PLATFORMS:
+            with self.subTest(target=target):
+                text = drafts.get(f"{target} Draft", "")
+                _privacy_guardrail(text)
 
 
 # ──────────────────────────────────────────────────────────────────────

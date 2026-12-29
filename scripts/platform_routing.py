@@ -34,20 +34,30 @@ LANE_LABELS = {
 SIGNAL_KIND_ENGINEERING = "engineering"
 SIGNAL_KIND_INCOME_GIGS = "income_gigs"
 SIGNAL_KIND_MONETIZATION = "monetization"
+SIGNAL_KIND_EXPERIENCE_SHARING = "experience_sharing"
 
 SIGNAL_KINDS = {
     SIGNAL_KIND_ENGINEERING,
     SIGNAL_KIND_INCOME_GIGS,
     SIGNAL_KIND_MONETIZATION,
+    SIGNAL_KIND_EXPERIENCE_SHARING,
 }
 
 # Default platform targets per signal kind (ordered by relevance).
 # - income_gigs/monetization: primarily threads, x, telegram_ai_post, facebook
 # - engineering: primarily linkedin, threads, x (core engineering feed)
+# - experience_sharing: primarily tiktok, youtube_shorts, youtube_long, threads, telegram_ai_post
 SIGNAL_KIND_DEFAULT_PLATFORMS = {
     SIGNAL_KIND_ENGINEERING: ("linkedin", "threads", "x"),
     SIGNAL_KIND_INCOME_GIGS: ("threads", "x", "telegram_ai_post", "facebook"),
     SIGNAL_KIND_MONETIZATION: ("threads", "x", "telegram_ai_post", "facebook"),
+    SIGNAL_KIND_EXPERIENCE_SHARING: (
+        "tiktok",
+        "youtube_shorts",
+        "youtube_long",
+        "threads",
+        "telegram_ai_post",
+    ),
 }
 
 LANE_ALIASES = {

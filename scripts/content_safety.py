@@ -30,6 +30,18 @@ is_meta_preamble = _routing.is_meta_preamble
 neutralize_gender_phrasing = _routing.neutralize_gender_phrasing
 normalize_insa_positioning = _routing.normalize_insa_positioning
 
+# ---------------------------------------------------------------------------
+# Privacy blocklist: reject personal-life keywords in published copy.
+# ---------------------------------------------------------------------------
+_PRIVACY_BLOCKLIST = (
+    (re.compile(r"\b(mother|father|mom|dad|sister|brother|spouse|partner|children|kid|kiddo)\b", re.IGNORECASE), "family_member"),
+    (re.compile(r"\b(wife|husband|fianc[eé]|significant other)\b", re.IGNORECASE), "marriage_relationship"),
+    (re.compile(r"\b(cancer|tumour|tumor|chemotherapy|radiation|diagnosis|terminal|chronic illness|mental health|depression|anxiety)\b", re.IGNORECASE), "health_condition"),
+    (re.compile(r"\b(street|avenue|road|highway|apt|unit|suite|floor|city|state|zip|postal|address|location|residence|home)\b", re.IGNORECASE), "physical_address"),
+    (re.compile(r"\b(ssn|social security|sin|national id|passport|driver.*lic|id.*number|employee.*id)\b", re.IGNORECASE), "personal_id"),
+    (re.compile(r"\b(account balance|bank account|balance|salary|wage|pay|earnings|compensation| stipend)\b", re.IGNORECASE), "financial_data"),
+)
+
 # Zero-width (\u200b-\u200f), BOM (\ufeff), soft hyphen, word joiner, bidi marks.
 _INVISIBLE_RE = re.compile(r"[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
@@ -106,6 +118,8 @@ def sanitize_post_text(
     had_content = bool(s.strip())
     # Copy-only output contract: strip meta preambles/rubrics/framework framing.
     s = strip_meta_preamble(s)
+    # Privacy blocklist: reject personal-life keywords.
+    s = reject_privacy_keywords(s)
     if reject_code:
         if had_content and not s.strip():
             raise ValueError("meta_preamble_rejected:empty_copy")
@@ -152,6 +166,28 @@ try:
     from .formatter import CHANNEL_PROFILES, format_for_channel, normalize_channel
 except ImportError:
     from formatter import CHANNEL_PROFILES, format_for_channel, normalize_channel
+
+
+def _privacy_blocklist_reason(text: str) -> str | None:
+    """Return a privacy category if text contains a blocked personal-life keyword."""
+    s = str(text or "")
+    for pattern, category in _PRIVACY_BLOCKLIST:
+        if pattern.search(s):
+            return category
+    return None
+
+
+def reject_privacy_keywords(text: str) -> str:
+    """Strip or reject personal-life keywords from text; raise ValueError if found."""
+    s = str(text or "")
+    reason = _privacy_blocklist_reason(s)
+    if reason:
+        raise ValueError(f"privacy_blocked:{reason}")
+    return s
+
+
+# Alias for callers.
+reject_personal_life_keywords = reject_privacy_keywords
 
 
 def __getattr__(name: str):

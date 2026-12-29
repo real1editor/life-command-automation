@@ -108,6 +108,17 @@ def domain_angle(track: str, topic: str) -> dict[str, str]:
             "emoji": "\U0001f512",
             "hashtags": "#SystemsEngineering #Automation #AIEngineering",
         },
+        "experience-sharing": {
+            "domain": "independent skill & workflow narratives",
+            "constraint": "keep stories grounded in public tech processes, not personal life",
+            "takeaway": "Frame each story as a reproducible skill or workflow pattern others can emulate.",
+            "telegram_takeaway": "Pin one skill pattern and its reproducible check.",
+            "x_insight": "One skill pattern, one reproducible check",
+            "threads_insight": "the constraint is keeping it public‑tech‑focused and concise",
+            "short_takeaway": "One skill pattern, one reproducible check.",
+            "emoji": "\U0001f4e1",
+            "hashtags": "#SystemsEngineering #Automation #BuildInPublic",
+        },
     }
     base = dict(TRACK_DOMAINS.get(key) or TRACK_DOMAINS["fullstack-web"])
     # Small deterministic rotation so repeated topics in one track vary honestly.
@@ -339,6 +350,7 @@ def __getattr__(name: str):
 SIGNAL_KIND_ENGINEERING = routing.SIGNAL_KIND_ENGINEERING
 SIGNAL_KIND_INCOME_GIGS = routing.SIGNAL_KIND_INCOME_GIGS
 SIGNAL_KIND_MONETIZATION = routing.SIGNAL_KIND_MONETIZATION
+SIGNAL_KIND_EXPERIENCE_SHARING = routing.SIGNAL_KIND_EXPERIENCE_SHARING
 
 
 # Crisp emoji sets per platform style (1-2 emojis max, never spammy).
@@ -444,6 +456,8 @@ def _classify_signal_kind(signal: dict[str, str]) -> str:
         return "engineering"
     kind = signal.get("kind", "engineering")
     if kind in (SIGNAL_KIND_INCOME_GIGS, SIGNAL_KIND_MONETIZATION):
+        return kind
+    if kind == SIGNAL_KIND_EXPERIENCE_SHARING:
         return kind
     return "engineering"
 
@@ -554,6 +568,74 @@ def draft_from_signal(signal: dict[str, str], track: str, tone: str, ref: str) -
             "YouTube Shorts Outline": _safe("youtube_shorts", shorts_outline_enhanced),
             "YouTube Long-Form Hook": _safe("youtube_long", long_hook_enhanced),
             "YouTube Long-Form Outline": _safe("youtube_long", long_outline_enhanced),
+        }
+
+    if kind == SIGNAL_KIND_EXPERIENCE_SHARING:
+        # Experience-sharing signal: skill/workflow narratives grounded in public tech.
+        # Routes primarily to tiktok, youtube_shorts, youtube_long, threads, telegram_ai_post.
+        # LinkedIn stays technical/engineering lessons only; x stays minimal/concise.
+        angle = domain_angle(track, topic)
+        link_line = f"\nReference: {link}" if link else ""
+        inline_link = f" {link}" if link else ""
+
+        # TikTok: hook + spoken script format (ready-to-paste, no guidelines).
+        tiktok_text = (
+            f"Hook: {topic} — the skill workflow that changed everything.\n"
+            f"Spoken script: share a quick win from your setup, the tool/workflow "
+            f"that made it possible, and one concrete next step the viewer can try "
+            f"today. Keep it under 60 seconds. 🎯"
+        )
+
+        # YouTube Shorts: title + 45-60s script format (ready-to-paste).
+        shorts_hook = f"{topic} — 45-second skill snapshot"
+        shorts_outline = (
+            f"0-15s: Introduce {topic} and the skill/workflow angle. "
+            f"15-35s: Share 2-3 concrete takeaways from your setup. "
+            f"35-45s: One immediate next step the viewer can try."
+        )
+        # YouTube Long-Form: title + description format (ready-to-paste).
+        long_hook = f"{topic} — a practical skill journey explainer"
+        long_outline = (
+            f"Title: {topic}\n"
+            f"Description: Share a practical walkthrough and example from the skill journey—"
+            f"key takeaways and one clear next step for readers."
+        )
+
+        # Threads: conversational multi-line with crisp emoji hook.
+        threads_line = f"{angle['emoji']} {topic} - {angle['threads_insight']}"
+        threads = (_crisp_emoji(threads_line, style="hook", max_count=1) + " ").strip() + inline_link if inline_link else _crisp_emoji(threads_line, style="hook", max_count=1)
+
+        # Telegram (@as_hakimo): concise builder-first takeaway with emoji + engagement question.
+        tg_base = f"{angle['emoji']} {topic}\nBuilder takeaway: {angle['telegram_takeaway']}\nProof / source: {link or 'tracked build note'}"
+        engagement = f"💭 What skill pattern has shaped your view?"
+        tg = _crisp_emoji(tg_base, style="hook", max_count=1) + "\n" + engagement
+
+        # Instagram: optional community tech breakdown (only if explicitly requested).
+        ig = (
+            f"{angle['emoji']} {topic}\n"
+            f"Carousel slide 1: The skill workflow at a glance.\n"
+            f"Carousel slide 2: Key tools/workflows that made it work.\n"
+            f"Carousel slide 3: One concrete takeaway the viewer can apply.\n"
+            f"Caption: {topic} — share your setup, tools, or a skill pattern. "
+            f"Keep it grounded, no hype. #buildinpublic"
+        )
+
+        # Facebook: optional community tech breakdown (only if explicitly requested).
+        facebook = (
+            f"{angle['emoji']} {topic}\n"
+            f"{angle['short_takeaway']} Community tech breakdown with a visual snapshot."
+            f"{inline_link} #buildinpublic"
+        )
+
+        # Build draft dict with platform-key Draft format matching test expectations.
+        # Only include experience_sharing target platforms; omit linkedin/x to enforce
+        # the "linkedin = technical/engineering lessons only; x = minimal/concise" policy.
+        return {
+            "tiktok Draft": _safe("tiktok", tiktok_text),
+            "youtube_shorts Draft": _safe("youtube_shorts", shorts_hook),
+            "youtube_long Draft": _safe("youtube_long", long_hook),
+            "threads Draft": _safe("threads", threads),
+            "telegram_ai_post Draft": _safe("telegram_ai_post", tg),
         }
 
     # Generic (engineering) signal path – unchanged behaviour below.

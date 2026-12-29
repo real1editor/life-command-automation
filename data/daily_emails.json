@@ -1,13 +1,5 @@
 [
   {
-    "id": "63",
-    "from": "Jia from Unstop",
-    "subject": "Intern with Paytm & other leading brands!",
-    "snippet": "Recommended Opportunities 96 @media (max-width: 600px) { .main-card { width: 100% !important; padding: 15px !important } .opportunity-card { padding: 10px !important } .pill-badge { font-size: 12px !important; padding: 4px 10px !important } .cta-button { font-size: 14px !important; padding: 12px 20p",
-    "suggested_action": "",
-    "received_at": "Sat, 19 Dec 2026 08:39:58 +0530"
-  },
-  {
     "id": "65",
     "from": "Substack",
     "subject": "saufiyah posted new notes",
@@ -346,6 +338,16 @@
     "snippet": "Unstop You are eligible! ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ People & Culture Internship I",
     "suggested_action": "",
     "received_at": "Tue, 29 Dec 2026 18:34:44 +0530",
+    "bucket": "LEARNING_GRANT",
+    "urgent": false
+  },
+  {
+    "id": "267",
+    "from": "YEEAP",
+    "subject": "Your Next Career Opportunity Is Here – Free Customer Experience Career Readiness Training",
+    "snippet": "YEEAP Training Program Your Next Career Opportunity Is Here! Free Customer Experience Career Readiness Training Dear ABDREZAK SHEMSEDIN, We are excited to announce another free training opportunity through the Youth Empowerment and Economic Acceleration Program (YEEAP). YEEAP is offering a 20-hour, ",
+    "suggested_action": "",
+    "received_at": "Tue, 29 Dec 2026 18:21:35 +0000",
     "bucket": "LEARNING_GRANT",
     "urgent": false
   }

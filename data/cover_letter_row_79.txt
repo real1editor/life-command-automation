@@ -1,0 +1,7 @@
+I noticed your Hard Skills Lab cohort is starting with Python fundamentals for data analysis — a critical foundation that many courses rush through. My background centers on Python, Pandas, NumPy, and scikit-learn for end-to-end data workflows: cleaning messy datasets, running exploratory analysis, building visualizations with Matplotlib and Plotly, and prototyping ML models with proper evaluation.
+
+Beyond the basics, I've built automation pipelines using Python scripts and GitHub Actions, and I work with LLM prompt design, RAG basics, and agent workflows for applied AI tasks. The services I deliver align directly with your Week 1 scope: data cleaning, EDA, dashboards, and ML prototypes — all grounded in reproducible code and SQL basics for data access.
+
+One question: will the cohort cover model evaluation practices (cross-validation, leakage checks, metric selection) in later weeks, or is the focus primarily on the analysis-to-visualization pipeline?
+
+Best regards,

@@ -57,9 +57,36 @@ const callbackUpdate = {
   },
 };
 
+const callbackWithIds = (seed) => {
+  const update = structuredClone(callbackUpdate);
+  update.update_id = seed;
+  update.callback_query.id = `cb-${seed}`;
+  return update;
+};
+
 // Wrong secret is rejected.
 let res = await worker.fetch(makeRequest("wrong-secret", callbackUpdate), env);
 assert.equal(res.status, 401);
+
+// Missing secret header or unconfigured webhook secret is rejected.
+res = await worker.fetch(makeRequest("", callbackUpdate), env);
+assert.equal(res.status, 401);
+res = await worker.fetch(makeRequest("mock-secret", callbackUpdate), { ...env, TELEGRAM_WEBHOOK_SECRET: "" });
+assert.equal(res.status, 401);
+
+// Non-POST health check and malformed JSON are handled safely.
+res = await worker.fetch({ method: "GET", headers: { get: () => null } }, env);
+assert.equal(res.status, 200);
+res = await worker.fetch(
+  {
+    method: "POST",
+    headers: { get: (k) => (k.toLowerCase() === "x-telegram-bot-api-secret-token" ? "mock-secret" : null) },
+    json: async () => { throw new Error("bad json"); },
+  },
+  env
+);
+assert.equal(res.status, 400);
+assert.equal((await res.json()).error, "invalid json");
 
 // Callback query is acknowledged and dispatched via repository_dispatch.
 calls.length = 0;
@@ -72,10 +99,16 @@ const payload = JSON.parse(dispatch.init.body);
 assert.equal(payload.event_type, "telegram_callback");
 assert.equal(payload.client_payload.domain, "job");
 assert.equal(payload.client_payload.action, "apply");
+assert.equal(payload.client_payload.callback_data, "job:apply:0123456789abcdef");
+assert.equal(String(payload.client_payload.telegram.update_id), "1");
+assert.equal(String(payload.client_payload.telegram.callback_query_id), "cb1");
+assert.equal(String(payload.client_payload.telegram.chat_id), "-1005632504727");
+assert.ok(typeof payload.client_payload.telegram.from_id !== "undefined");
+assert.ok(payload.client_payload.received_at);
 
 // Unauthorized callback user is rejected.
 calls.length = 0;
-const badUser = structuredClone(callbackUpdate);
+const badUser = callbackWithIds(2);
 badUser.callback_query.from.id = 999;
 res = await worker.fetch(makeRequest("mock-secret", badUser), env);
 assert.equal(res.status, 403);
@@ -83,7 +116,7 @@ assert.ok(!calls.some((c) => c.url.includes("/dispatches")));
 
 // Stale ALLOWED_TELEGRAM_USER_ID neither locks out the hardcoded owner nor grants callback access.
 calls.length = 0;
-const staleAllowedCallback = structuredClone(callbackUpdate);
+const staleAllowedCallback = callbackWithIds(3);
 staleAllowedCallback.callback_query.from.id = 12345;
 staleAllowedCallback.callback_query.message.chat.id = -1005664780089;
 res = await worker.fetch(makeRequest("mock-secret", staleAllowedCallback), env);
@@ -91,9 +124,18 @@ assert.equal(res.status, 403);
 assert.equal((await res.json()).error, "forbidden_user");
 assert.ok(!calls.some((c) => c.url.includes("/dispatches")));
 
+// Owner callbacks from an unauthorized chat are rejected.
+calls.length = 0;
+const unauthorizedOwnerChat = callbackWithIds(4);
+unauthorizedOwnerChat.callback_query.message.chat.id = -1009999999999;
+res = await worker.fetch(makeRequest("mock-secret", unauthorizedOwnerChat), env);
+assert.equal(res.status, 403);
+assert.equal((await res.json()).error, "forbidden_user");
+assert.ok(!calls.some((c) => c.url.includes("/dispatches")));
+
 // Numeric/string type coercion: string owner id and string chat id still authorize.
 calls.length = 0;
-const stringOwnerUpdate = structuredClone(callbackUpdate);
+const stringOwnerUpdate = callbackWithIds(5);
 stringOwnerUpdate.callback_query.from.id = "6103310477";
 stringOwnerUpdate.callback_query.message.chat.id = "-1005664780089";
 res = await worker.fetch(makeRequest("mock-secret", stringOwnerUpdate), env);
@@ -103,15 +145,41 @@ assert.equal((await res.json()).dispatched, true);
 // Missing ALLOWED_TELEGRAM_USER_ID defaults to the confirmed owner 6103310477.
 calls.length = 0;
 const ownerEnv = { ...env, ALLOWED_TELEGRAM_USER_ID: "" };
-const ownerUpdate = structuredClone(callbackUpdate);
+const ownerUpdate = callbackWithIds(6);
 ownerUpdate.callback_query.from.id = 6103310477;
 res = await worker.fetch(makeRequest("mock-secret", ownerUpdate), ownerEnv);
 assert.equal(res.status, 200);
 assert.ok(calls.some((c) => c.url.includes("/dispatches")));
 
+// Duplicate callback delivery is acknowledged but not dispatched twice.
+calls.length = 0;
+const duplicateCallback = callbackWithIds(7);
+res = await worker.fetch(makeRequest("mock-secret", duplicateCallback), env);
+assert.equal(res.status, 200);
+assert.equal((await res.json()).dispatched, true);
+const dispatchCountAfterFirst = calls.filter((c) => c.url.includes("/dispatches")).length;
+assert.equal(dispatchCountAfterFirst, 1);
+calls.length = 0;
+res = await worker.fetch(makeRequest("mock-secret", duplicateCallback), env);
+assert.equal(res.status, 200);
+const duplicateBody = await res.json();
+assert.equal(duplicateBody.ok, true);
+assert.equal(duplicateBody.dispatched, false);
+assert.equal(duplicateBody.duplicate, true);
+assert.equal(calls.filter((c) => c.url.includes("/dispatches")).length, 0);
+
+// Invalid callback_data is rejected locally.
+calls.length = 0;
+const invalidCallback = callbackWithIds(8);
+invalidCallback.callback_query.data = "not-a-valid-callback";
+res = await worker.fetch(makeRequest("mock-secret", invalidCallback), env);
+assert.equal(res.status, 400);
+assert.equal((await res.json()).error, "invalid_callback_data");
+assert.ok(!calls.some((c) => c.url.includes("/dispatches")));
+
 // Telegram anonymous group admin bot is allowed only in Social HQ (-1005664780089).
 calls.length = 0;
-const hqAnonymousUpdate = structuredClone(callbackUpdate);
+const hqAnonymousUpdate = callbackWithIds(9);
 hqAnonymousUpdate.callback_query.from.id = "1087968824";
 hqAnonymousUpdate.callback_query.message.chat.id = "-1005664780089";
 res = await worker.fetch(makeRequest("mock-secret", hqAnonymousUpdate), ownerEnv);
@@ -127,7 +195,7 @@ assert.equal(hqAnonymousPayload.client_payload.telegram.chat_id, "-1005664780089
 
 // Anonymous admin bot is rejected in AI SPACE and any other non-HQ chat.
 calls.length = 0;
-const aiSpaceAnonymousUpdate = structuredClone(callbackUpdate);
+const aiSpaceAnonymousUpdate = callbackWithIds(10);
 aiSpaceAnonymousUpdate.callback_query.from.id = 1087968824;
 aiSpaceAnonymousUpdate.callback_query.message.chat.id = -1005632504727;
 res = await worker.fetch(makeRequest("mock-secret", aiSpaceAnonymousUpdate), ownerEnv);
@@ -137,7 +205,7 @@ assert.ok(!calls.some((c) => c.url.includes("/dispatches")));
 assert.ok(calls.some((c) => c.url.includes("answerCallbackQuery")));
 
 calls.length = 0;
-const otherChatAnonymousUpdate = structuredClone(callbackUpdate);
+const otherChatAnonymousUpdate = callbackWithIds(11);
 otherChatAnonymousUpdate.callback_query.from.id = 1087968824;
 otherChatAnonymousUpdate.callback_query.message.chat.id = -1009999999999;
 res = await worker.fetch(makeRequest("mock-secret", otherChatAnonymousUpdate), ownerEnv);
@@ -147,12 +215,29 @@ assert.ok(!calls.some((c) => c.url.includes("/dispatches")));
 
 // Non-owner users remain locked out even inside Social HQ.
 calls.length = 0;
-const hqNonOwnerUpdate = structuredClone(callbackUpdate);
+const hqNonOwnerUpdate = callbackWithIds(12);
 hqNonOwnerUpdate.callback_query.from.id = 999;
 hqNonOwnerUpdate.callback_query.message.chat.id = -1005664780089;
 res = await worker.fetch(makeRequest("mock-secret", hqNonOwnerUpdate), ownerEnv);
 assert.equal(res.status, 403);
 assert.equal((await res.json()).error, "forbidden_user");
+assert.ok(!calls.some((c) => c.url.includes("/dispatches")));
+
+// Unauthorized message user and unauthorized message chat are rejected without dispatch.
+calls.length = 0;
+const unauthorizedUserMessage = makeMessage({ text: "/status" }, 40);
+unauthorizedUserMessage.message.from.id = 999;
+res = await worker.fetch(makeRequest("mock-secret", unauthorizedUserMessage), env);
+assert.equal(res.status, 403);
+assert.equal((await res.json()).error, "forbidden_user");
+assert.ok(!calls.some((c) => c.url.includes("/dispatches")));
+
+calls.length = 0;
+const unauthorizedChatMessage = makeMessage({ text: "/status" }, 41);
+unauthorizedChatMessage.message.chat.id = -1009999999999;
+res = await worker.fetch(makeRequest("mock-secret", unauthorizedChatMessage), env);
+assert.equal(res.status, 403);
+assert.equal((await res.json()).error, "forbidden_chat");
 assert.ok(!calls.some((c) => c.url.includes("/dispatches")));
 
 // Voice note with file_id -> dispatches telegram-voice-handler.yml with file_id.
@@ -281,7 +366,7 @@ const fallbackTokenEnv = {
   GITHUB_TOKEN: "",
   GH_DISPATCH_TOKEN: "mock-gh-dispatch-token",
 };
-res = await worker.fetch(makeRequest("mock-secret", callbackUpdate), fallbackTokenEnv);
+res = await worker.fetch(makeRequest("mock-secret", callbackWithIds(20)), fallbackTokenEnv);
 assert.equal(res.status, 200);
 body = await res.json();
 assert.equal(body.ok, true);
@@ -298,7 +383,7 @@ const preferredTokenEnv = {
   GH_DISPATCH_TOKEN: "mock-gh-dispatch-token",
   GITHUB_TOKEN: "mock-github-token",
 };
-res = await worker.fetch(makeRequest("mock-secret", callbackUpdate), preferredTokenEnv);
+res = await worker.fetch(makeRequest("mock-secret", callbackWithIds(21)), preferredTokenEnv);
 assert.equal(res.status, 200);
 body = await res.json();
 assert.equal(body.dispatched, true);
@@ -308,7 +393,7 @@ assert.equal(callbackDispatch.init.headers.authorization, "Bearer mock-github-to
 
 // Missing all dispatch tokens returns a safe reason/status without leaking config details.
 calls.length = 0;
-res = await worker.fetch(makeRequest("mock-secret", callbackUpdate), noTokenEnv);
+res = await worker.fetch(makeRequest("mock-secret", callbackWithIds(22)), noTokenEnv);
 assert.equal(res.status, 200);
 body = await res.json();
 assert.equal(body.ok, false);
@@ -334,7 +419,7 @@ try {
     return originalFetch(url, init);
   };
   calls.length = 0;
-  res = await worker.fetch(makeRequest("mock-secret", callbackUpdate), env);
+  res = await worker.fetch(makeRequest("mock-secret", callbackWithIds(23)), env);
   assert.equal(res.status, 200);
   body = await res.json();
   assert.equal(body.ok, false);

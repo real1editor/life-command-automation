@@ -17,6 +17,10 @@ const OWNER_TELEGRAM_USER_ID = "6103310477";
 const DEFAULT_ALLOWED_TELEGRAM_USER_ID = OWNER_TELEGRAM_USER_ID;
 const ANONYMOUS_ADMIN_BOT_ID = "1087968824";
 const SOCIAL_HQ_CHAT_ID = "-1005664780089";
+const AI_SPACE_CHAT_ID = "-1005632504727";
+const CALLBACK_DEDUPE_TTL_MS = 10 * 60 * 1000;
+const CALLBACK_DEDUPE_MAX = 500;
+const processedCallbacks = new Map();
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -41,8 +45,41 @@ function isAllowedUser(env, fromId) {
 function isAllowedCallbackUser(fromId, chatId) {
   const uid = normalizeTelegramId(fromId);
   const cid = normalizeTelegramId(chatId);
-  if (uid === OWNER_TELEGRAM_USER_ID) return true;
+  if (uid === OWNER_TELEGRAM_USER_ID) {
+    return cid === AI_SPACE_CHAT_ID || cid === SOCIAL_HQ_CHAT_ID;
+  }
   return uid === ANONYMOUS_ADMIN_BOT_ID && cid === SOCIAL_HQ_CHAT_ID;
+}
+
+function isAllowedMessageChat(chatId) {
+  return normalizeTelegramId(chatId) === AI_SPACE_CHAT_ID;
+}
+
+function callbackDedupeKey(update, cq) {
+  const callbackId = normalizeTelegramId(cq && cq.id);
+  if (!callbackId) return "";
+  const updateId = normalizeTelegramId(update && update.update_id);
+  return `${updateId}|${callbackId}`;
+}
+
+function isDuplicateCallback(key) {
+  if (!key) return false;
+  const now = Date.now();
+  for (const [entryKey, timestamp] of processedCallbacks) {
+    if (now - timestamp > CALLBACK_DEDUPE_TTL_MS) {
+      processedCallbacks.delete(entryKey);
+    }
+  }
+  return processedCallbacks.has(key);
+}
+
+function rememberCallback(key) {
+  if (!key) return;
+  processedCallbacks.set(key, Date.now());
+  while (processedCallbacks.size > CALLBACK_DEDUPE_MAX) {
+    const oldest = processedCallbacks.keys().next().value;
+    processedCallbacks.delete(oldest);
+  }
 }
 
 async function telegramApi(env, method, payload) {
@@ -302,6 +339,12 @@ async function handleVoiceOrText(env, update) {
   }
 
   const chatId = String(msg.chat.id);
+  if (!isAllowedMessageChat(chatId)) {
+    try {
+      await telegramApi(env, "sendMessage", { chat_id: chatId, text: "This chat is not authorized." });
+    } catch (e) { console.log("unauthorized chat reply failed", String(e)); }
+    return json({ ok: false, error: "forbidden_chat" }, 403);
+  }
   const messageId = String(msg.message_id || "");
   const voice = getAudioAttachment(msg);
   const text = String(msg.text || msg.caption || "").trim();
@@ -462,6 +505,19 @@ export default {
       return json({ ok: false, error: "invalid_callback_data" }, 400);
     }
 
+    const dedupeKey = callbackDedupeKey(update, cq);
+    if (isDuplicateCallback(dedupeKey)) {
+      console.log("duplicate callback ignored", dedupeKey);
+      return json({
+        ok: true,
+        dispatched: false,
+        duplicate: true,
+        domain: parsed.domain,
+        action: parsed.action,
+        id: parsed.id,
+      }, 200);
+    }
+
     // Answer callback immediately (Telegram expects fast ack)
     try {
       await telegramApi(env, "answerCallbackQuery", {
@@ -541,6 +597,7 @@ export default {
       }, 200);
     }
 
+    rememberCallback(dedupeKey);
     return json({ ok: true, dispatched: true, domain: parsed.domain, action: parsed.action, id: parsed.id }, 200);
     } catch (e) {
       console.log("worker fatal", String(e));

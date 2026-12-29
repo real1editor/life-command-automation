@@ -3,6 +3,7 @@ import csv
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -10,6 +11,7 @@ import urllib.error
 import urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -18,6 +20,7 @@ import handle_telegram_callback as cb
 import prepare_content_fallback as pcf
 import publish_buffer as pb
 import send_telegram as st
+import sync_calendar_blocks as scb
 
 CONTENT_HEADER = (
     "Date,Skill Track,Topic or Certificate,Reference URL,"
@@ -501,6 +504,286 @@ class RoutingEndToEndTests(unittest.TestCase):
             logs = out.getvalue() + err.getvalue()
             self.assertIn("retrying with @as_hakimo", logs)
             self.assertIn("@as_...kimo", logs)
+
+    def test_private_focus_and_voice_briefings_route_only_to_ai_space(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            reports = root / "reports"
+            reports.mkdir()
+            (reports / "focus-2026-12-29.md").write_text(
+                "# Focus Check-in\n## #1 Priority\ntiny step\n", encoding="utf-8"
+            )
+            audio = root / "briefing.mp3"
+            audio.write_bytes(b"fake-mp3")
+            receipt = root / "data/.telegram_delivery_receipt.json"
+            old_env = self._env(
+                {
+                    "TELEGRAM_BOT_TOKEN": "tok",
+                    "TELEGRAM_CHAT_ID": "-1005632504727",
+                    "TELEGRAM_HQ_CHAT_ID": "-1005664780089",
+                    "TELEGRAM_CHANNEL_ID": "@as_hakimo",
+                }
+            )
+            old = (
+                st.REPORTS_DIR,
+                st.STATE_FILE,
+                st.RECEIPT_FILE,
+                st.SEND_SPACING_SECONDS,
+                st.urllib.request.urlopen,
+            )
+            st.REPORTS_DIR = reports
+            st.STATE_FILE = root / "data/.telegram_state.json"
+            st.RECEIPT_FILE = receipt
+            st.SEND_SPACING_SECONDS = 0
+            requests = []
+            st.urllib.request.urlopen = lambda req, timeout=20: (
+                requests.append(req),
+                _Resp(body=b'{"ok":true,"result":{"message_id":7}}'),
+            )[1]
+            try:
+                st.send_focus(
+                    "Focus Check-in (2026-12-29)\n#1: tiny step",
+                    now=datetime(2026, 12, 29, 9, 0, tzinfo=timezone.utc),
+                )
+                self.assertTrue(
+                    st.send_voice(
+                        audio,
+                        caption="Morning Command Package audio briefing",
+                        mode="voice",
+                        now=datetime(2026, 12, 29, 9, 5, tzinfo=timezone.utc),
+                    )
+                )
+                receipt_after_ok = json.loads(receipt.read_text(encoding="utf-8"))
+                # Explicit misroutes to Social HQ or the public channel are refused without network calls.
+                request_count = len(requests)
+                self.assertFalse(
+                    st.send_message(
+                        "private leak",
+                        chat_id="-1005664780089",
+                        mode="focus",
+                        now=datetime(2026, 12, 29, 9, 10, tzinfo=timezone.utc),
+                    )
+                )
+                self.assertFalse(
+                    st.send_message(
+                        "private leak",
+                        chat_id="@as_hakimo",
+                        mode="focus",
+                        now=datetime(2026, 12, 29, 9, 11, tzinfo=timezone.utc),
+                    )
+                )
+                self.assertEqual(len(requests), request_count)
+                # A misconfigured private target fails closed rather than falling back to a social chat.
+                os.environ["TELEGRAM_CHAT_ID"] = "@as_hakimo"
+                self.assertFalse(
+                    st.send_message(
+                        "private leak",
+                        mode="focus",
+                        now=datetime(2026, 12, 29, 9, 12, tzinfo=timezone.utc),
+                    )
+                )
+                self.assertEqual(len(requests), request_count)
+            finally:
+                (
+                    st.REPORTS_DIR,
+                    st.STATE_FILE,
+                    st.RECEIPT_FILE,
+                    st.SEND_SPACING_SECONDS,
+                    st.urllib.request.urlopen,
+                ) = old
+                self._restore(old_env)
+
+            self.assertEqual(len(requests), 2)
+            for req in requests:
+                data = req.data.decode("utf-8", errors="replace")
+                if "sendMessage" in req.full_url:
+                    self.assertEqual(
+                        urllib.parse.parse_qs(data).get("chat_id"),
+                        ["-1005632504727"],
+                    )
+                else:
+                    self.assertIn("sendVoice", req.full_url)
+                    self.assertIn("-1005632504727", data)
+                for forbidden in ("@as_hakimo", "-1005664780089", "-1006031780707"):
+                    self.assertNotIn(forbidden, data)
+
+            receipt_data = receipt_after_ok
+            self.assertEqual(set(receipt_data["modes"]), {"focus", "voice"})
+            for mode in ("focus", "voice"):
+                self.assertEqual(
+                    receipt_data["modes"][mode]["target_chat_id"], "-1005632504727"
+                )
+
+    def test_public_social_content_routes_only_to_hq_and_channel_without_focus_receipt(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            queue = self._queue(
+                root,
+                "2026-12-21,ai-ml-data,Public routing topic,,li,ig,"
+                "Public draft text,Drafted:b1=post1:draft,DraftedInBuffer\n",
+            )
+            row = {
+                "Date": "2026-12-21",
+                "Topic or Certificate": "Public routing topic",
+                "Telegram Text": "Public draft text",
+            }
+            key = cb._content_key(row)
+            sid = cb.short_id(key)
+            state = root / "data/.telegram_state.json"
+            state.write_text(
+                json.dumps({"social_action_map": {sid: {"key": key}}}),
+                encoding="utf-8",
+            )
+            receipt = root / "data/.telegram_delivery_receipt.json"
+            old_env = self._env(
+                {
+                    "TELEGRAM_BOT_TOKEN": "tok",
+                    "TELEGRAM_CHAT_ID": "-1005632504727",
+                    "TELEGRAM_HQ_CHAT_ID": "-1005664780089",
+                    "TELEGRAM_CHANNEL_ID": "@as_hakimo",
+                    "TELEGRAM_DIRECT_PUBLISH_ON_APPROVE": "true",
+                    "CALLBACK_EVENT_NAME": "repository_dispatch",
+                    "CALLBACK_PAYLOAD_JSON": json.dumps(
+                        {
+                            "domain": "social",
+                            "action": "approve",
+                            "id": sid,
+                            "telegram": {"chat_id": -1005664780089},
+                        }
+                    ),
+                }
+            )
+            old = (
+                st.CONTENT_QUEUE,
+                st.STATE_FILE,
+                st.RECEIPT_FILE,
+                st.SEND_SPACING_SECONDS,
+                cb.CONTENT_QUEUE,
+                cb.STATE_FILE,
+                st.urllib.request.urlopen,
+            )
+            st.CONTENT_QUEUE = queue
+            st.STATE_FILE = state
+            st.RECEIPT_FILE = receipt
+            st.SEND_SPACING_SECONDS = 0
+            cb.CONTENT_QUEUE = queue
+            cb.STATE_FILE = state
+            requests = []
+            st.urllib.request.urlopen = lambda req, timeout=20: (
+                requests.append(req),
+                _Resp(),
+            )[1]
+            out, err = io.StringIO(), io.StringIO()
+            try:
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    st.send_content(
+                        now=datetime(2026, 12, 21, 10, 0, tzinfo=timezone.utc),
+                        respect_quiet_hours=False,
+                    )
+                    self.assertEqual(cb.main(), 0)
+            finally:
+                (
+                    st.CONTENT_QUEUE,
+                    st.STATE_FILE,
+                    st.RECEIPT_FILE,
+                    st.SEND_SPACING_SECONDS,
+                    cb.CONTENT_QUEUE,
+                    cb.STATE_FILE,
+                    st.urllib.request.urlopen,
+                ) = old
+                self._restore(old_env)
+
+            chat_ids = [
+                urllib.parse.parse_qs(req.data.decode("utf-8"))["chat_id"][0]
+                for req in requests
+            ]
+            self.assertEqual(chat_ids, ["-1005664780089", "@as_hakimo"])
+            for req in requests:
+                self.assertNotIn("-1005632504727", req.data.decode("utf-8"))
+            receipt_data = json.loads(receipt.read_text(encoding="utf-8"))
+            self.assertEqual(set(receipt_data["modes"]), {"content"})
+            self.assertEqual(
+                receipt_data["modes"]["content"]["target_chat_id"], "-1005664780089"
+            )
+            self.assertNotIn("focus", receipt_data["modes"])
+            self.assertNotIn("voice", receipt_data["modes"])
+
+    def test_calendar_sync_repeated_run_is_idempotent_without_duplicate_events(self):
+        plan_date = "2026-12-25"
+        events = []
+        next_id = [0]
+
+        def fake_urlopen(req, timeout=20):
+            method = req.get_method()
+            url = req.full_url
+            body = json.loads(req.data.decode("utf-8")) if req.data else None
+            if "freeBusy" in url:
+                return _Resp(
+                    body=json.dumps(
+                        {"calendars": {"primary": {"busy": []}}}
+                    ).encode("utf-8")
+                )
+            if method == "GET":
+                return _Resp(body=json.dumps({"items": list(events)}).encode("utf-8"))
+            if method == "POST":
+                next_id[0] += 1
+                event = dict(body or {})
+                event["id"] = f"evt-{next_id[0]}"
+                events.append(event)
+                return _Resp(body=json.dumps({"id": event["id"]}).encode("utf-8"))
+            if method == "PATCH":
+                event_id = url.rsplit("/", 1)[-1].split("?")[0]
+                for idx, existing in enumerate(events):
+                    if existing.get("id") == event_id:
+                        updated = dict(existing)
+                        updated.update(body or {})
+                        updated["id"] = event_id
+                        events[idx] = updated
+                        return _Resp(
+                            body=json.dumps(updated).encode("utf-8")
+                        )
+                return _Resp(body=json.dumps({"id": event_id}).encode("utf-8"))
+            if method == "DELETE":
+                return _Resp(body=b' {"ok":true} ')
+            raise AssertionError(f"unexpected calendar method {method}")
+
+        env = {
+            "GCAL_ENABLED": "true",
+            "GCAL_BATTLE_PLAN_CAL_ID": "cal-battle-plan",
+            "GCAL_ACCESS_TOKEN": "test-token",
+            "GCAL_BUSY_CAL_IDS": "primary",
+        }
+        with mock.patch.dict("os.environ", env, clear=False), mock.patch(
+            "urllib.request.urlopen", side_effect=fake_urlopen
+        ):
+            first = scb.sync_calendar_blocks(plan_date)
+            second = scb.sync_calendar_blocks(plan_date)
+
+        slot_keys = [slot["slot_key"] for slot in scb.SLOTS]
+        self.assertFalse(first["errors"])
+        self.assertEqual(first["created"], slot_keys)
+        self.assertEqual(first["updated"], [])
+        self.assertFalse(second["errors"])
+        self.assertEqual(second["created"], [])
+        self.assertEqual(sorted(second["updated"]), sorted(slot_keys))
+        self.assertEqual(len(events), 3)
+        self.assertEqual(len({event["id"] for event in events}), 3)
+        archived_slots = [
+            event["extendedProperties"]["private"]["slot_key"] for event in events
+        ]
+        self.assertEqual(sorted(archived_slots), sorted(slot_keys))
+        self.assertEqual(len(archived_slots), len(set(archived_slots)))
+
+    def test_compact_state_dry_run_exits_zero_on_live_repo(self):
+        proc = subprocess.run(
+            [sys.executable, "scripts/compact_state.py", "--dry-run"],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("[compact]", proc.stdout)
 
 
 if __name__ == "__main__":

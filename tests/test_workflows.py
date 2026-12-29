@@ -107,7 +107,12 @@ class WorkflowTests(unittest.TestCase):
 
     def test_ci_runs_worker_tests(self):
         ci = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
-        self.assertRegex(ci, r"node\s+webhook/worker\.test\.mjs")
+        self.assertRegex(ci, r"node\s+(?:--test\s+)?webhook/worker\.test\.mjs")
+        self.assertIn("pytest -q", ci)
+        self.assertIn("python live_bridge/validate_tools.py", ci)
+        self.assertIn("python scripts/validate_schemas.py", ci)
+        self.assertRegex(ci, r"on:\s*\n\s*push:")
+        self.assertRegex(ci, r"pull_request:")
 
     def test_voice_workflows_install_gemini_sdk(self):
         requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8")

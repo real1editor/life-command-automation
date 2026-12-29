@@ -146,12 +146,13 @@ class LiveCalendarQueryTests(unittest.TestCase):
         self.assertTrue(result["enabled"])
         self.assertEqual(result["plan_date"], PLAN_DATE)
         self.assertFalse(result["errors"])
-        self.assertEqual([e["id"] for e in result["events"]], ["evt-1", "evt-2"])
-        first = result["events"][0]
+        self.assertEqual([e["id"] for e in result["events"]], ["evt-2", "evt-1"])
+        first = next(e for e in result["events"] if e["id"] == "evt-1")
         self.assertEqual(first["start"], "06:15")
         self.assertEqual(first["end"], "06:40")
         self.assertIn("Battle Plan #1", first["summary"])
-        self.assertTrue(result["events"][1]["all_day"])
+        all_day = next(e for e in result["events"] if e["id"] == "evt-2")
+        self.assertTrue(all_day["all_day"])
 
         self.assertEqual(len(calls), 1)
         url = calls[0].full_url
@@ -211,7 +212,7 @@ class LiveCalendarQueryTests(unittest.TestCase):
                 result = hv.fast_path_intent("calendar")
         self.assertIsNotNone(result)
         self.assertEqual(result["intent"], "read_calendar")
-        self.assertIn("06:15-06:40", result["reply_text"])
+        self.assertIn("06:15–06:40", result["reply_text"])
         self.assertIn("Money / Contract Move", result["reply_text"])
         self.assertIn("Life Command — Battle Plan", result["reply_text"])
         mock_list.assert_called_once()
@@ -226,6 +227,210 @@ class LiveCalendarQueryTests(unittest.TestCase):
         self.assertEqual(result["intent"], "read_calendar")
         self.assertIn("GCAL_ENABLED is off", result["reply_text"])
         self.assertIn("06:15, 08:30, 16:00", result["reply_text"])
+
+
+class CalendarMultiDayAndRoutingTests(unittest.TestCase):
+    def _env(self, **overrides):
+        env = {
+            "GCAL_ENABLED": "true",
+            "GCAL_BATTLE_PLAN_CAL_ID": "cal-battle-plan",
+            "GCAL_BUSY_CAL_IDS": "primary",
+            "GCAL_ACCESS_TOKEN": "test-token",
+        }
+        env.update(overrides)
+        return env
+
+    def _fake_result(self):
+        return {
+            "enabled": True,
+            "plan_date": PLAN_DATE,
+            "dates": [PLAN_DATE, "2026-12-26"],
+            "calendars": [
+                {"id": "cal-battle-plan", "label": "Battle Plan"},
+                {"id": "primary", "label": "Primary"},
+            ],
+            "events": [
+                {
+                    "id": "evt-1",
+                    "summary": "Battle Plan: Money / Contract Move",
+                    "start": "06:15",
+                    "end": "06:40",
+                    "date": PLAN_DATE,
+                    "all_day": False,
+                    "calendar_id": "cal-battle-plan",
+                    "calendar_label": "Battle Plan",
+                },
+                {
+                    "id": "evt-2",
+                    "summary": "Team sync",
+                    "start": "08:00",
+                    "end": "08:30",
+                    "date": "2026-12-26",
+                    "all_day": False,
+                    "calendar_id": "primary",
+                    "calendar_label": "Primary",
+                },
+            ],
+            "errors": [],
+        }
+
+    def test_multi_day_query_reads_utc_events_formatted_in_eat_with_sources(self):
+        def fake_open(req, timeout=20):
+            path = urllib.parse.urlparse(req.full_url).path
+            if "/calendars/cal-battle-plan/events" in path:
+                return FakeResponse(
+                    {
+                        "items": [
+                            {
+                                "id": "evt-1",
+                                "summary": "Battle Plan: Money / Contract Move",
+                                "start": {"dateTime": f"{PLAN_DATE}T03:15:00Z"},
+                                "end": {"dateTime": f"{PLAN_DATE}T03:40:00Z"},
+                            }
+                        ]
+                    }
+                )
+            if "/calendars/primary/events" in path:
+                return FakeResponse(
+                    {
+                        "items": [
+                            {
+                                "id": "evt-2",
+                                "summary": "Team sync",
+                                "start": {"dateTime": "2026-12-26T05:00:00Z"},
+                                "end": {"dateTime": "2026-12-26T05:30:00Z"},
+                            }
+                        ]
+                    }
+                )
+            raise AssertionError(f"unexpected URL: {req.full_url}")
+
+        with mock.patch.dict("os.environ", self._env(), clear=True):
+            with mock.patch("urllib.request.urlopen", fake_open):
+                result = scb.list_battle_plan_events(
+                    PLAN_DATE, days=2, include_busy_calendars=True
+                )
+
+        self.assertEqual(result["dates"], [PLAN_DATE, "2026-12-26"])
+        self.assertEqual(
+            [(e["summary"], e["start"], e["end"], e["calendar_label"]) for e in result["events"]],
+            [
+                ("Battle Plan: Money / Contract Move", "06:15", "06:40", "Battle Plan"),
+                ("Team sync", "08:00", "08:30", "Primary"),
+            ],
+        )
+        self.assertEqual(result["events"][0]["date"], PLAN_DATE)
+        self.assertEqual(result["events"][1]["date"], "2026-12-26")
+
+        reply = hv.format_calendar_reply(result, PLAN_DATE)
+        self.assertIn("Today (2026-12-25)", reply)
+        self.assertIn("Tomorrow (2026-12-26)", reply)
+        self.assertIn("06:15–06:40", reply)
+        self.assertIn("Money / Contract Move", reply)
+        self.assertIn("(Battle Plan)", reply)
+        self.assertIn("08:00–08:30", reply)
+        self.assertIn("Team sync", reply)
+        self.assertIn("(Primary)", reply)
+
+    def test_calendar_command_routes_to_live_two_day_multi_calendar_query(self):
+        with mock.patch.dict("os.environ", {"GCAL_ENABLED": "true"}, clear=False):
+            with mock.patch("eat_schedule.eat_date", return_value=PLAN_DATE):
+                with mock.patch.object(
+                    scb, "list_battle_plan_events", return_value=self._fake_result()
+                ) as mock_list:
+                    result = hv.fast_path_intent("/calendar")
+        self.assertIsNotNone(result)
+        self.assertEqual(result["intent"], "read_calendar")
+        mock_list.assert_called_once_with(
+            PLAN_DATE, days=2, include_busy_calendars=True
+        )
+        self.assertIn("06:15–06:40", result["reply_text"])
+        self.assertIn("(Battle Plan)", result["reply_text"])
+        self.assertIn("Team sync", result["reply_text"])
+        self.assertIn("(Primary)", result["reply_text"])
+
+    def test_calander_typo_alias_routes_same_as_calendar(self):
+        for command in ("/calander", "/calander@my_bot", "calander"):
+            with self.subTest(command=command):
+                with mock.patch.dict("os.environ", {"GCAL_ENABLED": "true"}, clear=False):
+                    with mock.patch("eat_schedule.eat_date", return_value=PLAN_DATE):
+                        with mock.patch.object(
+                            scb, "list_battle_plan_events", return_value=self._fake_result()
+                        ) as mock_list:
+                            result = hv.fast_path_intent(command)
+                self.assertIsNotNone(result)
+                self.assertEqual(result["intent"], "read_calendar")
+                mock_list.assert_called_once_with(
+                    PLAN_DATE, days=2, include_busy_calendars=True
+                )
+                self.assertIn("Team sync", result["reply_text"])
+
+    def test_natural_language_schedule_queries_route_to_calendar(self):
+        queries = [
+            "what's on my calendar",
+            "what is on my calendar for today and tomorrow",
+            "my schedule today",
+            "what is my schedule tomorrow",
+            "today's schedule",
+            "show my calendar",
+            "what do I have on my agenda today",
+            "upcoming events",
+            "/calendar@my_bot",
+        ]
+        for query in queries:
+            with self.subTest(query=query):
+                with mock.patch.dict("os.environ", {"GCAL_ENABLED": "true"}, clear=False):
+                    with mock.patch("eat_schedule.eat_date", return_value=PLAN_DATE):
+                        with mock.patch.object(
+                            scb, "list_battle_plan_events", return_value=self._fake_result()
+                        ) as mock_list:
+                            result = hv.fast_path_intent(query)
+                self.assertIsNotNone(result)
+                self.assertEqual(result["intent"], "read_calendar")
+                mock_list.assert_called_once_with(
+                    PLAN_DATE, days=2, include_busy_calendars=True
+                )
+                self.assertIn("Team sync", result["reply_text"])
+
+    def test_missing_credentials_returns_clear_diagnostic_without_network(self):
+        def fail_open(*args, **kwargs):
+            raise AssertionError("urlopen should not be called without credentials")
+
+        env = {
+            "GCAL_ENABLED": "true",
+            "GCAL_BATTLE_PLAN_CAL_ID": "cal-battle-plan",
+        }
+        with mock.patch.dict("os.environ", env, clear=True):
+            with mock.patch("urllib.request.urlopen", fail_open):
+                result = scb.list_battle_plan_events(
+                    PLAN_DATE, days=2, include_busy_calendars=True
+                )
+                with mock.patch("eat_schedule.eat_date", return_value=PLAN_DATE):
+                    reply = hv.fast_path_intent("/calendar")["reply_text"]
+        self.assertEqual(result["events"], [])
+        self.assertTrue(any("credentials" in e for e in result["errors"]))
+        self.assertIn("Could not read calendar", reply)
+        self.assertIn("credentials", reply)
+
+    def test_unreachable_calendar_returns_diagnostic_without_crashing(self):
+        def broken_open(req, timeout=20):
+            raise OSError("network unreachable")
+
+        with mock.patch.dict(
+            "os.environ",
+            {
+                "GCAL_ENABLED": "true",
+                "GCAL_BATTLE_PLAN_CAL_ID": "cal-battle-plan",
+                "GCAL_ACCESS_TOKEN": "test-token",
+                "GCAL_BUSY_CAL_IDS": "primary",
+            },
+            clear=True,
+        ):
+            with mock.patch("urllib.request.urlopen", broken_open):
+                with mock.patch("eat_schedule.eat_date", return_value=PLAN_DATE):
+                    reply = hv.calendar_reply()
+        self.assertIn("Could not read calendar", reply)
+        self.assertIn("request failed", reply)
 
 
 if __name__ == "__main__":

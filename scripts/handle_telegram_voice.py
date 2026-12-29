@@ -11,7 +11,7 @@ import sys
 import tempfile
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -28,27 +28,27 @@ ALLOWED_INTENTS = {"read_status", "log_activity", "update_goal", "read_calendar"
 # or rate-limited. Keys are normalized (lowercase, trimmed, punctuation/leading
 # slash stripped); first exact key match wins.
 FAST_PATH_INTENTS: dict[str, tuple[str, str]] = {
-    "ok": ("greeting", "Got it. Send a voice note any time, or type /status, help, or link."),
-    "okay": ("greeting", "Got it. Send a voice note any time, or type /status, help, or link."),
-    "hi": ("greeting", "Hi! I can log activity, read your status, and help with links. Try /status or help."),
-    "hello": ("greeting", "Hello! I can log activity, read your status, and help with links. Try /status or help."),
-    "hey": ("greeting", "Hey! I can log activity, read your status, and help with links. Try /status or help."),
+    "ok": ("greeting", "Got it. Send a voice note any time, or type /status, /calendar, help, or link."),
+    "okay": ("greeting", "Got it. Send a voice note any time, or type /status, /calendar, help, or link."),
+    "hi": ("greeting", "Hi! I can log activity, read your status or calendar, and help with links. Try /status or /calendar."),
+    "hello": ("greeting", "Hello! I can log activity, read your status or calendar, and help with links. Try /status or /calendar."),
+    "hey": ("greeting", "Hey! I can log activity, read your status or calendar, and help with links. Try /status or /calendar."),
     "what do you do": (
         "help",
         "I process voice notes and text commands for your life-automation system: "
-        "log activity, read status from the command center, and share links. "
-        "Try /status, help, or link.",
+        "log activity, read status, check your calendar, and share links. "
+        "Try /status, /calendar, help, or link.",
     ),
     "what can you do": (
         "help",
         "I process voice notes and text commands for your life-automation system: "
-        "log activity, read status from the command center, and share links. "
-        "Try /status, help, or link.",
+        "log activity, read status, check your calendar, and share links. "
+        "Try /status, /calendar, help, or link.",
     ),
     "help": (
         "help",
-        "Commands: /status (current focus), help (what I do), link (channel and repo links), "
-        "or send a voice note to log activity. No auto-apply or auto-publish.",
+        "Commands: /status (current focus), /calendar (today & tomorrow events), help (what I do), "
+        "link (channel and repo links), or send a voice note to log activity. No auto-apply or auto-publish.",
     ),
     "status": ("read_status", "Status: review the command center and latest activity in the repo for your current focus."),
     "link": (
@@ -61,26 +61,220 @@ FAST_PATH_INTENTS: dict[str, tuple[str, str]] = {
         "Links: public channel @as_hakimo; repo reports/command-center.md and data/job-tracker.csv. "
         "Manual review and submission only.",
     ),
-    "calendar": ("read_calendar", "Calendar: Battle Plan blocks scheduled at 06:15, 08:30, 16:00 EAT."),
-    "calendar blocks": ("read_calendar", "Calendar: Battle Plan blocks scheduled at 06:15, 08:30, 16:00 EAT."),
-    "today calendar": ("read_calendar", "Calendar: Battle Plan blocks scheduled at 06:15, 08:30, 16:00 EAT."),
+    "calendar": ("read_calendar", ""),
+    "calander": ("read_calendar", ""),
+    "calendar blocks": ("read_calendar", ""),
+    "today calendar": ("read_calendar", ""),
+    "tomorrow calendar": ("read_calendar", ""),
+    "my calendar": ("read_calendar", ""),
+    "upcoming calendar": ("read_calendar", ""),
+    "schedule": ("read_calendar", ""),
+    "my schedule": ("read_calendar", ""),
+    "today schedule": ("read_calendar", ""),
+    "tomorrow schedule": ("read_calendar", ""),
+    "agenda": ("read_calendar", ""),
+    "my agenda": ("read_calendar", ""),
 }
+
+_CALENDAR_QUERY_WORDS = {"calendar", "schedule", "agenda", "event", "events"}
+_CALENDAR_WRITE_PREFIXES = (
+    "log ",
+    "add ",
+    "create ",
+    "record ",
+    "mark ",
+    "update ",
+    "delete ",
+    "cancel ",
+    "complete ",
+    "completed ",
+)
+_CALENDAR_COMMANDS = {"/calendar", "/calander", "/schedule", "/agenda", "/events"}
 
 
 def _normalize_fast_path(text: str) -> str:
     s = str(text or "").strip().lower().lstrip("/")
+    # Treat apostrophes as punctuation noise so "what's" and "whats" match alike.
+    s = s.replace("'", "").replace("\u2019", "")
     s = re.sub(r"[^a-z0-9\s]+", " ", s)
     return re.sub(r"\s+", " ", s).strip()
 
 
+def _is_calendar_query(normalized: str) -> bool:
+    """Detect short natural-language calendar/schedule read queries."""
+    if not normalized:
+        return False
+    if normalized.startswith(_CALENDAR_WRITE_PREFIXES):
+        return False
+    if re.search(r"\b(?:schedule|calendar|agenda)\s+(?:a|an|the|new)\b", normalized):
+        return False
+    words = set(normalized.split())
+    if not (words & _CALENDAR_QUERY_WORDS):
+        return False
+    return len(normalized) <= 120
+
+
+def _disabled_calendar_reply(today: str) -> str:
+    return (
+        f"Calendar is disabled for {today} EAT (GCAL_ENABLED is off). "
+        "Default Battle Plan anchors: 06:15, 08:30, 16:00 EAT. "
+        "Set GCAL_ENABLED=true to read live Google Calendar events."
+    )
+
+
+def _event_time_text(event: dict[str, Any], field: str, scb: Any) -> str:
+    raw = str(event.get(field) or "").strip()
+    iso = str(event.get(f"{field}_iso") or "").strip()
+    for value in (raw, iso):
+        if not value:
+            continue
+        if re.fullmatch(r"\d{2}:\d{2}", value):
+            return value
+        if "T" in value:
+            label = scb._event_time_label({"dateTime": value})
+            if label:
+                return label
+    return ""
+
+
+def _event_source_label(event: dict[str, Any], scb: Any) -> str:
+    label = str(event.get("calendar_label") or "").strip()
+    if label:
+        return label
+    cid = str(event.get("calendar_id") or "").strip()
+    if cid.lower() in {"primary", "me"}:
+        return scb.PRIMARY_CALENDAR_LABEL
+    if cid:
+        return cid
+    return scb.BATTLE_PLAN_CALENDAR_LABEL
+
+
+def format_calendar_event_line(event: dict[str, Any], scb: Any) -> str:
+    title = str(event.get("summary") or "(no title)").strip() or "(no title)"
+    source = _event_source_label(event, scb)
+    if event.get("all_day"):
+        when = "All day"
+    else:
+        start = _event_time_text(event, "start", scb)
+        end = _event_time_text(event, "end", scb)
+        if start and end:
+            when = f"{start}\u2013{end}"
+        elif start or end:
+            when = start or end
+        else:
+            when = "Time TBD"
+    return f"\u2022 {when} \u2014 {title} ({source})"
+
+
+def _add_days(ymd: str, days: int) -> str:
+    try:
+        return (datetime.strptime(ymd, "%Y-%m-%d") + timedelta(days=days)).strftime("%Y-%m-%d")
+    except Exception:
+        return ymd
+
+
+def format_calendar_reply(result: dict[str, Any], today: str) -> str:
+    """Format a list_battle_plan_events result for Telegram in local EAT time."""
+    import sync_calendar_blocks as scb
+
+    errors = [str(e).strip() for e in (result.get("errors") or []) if str(e).strip()]
+    events = [ev for ev in (result.get("events") or []) if isinstance(ev, dict)]
+    header = f"Calendar \u2014 today & tomorrow (EAT) \u2014 {scb.BATTLE_PLAN_CALENDAR_NAME}"
+    labels: list[str] = []
+    for cal in result.get("calendars") or []:
+        if isinstance(cal, dict):
+            label = str(cal.get("label") or "").strip()
+            if label and label not in labels:
+                labels.append(label)
+    extra_labels = [label for label in labels if label != scb.BATTLE_PLAN_CALENDAR_LABEL]
+    if extra_labels:
+        header += " + " + ", ".join(extra_labels)
+    header += ":"
+
+    if errors and not events:
+        return f"{header}\nCould not read calendar: {'; '.join(errors[:2])}"
+
+    lines = [header]
+    if errors:
+        lines.append(f"Note: {'; '.join(errors[:2])}")
+    if not events:
+        lines.append("No upcoming events for today or tomorrow (EAT).")
+        return "\n".join(lines)
+
+    base_dates = [str(d).strip() for d in (result.get("dates") or []) if str(d).strip()]
+    if not base_dates:
+        base_dates = [today, _add_days(today, 1)]
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for ev in events:
+        date_key = str(ev.get("date") or "").strip()
+        if not date_key:
+            date_key = str(ev.get("start_iso") or "")[:10]
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_key):
+            date_key = base_dates[0]
+        grouped.setdefault(date_key, []).append(ev)
+
+    tomorrow = _add_days(today, 1)
+    ordered_dates = [d for d in base_dates if d in grouped]
+    ordered_dates += sorted(d for d in grouped if d not in ordered_dates)
+    for date_key in ordered_dates:
+        if date_key == today:
+            day_label = f"Today ({date_key})"
+        elif date_key == tomorrow:
+            day_label = f"Tomorrow ({date_key})"
+        else:
+            day_label = date_key
+        lines.append(day_label)
+        for ev in grouped[date_key]:
+            lines.append(format_calendar_event_line(ev, scb))
+    return "\n".join(lines)
+
+
+def calendar_reply(now: datetime | None = None) -> str:
+    """Read live today+tomorrow events (EAT) for Telegram, with safe diagnostics."""
+    try:
+        import eat_schedule as eat
+        import sync_calendar_blocks as scb
+
+        today = eat.eat_date(now)
+        if not scb.env_truthy("GCAL_ENABLED"):
+            return _disabled_calendar_reply(today)
+        kwargs: dict[str, Any] = {"days": 2, "include_busy_calendars": True}
+        if now is not None:
+            kwargs["now"] = now
+        try:
+            result = scb.list_battle_plan_events(today, **kwargs)
+        except Exception as e:
+            warn(f"Calendar query failed: {type(e).__name__}: {str(e)[:200]}")
+            return (
+                f"Calendar unavailable for {today} EAT: could not reach Google Calendar "
+                f"({type(e).__name__}: {str(e)[:160]})."
+            )
+        if not isinstance(result, dict):
+            return f"Calendar unavailable for {today} EAT: Google Calendar returned an unexpected response."
+        if not result.get("enabled", True):
+            return _disabled_calendar_reply(today)
+        return format_calendar_reply(result, today)
+    except Exception as e:
+        warn(f"Calendar setup failed: {type(e).__name__}: {str(e)[:200]}")
+        return f"Calendar unavailable: {type(e).__name__}: {str(e)[:160]}"
+
+
 def fast_path_intent(text: str) -> dict[str, Any] | None:
     """Return a deterministic normalized result for short greetings/commands, else None."""
-    key = _normalize_fast_path(text)
-    if not key or key.startswith("/") or " " in key and len(key) > 40:
+    raw = str(text or "").strip()
+    key = _normalize_fast_path(raw)
+    if not key:
         return None
     hit = FAST_PATH_INTENTS.get(key)
-    if not hit:
-        return None
+    if hit is None:
+        first = raw.split()[0].lower() if raw else ""
+        command = first.split("@")[0]
+        if command in _CALENDAR_COMMANDS or _is_calendar_query(key):
+            hit = ("read_calendar", "")
+        elif " " in key and len(key) > 40:
+            return None
+        else:
+            return None
     intent, reply = hit
     if intent == "read_status":
         try:
@@ -90,40 +284,7 @@ def fast_path_intent(text: str) -> dict[str, Any] | None:
         except Exception:
             pass
     elif intent == "read_calendar":
-        try:
-            import eat_schedule as eat
-            import sync_calendar_blocks as scb
-            today = eat.eat_date()
-            if not scb.env_truthy("GCAL_ENABLED"):
-                reply = (
-                    f"Today's Calendar ({today} EAT):\n"
-                    "GCAL_ENABLED is off. Default Battle Plan anchors: 06:15, 08:30, 16:00 EAT."
-                )
-            else:
-                res = scb.list_battle_plan_events(today)
-                errors = res.get("errors") or []
-                events = res.get("events") or []
-                header = f"Today's Calendar ({today} EAT) — {scb.BATTLE_PLAN_CALENDAR_NAME}:"
-                if errors:
-                    detail = "; ".join(str(e) for e in errors[:2])
-                    reply = f"{header}\nCould not read calendar: {detail}"
-                elif events:
-                    lines = [header]
-                    for ev in events[:20]:
-                        start = str(ev.get("start") or "").strip()
-                        end = str(ev.get("end") or "").strip()
-                        if ev.get("all_day"):
-                            when = "All day"
-                        elif start and end:
-                            when = f"{start}-{end}"
-                        else:
-                            when = start or "All day"
-                        lines.append(f"• {when} {str(ev.get('summary') or '(no title)').strip()}")
-                    reply = "\n".join(lines)
-                else:
-                    reply = f"{header}\nNo events scheduled."
-        except Exception as e:
-            warn(f"Calendar query failed: {type(e).__name__}: {str(e)[:200]}")
+        reply = calendar_reply()
     return normalize_result({"transcript": str(text or "").strip(), "intent": intent, "reply_text": reply})
 
 
@@ -199,8 +360,9 @@ VOICE_RESULT_SCHEMA = {
 def build_prompt(caption_or_text: str, context: str) -> str:
     extra = f" User also typed: {caption_or_text[:1000]}" if caption_or_text else ""
     return f"""You process one Telegram voice note for an ADHD-friendly life automation system.
-Transcribe the audio. Choose exactly one intent: read_status, log_activity, update_goal, unknown.
+Transcribe the audio. Choose exactly one intent: read_status, read_calendar, log_activity, update_goal, unknown.
 For read_status, answer only from the context below. Be concise, plain text, no Markdown headings, no ##, no **.
+For read_calendar (any calendar, schedule, agenda, or upcoming-events question), set intent=read_calendar and a brief reply_text; the handler will inject live EAT events.
 For log_activity, include activity_row with valid fields. For update_goal, include goal_line_12 with the replacement priority line.{extra}
 
 CONTEXT:
@@ -472,6 +634,8 @@ def main(argv: list[str] | None = None) -> int:
             result = {"transcript": transcript_fallback, "intent": "unknown", "reply_text": "I could not process that request."}
             try:
                 result = normalize_result(transcribe_voice(prompt, audio_path), fallback_text=transcript_fallback)
+                if result.get("intent") == "read_calendar":
+                    result["reply_text"] = calendar_reply()[:3500]
             except Exception as e:
                 audio_info = audio_diagnostics(audio_path, duration, declared_mime)
                 error(

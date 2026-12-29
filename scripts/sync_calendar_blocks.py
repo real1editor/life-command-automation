@@ -842,7 +842,13 @@ def resolve_battle_plan_calendar_id(calendar_id: str | None = None) -> tuple[str
 # Live read-only calendar query (used by /calendar in handle_telegram_voice.py)
 # ---------------------------------------------------------------------------
 
-BATTLE_PLAN_CALENDAR_NAME = "Life Command — Battle Plan"
+BATTLE_PLAN_CALENDAR_NAME = "Life Command \u2014 Battle Plan"
+PRIMARY_CALENDAR_LABEL = "Primary"
+BATTLE_PLAN_CALENDAR_LABEL = "Battle Plan"
+MISSING_CREDENTIALS_ERROR = (
+    "Google Calendar credentials are not configured "
+    "(set GCAL_ACCESS_TOKEN or GCAL_CLIENT_ID/GCAL_CLIENT_SECRET/GCAL_REFRESH_TOKEN)"
+)
 
 
 def _event_time_label(value: object, time_format: str = "%H:%M") -> str:
@@ -864,24 +870,176 @@ def _event_time_label(value: object, time_format: str = "%H:%M") -> str:
     return ""
 
 
+def _event_eat_date(start_raw: object) -> str:
+    if not isinstance(start_raw, dict):
+        return ""
+    date_val = start_raw.get("date")
+    if date_val:
+        return str(date_val)[:10]
+    dt = start_raw.get("dateTime")
+    if dt:
+        try:
+            parsed = datetime.fromisoformat(str(dt).replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            return parsed.astimezone(eat.EAT).strftime("%Y-%m-%d")
+        except Exception:
+            text_dt = str(dt)
+            return text_dt[:10] if len(text_dt) >= 10 else ""
+    return ""
+
+
+def _parse_calendar_ids(value: object) -> list[str]:
+    return [
+        clean_env_value(part)
+        for part in str(value or "").split(",")
+        if clean_env_value(part)
+    ]
+
+
+def resolve_busy_calendar_ids(busy_cal_ids: list[str] | None = None) -> list[str]:
+    """Resolve calendars to include besides the Battle Plan calendar.
+
+    `GCAL_BUSY_CAL_IDS` is a comma-separated list; when unset/empty it falls
+    back to `primary`, matching the sync free/busy behavior.
+    """
+    if busy_cal_ids is not None:
+        ids = [clean_env_value(c) for c in busy_cal_ids if clean_env_value(c)]
+    else:
+        ids = _parse_calendar_ids(os.getenv("GCAL_BUSY_CAL_IDS"))
+    if not ids:
+        ids = ["primary"]
+    out: list[str] = []
+    seen: set[str] = set()
+    for cid in ids:
+        key = cid.lower()
+        if key in {"me"}:
+            cid = "primary"
+            key = "primary"
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(cid)
+    return out
+
+
+def _calendar_entry_label(calendar_id: str, *, is_battle_plan: bool = False) -> str:
+    if is_battle_plan:
+        return BATTLE_PLAN_CALENDAR_LABEL
+    cid = clean_env_value(calendar_id).lower()
+    if cid in {"primary", "me"}:
+        return PRIMARY_CALENDAR_LABEL
+    return clean_env_value(calendar_id) or "Calendar"
+
+
+def _fetch_calendar_events(
+    calendar_id: str,
+    label: str,
+    time_min: str,
+    time_max: str,
+    token: str,
+) -> list[dict]:
+    params_base = [
+        ("timeMin", time_min),
+        ("timeMax", time_max),
+        ("timeZone", TIMEZONE_NAME),
+        ("singleEvents", "true"),
+        ("orderBy", "startTime"),
+        ("showDeleted", "false"),
+        ("maxResults", "250"),
+    ]
+    endpoint = _calendar_url(calendar_id, "/events")
+    events: list[dict] = []
+    page_token = ""
+    for _ in range(10):
+        params = list(params_base)
+        if page_token:
+            params.append(("pageToken", page_token))
+        url = endpoint + "?" + urllib.parse.urlencode(params)
+        body = _request_json("GET", url, token=token)
+        page_items = body.get("items") if isinstance(body.get("items"), list) else []
+        for ev in page_items:
+            if not isinstance(ev, dict):
+                continue
+            if str(ev.get("status") or "").strip().lower() == "cancelled":
+                continue
+            start_raw = ev.get("start") if isinstance(ev.get("start"), dict) else {}
+            end_raw = ev.get("end") if isinstance(ev.get("end"), dict) else {}
+            all_day = bool(start_raw.get("date") and not start_raw.get("dateTime"))
+            events.append(
+                {
+                    "id": str(ev.get("id") or ""),
+                    "summary": str(ev.get("summary") or "(no title)").strip() or "(no title)",
+                    "start": _event_time_label(start_raw),
+                    "end": _event_time_label(end_raw),
+                    "start_iso": str(start_raw.get("dateTime") or start_raw.get("date") or ""),
+                    "end_iso": str(end_raw.get("dateTime") or end_raw.get("date") or ""),
+                    "date": _event_eat_date(start_raw),
+                    "all_day": all_day,
+                    "location": str(ev.get("location") or "").strip(),
+                    "status": str(ev.get("status") or "confirmed").strip().lower(),
+                    "calendar_id": calendar_id,
+                    "calendar_label": label,
+                }
+            )
+        page_token = str(body.get("nextPageToken") or "").strip()
+        if not page_token:
+            break
+    return events
+
+
+def _event_sort_key(event: dict) -> str:
+    date = str(event.get("date") or "").strip()
+    if event.get("all_day"):
+        return f"{date}T00:00:00"
+    start = str(event.get("start") or "").strip()
+    if date and re.fullmatch(r"\d{2}:\d{2}", start):
+        return f"{date}T{start}:00"
+    iso = str(event.get("start_iso") or "")
+    if iso:
+        try:
+            parsed = datetime.fromisoformat(iso.replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            return parsed.astimezone(eat.EAT).strftime("%Y-%m-%dT%H:%M:%S")
+        except Exception:
+            return iso
+    return f"{date}T99:99:99"
+
+
 def list_battle_plan_events(
     plan_date: str | None = None,
     *,
     now: datetime | None = None,
     calendar_id: str | None = None,
     access_token: str | None = None,
+    days: int = 1,
+    include_busy_calendars: bool = False,
+    busy_cal_ids: list[str] | None = None,
 ) -> dict:
-    """List live events for one EAT date from the dedicated Battle Plan calendar.
+    """List live events for EAT date(s) from the Battle Plan calendar and extras.
 
-    Read-only: never creates, updates, or deletes events. Returns
-    {"enabled": bool, "plan_date": str, "calendar_id": str, "events": [...],
-    "errors": [...]}. Each event has id, summary, start, end, location, status,
-    all_day, and start_iso/end_iso (original API values preserved).
+    Read-only: never creates, updates, or deletes events. By default this
+    queries the dedicated Battle Plan calendar for one EAT date (backward
+    compatible). Pass `days=2` and `include_busy_calendars=True` to read today
+    and tomorrow across `GCAL_BATTLE_PLAN_CAL_ID` plus `GCAL_BUSY_CAL_IDS`
+    (default `primary`). Each event includes id, summary, start, end, location,
+    status, all_day, start_iso/end_iso, date (EAT YYYY-MM-DD), calendar_id, and
+    calendar_label ("Battle Plan", "Primary", ...).
     """
+    base_date = plan_date or eat.eat_date(now)
+    try:
+        day_count = max(1, int(days or 1))
+    except (TypeError, ValueError):
+        day_count = 1
     summary = {
         "enabled": False,
-        "plan_date": plan_date or eat.eat_date(now),
+        "plan_date": base_date,
+        "start_date": base_date,
+        "end_date": base_date,
+        "dates": [],
         "calendar_id": "",
+        "calendars": [],
         "events": [],
         "errors": [],
     }
@@ -903,70 +1061,73 @@ def list_battle_plan_events(
             summary["errors"].append(f"invalid plan_date: {plan_date!r}")
             return summary
     summary["plan_date"] = plan_date
+    summary["start_date"] = plan_date
 
+    day_start = plan_datetime(plan_date, "00:00")
+    day_end = day_start + timedelta(days=day_count)
+    dates = [
+        (day_start + timedelta(days=offset)).strftime("%Y-%m-%d")
+        for offset in range(day_count)
+    ]
+    summary["dates"] = dates
+    summary["end_date"] = dates[-1]
+
+    cal_entries: list[tuple[str, str]] = []
     cal_id, cal_error = resolve_battle_plan_calendar_id(calendar_id)
     if cal_error:
         warn(cal_error)
         summary["errors"].append(cal_error)
+    else:
+        summary["calendar_id"] = cal_id
+        cal_entries.append((cal_id, BATTLE_PLAN_CALENDAR_LABEL))
+
+    if include_busy_calendars:
+        known = {cid.lower() for cid, _ in cal_entries}
+        for extra_id in resolve_busy_calendar_ids(busy_cal_ids):
+            if extra_id.lower() in known:
+                continue
+            known.add(extra_id.lower())
+            cal_entries.append(
+                (extra_id, _calendar_entry_label(extra_id, is_battle_plan=False))
+            )
+    summary["calendars"] = [
+        {"id": cid, "label": label} for cid, label in cal_entries
+    ]
+    if not cal_entries:
         return summary
-    summary["calendar_id"] = cal_id
 
     token = clean_env_value(access_token) if access_token is not None else resolve_access_token()
     if not token:
-        warn("No Google access token configured; issuing unauthenticated calendar query (will fail unless mocked).")
-
-    day_start = plan_datetime(plan_date, "00:00")
-    day_end = day_start + timedelta(days=1)
-    params_base = [
-        ("timeMin", day_start.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")),
-        ("timeMax", day_end.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")),
-        ("timeZone", TIMEZONE_NAME),
-        ("singleEvents", "true"),
-        ("orderBy", "startTime"),
-        ("showDeleted", "false"),
-        ("maxResults", "100"),
-    ]
-    endpoint = _calendar_url(cal_id, "/events")
-    events: list[dict] = []
-    page_token = ""
-    try:
-        for _ in range(10):
-            params = list(params_base)
-            if page_token:
-                params.append(("pageToken", page_token))
-            url = endpoint + "?" + urllib.parse.urlencode(params)
-            body = _request_json("GET", url, token=token)
-            page_items = body.get("items") if isinstance(body.get("items"), list) else []
-            for ev in page_items:
-                if not isinstance(ev, dict):
-                    continue
-                if str(ev.get("status") or "").strip().lower() == "cancelled":
-                    continue
-                start_raw = ev.get("start") if isinstance(ev.get("start"), dict) else {}
-                end_raw = ev.get("end") if isinstance(ev.get("end"), dict) else {}
-                all_day = bool(start_raw.get("date") and not start_raw.get("dateTime"))
-                events.append(
-                    {
-                        "id": str(ev.get("id") or ""),
-                        "summary": str(ev.get("summary") or "(no title)").strip() or "(no title)",
-                        "start": _event_time_label(start_raw),
-                        "end": _event_time_label(end_raw),
-                        "start_iso": str(start_raw.get("dateTime") or start_raw.get("date") or ""),
-                        "end_iso": str(end_raw.get("dateTime") or end_raw.get("date") or ""),
-                        "all_day": all_day,
-                        "location": str(ev.get("location") or "").strip(),
-                        "status": str(ev.get("status") or "confirmed").strip().lower(),
-                    }
-                )
-            page_token = str(body.get("nextPageToken") or "").strip()
-            if not page_token:
-                break
-    except CalendarAPIError as e:
-        warn(f"Could not list Battle Plan calendar events: {e}")
-        summary["errors"].append(str(e))
+        warn(MISSING_CREDENTIALS_ERROR)
+        summary["errors"].append(MISSING_CREDENTIALS_ERROR)
         return summary
 
-    summary["events"] = events
+    time_min = day_start.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    time_max = day_end.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    all_events: list[dict] = []
+    for cid, label in cal_entries:
+        try:
+            fetched = _fetch_calendar_events(cid, label, time_min, time_max, token)
+        except CalendarAPIError as e:
+            warn(f"Could not list {label} calendar events: {e}")
+            if label == BATTLE_PLAN_CALENDAR_LABEL:
+                summary["errors"].append(str(e))
+            else:
+                summary["errors"].append(f"{label}: {e}")
+            continue
+        all_events.extend(fetched)
+
+    seen: set[tuple[str, str]] = set()
+    deduped: list[dict] = []
+    for ev in all_events:
+        ev_id = str(ev.get("id") or "")
+        if ev_id:
+            key = (str(ev.get("calendar_id") or "").lower(), ev_id)
+            if key in seen:
+                continue
+            seen.add(key)
+        deduped.append(ev)
+    summary["events"] = sorted(deduped, key=_event_sort_key)
     return summary
 
 

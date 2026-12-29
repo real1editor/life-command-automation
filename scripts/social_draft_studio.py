@@ -8,8 +8,7 @@ feeds/docs configured in data/social-channels.json:
   - optional sources.doc_feeds (external public tech docs/changelogs)
 
 This script NEVER reads private email digests, job-tracker data, activity logs,
-reports, calendars, schedule/focus state, or any other personal/private state.
-Writes grounded drafts to data/content-queue.csv with Status=Drafted.
+reports, calendars, schedule/focus state, or any other personal/private state. Writes grounded drafts to data/content-queue.csv with Status=Drafted.
 NEVER publishes. HQ preview is sent separately via send_telegram.py --mode content.
 
 Env:
@@ -54,22 +53,116 @@ HEADERS = [
 CONTENT_HEADERS = HEADERS
 
 
-def __getattr__(name: str):
-    """Expose the canonical platform routing matrix on this module too."""
-    return getattr(routing, name)
+def clean(s: str, limit: int = 300) -> str:
+    s = re.sub(r"<[^>]+>", " ", s or "")
+    s = re.sub(r"\s+", " ", s).strip()
+    return s[:limit]
 
 
-def log(msg: str) -> None:
-    print(f"[social-studio] {msg}", flush=True)
+def domain_angle(track: str, topic: str) -> dict[str, str]:
+    """Deterministic, domain-authentic engineering angle for a track + topic."""
+    import hashlib
+    key = (track or "general").strip().lower()
+    TRACK_DOMAINS = {
+        "ai-ml-data": {
+            "domain": "AI/ML evaluation",
+            "constraint": "eval coverage and regression checks",
+            "takeaway": "Write a small eval set first and check the failure mode before changing the prompt or model.",
+            "telegram_takeaway": "Pin a small eval set and check regression before swapping models.",
+            "x_insight": "Pin a small eval set before swapping models",
+            "threads_insight": "the constraint is eval coverage - test one regression slice first",
+            "short_takeaway": "One eval slice, one measurable check.",
+            "emoji": "\U0001f4e1",
+            "hashtags": "#AIEngineering #SystemsEngineering #Automation",
+        },
+        "fullstack-web": {
+            "domain": "full-stack web delivery",
+            "constraint": "build/render paths and dependency churn",
+            "takeaway": "Ship the smallest routed change behind one build-and-smoke check rather than bundling refactors.",
+            "telegram_takeaway": "Verify the build and one user path before widening the change.",
+            "x_insight": "Smoke the build and one user path before shipping more",
+            "threads_insight": "the constraint is the render path - verify one routed flow end to end",
+            "short_takeaway": "Build check, then one real user path.",
+            "emoji": "\U0001f4e1\ufe0f",
+            "hashtags": "#SystemsEngineering #Automation #AIEngineering",
+        },
+        "python-automation": {
+            "domain": "Python automation",
+            "constraint": "idempotency keys and partial-failure retries",
+            "takeaway": "Key every step by stable state, then test a replay after a partial failure before adding more triggers.",
+            "telegram_takeaway": "Use a stable state key and test replay after a partial failure.",
+            "x_insight": "Stable state keys beat clever retries in automation",
+            "threads_insight": "the constraint is replay safety - verify dedupe before adding triggers",
+            "short_takeaway": "Idempotency first, then scale the trigger.",
+            "emoji": "\U0001f4e1",
+            "hashtags": "#Automation #SystemsEngineering #AIEngineering",
+        },
+        "qa-testing": {
+            "domain": "QA and reliability engineering",
+            "constraint": "reproducible failure cases and clean expected-vs-actual",
+            "takeaway": "Reduce the report to a minimal repro with expected vs actual so a fix can be verified without guesswork.",
+            "telegram_takeaway": "Shrink the repro to one deterministic case with expected vs actual.",
+            "x_insight": "A minimal reproducible case is worth ten vague bug reports",
+            "threads_insight": "the constraint is reproducibility - capture expected vs actual first",
+            "short_takeaway": "Reproduce cleanly, then fix.",
+            "emoji": "\U0001f512",
+            "hashtags": "#SystemsEngineering #Automation #AIEngineering",
+        },
+    }
+    base = dict(TRACK_DOMAINS.get(key) or TRACK_DOMAINS["fullstack-web"])
+    # Small deterministic rotation so repeated topics in one track vary honestly.
+    digest = hashlib.sha256(f"{key}|{topic}".encode("utf-8")).digest()
+    if digest[0] % 3 == 0:
+        base["telegram_takeaway"] = base["telegram_takeaway"].rstrip(".") + " with a recorded check."
+    return base
 
 
-def warn(msg: str) -> None:
-    print(f"[social-studio][WARN] {msg}", flush=True)
+def is_external_http_url(url: str) -> bool:
+    """Only public http(s) tech sources are allowed (never local/personal paths)."""
+    try:
+        parsed = urllib.parse.urlparse((url or "").strip())
+    except Exception:
+        return False
+    return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
 
 
-def now_date() -> str:
-    from datetime import datetime, timezone
-    return datetime.now(timezone.utc).astimezone().strftime("%Y-%m-%d")
+def read_feed_signals(feeds: list[str], timeout: int = 12) -> list[dict[str, str]]:
+    """Read public external tech RSS/Atom feeds/docs only."""
+    signals: list[dict[str, str]] = []
+    for url in feeds[:10]:
+        if not is_external_http_url(url):
+            warn(f"Skipping non-external feed source: {url!r}")
+            continue
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (life-agent)"})
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read()
+            root = ET.fromstring(raw)
+            # _feed_entries is defined later; expose it via __getattr__ fallback
+            from . import platform_routing as routing
+            items = root.findall(".//item")
+            if items:
+                entries = items
+            else:
+                ATOM_NS = "{http://www.w3.org/2005/Atom}"
+                entries = root.findall(f".//{ATOM_NS}entry") or root.findall(".//entry")
+            for item in entries[:5]:
+                title = item.findtext("title") or item.findtext(f"{ATOM_NS}title") or ""
+                link = ""
+                # Try to find the first link element with an href attribute
+                for ns in (ATOM_NS, ""):
+                    for node in root.findall(f".//{ns}link") if ns else root.findall("link"):
+                        href = (node.get("href") or "").strip()
+                        if href:
+                            link = href
+                            break
+                    if link:
+                        break
+                if title:
+                    signals.append({"kind": "feed", "text": title, "url": link})
+        except Exception as e:
+            warn(f"Feed unavailable {url}: {e}")
+    return signals
 
 
 def load_config() -> dict:
@@ -87,231 +180,6 @@ def load_config() -> dict:
     except Exception as e:
         warn(f"Could not read {path}: {e}")
         return {}
-
-
-def clean(s: str, limit: int = 300) -> str:
-    s = re.sub(r"<[^>]+>", " ", s or "")
-    s = re.sub(r"\s+", " ", s).strip()
-    return s[:limit]
-
-
-def is_external_http_url(url: str) -> bool:
-    """Only public http(s) tech sources are allowed (never local/personal paths)."""
-    try:
-        parsed = urllib.parse.urlparse((url or "").strip())
-    except Exception:
-        return False
-    return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
-
-
-ATOM_NS = "{http://www.w3.org/2005/Atom}"
-
-
-def _feed_entries(root: ET.Element) -> list[ET.Element]:
-    """Return RSS <item> or Atom <entry> elements (release feeds are usually Atom)."""
-    items = root.findall(".//item")
-    if items:
-        return items
-    entries = root.findall(f".//{ATOM_NS}entry") or root.findall(".//entry")
-    return entries
-
-
-def _entry_title(entry: ET.Element) -> str:
-    return clean(entry.findtext("title") or entry.findtext(f"{ATOM_NS}title") or "", 180)
-
-
-def _entry_link(entry: ET.Element) -> str:
-    link = (entry.findtext("link") or "").strip()
-    if link:
-        return link
-    for node in entry.findall(f"{ATOM_NS}link") or entry.findall("link"):
-        href = (node.get("href") or "").strip()
-        if href:
-            return href
-    return ""
-
-
-def read_feed_signals(feeds: list[str], timeout: int = 12) -> list[dict[str, str]]:
-    """Read public external tech RSS/Atom feeds/docs only."""
-    signals: list[dict[str, str]] = []
-    for url in feeds[:10]:
-        if not is_external_http_url(url):
-            warn(f"Skipping non-external feed source: {url!r}")
-            continue
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (life-agent)"})
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                raw = resp.read()
-            root = ET.fromstring(raw)
-            for item in _feed_entries(root)[:5]:
-                title = _entry_title(item)
-                link = _entry_link(item)
-                if title:
-                    signals.append({"kind": "feed", "text": title, "url": link})
-        except Exception as e:
-            warn(f"Feed unavailable {url}: {e}")
-    return signals
-
-
-def pick_topic(signals: list[dict[str, str]], keywords: list[str]) -> dict[str, str]:
-    """Pick a grounded external signal that overlaps niche keywords."""
-    kw = [k.lower() for k in keywords]
-    for s in signals:
-        text = (s.get("text") or "").lower()
-        if any(k in text for k in kw):
-            return s
-    return signals[0] if signals else {"kind": "feed", "text": "small shipped step", "url": ""}
-
-
-TRACK_DOMAINS = {
-    "ai-ml-data": {
-        "domain": "AI/ML evaluation",
-        "constraint": "eval coverage and regression checks",
-        "takeaway": "Write a small eval set first and check the failure mode before changing the prompt or model.",
-        "telegram_takeaway": "Pin a small eval set and check regression before swapping models.",
-        "x_insight": "Pin a small eval set before swapping models",
-        "threads_insight": "the constraint is eval coverage - test one regression slice first",
-        "short_takeaway": "One eval slice, one measurable check.",
-        "emoji": "\U0001f4e1",
-        "hashtags": "#AIEngineering #SystemsEngineering #Automation",
-    },
-    "fullstack-web": {
-        "domain": "full-stack web delivery",
-        "constraint": "build/render paths and dependency churn",
-        "takeaway": "Ship the smallest routed change behind one build-and-smoke check rather than bundling refactors.",
-        "telegram_takeaway": "Verify the build and one user path before widening the change.",
-        "x_insight": "Smoke the build and one user path before shipping more",
-        "threads_insight": "the constraint is the render path - verify one routed flow end to end",
-        "short_takeaway": "Build check, then one real user path.",
-        "emoji": "\u2699\ufe0f",
-        "hashtags": "#SystemsEngineering #Automation #AIEngineering",
-    },
-    "python-automation": {
-        "domain": "Python automation",
-        "constraint": "idempotency keys and partial-failure retries",
-        "takeaway": "Key every step by stable state, then test a replay after a partial failure before adding more triggers.",
-        "telegram_takeaway": "Use a stable state key and test replay after a partial failure.",
-        "x_insight": "Stable state keys beat clever retries in automation",
-        "threads_insight": "the constraint is replay safety - verify dedupe before adding triggers",
-        "short_takeaway": "Idempotency first, then scale the trigger.",
-        "emoji": "\U0001f4e1",
-        "hashtags": "#Automation #SystemsEngineering #AIEngineering",
-    },
-    "qa-testing": {
-        "domain": "QA and reliability engineering",
-        "constraint": "reproducible failure cases and clean expected-vs-actual",
-        "takeaway": "Reduce the report to a minimal repro with expected vs actual so a fix can be verified without guesswork.",
-        "telegram_takeaway": "Shrink the repro to one deterministic case with expected vs actual.",
-        "x_insight": "A minimal reproducible case is worth ten vague bug reports",
-        "threads_insight": "the constraint is reproducibility - capture expected vs actual first",
-        "short_takeaway": "Reproduce cleanly, then fix.",
-        "emoji": "\U0001f512",
-        "hashtags": "#SystemsEngineering #Automation #AIEngineering",
-    },
-    "video-editing": {
-        "domain": "short-form production pipelines",
-        "constraint": "caption timing and predictable export settings",
-        "takeaway": "Lock one export preset and check caption timing on a 30-second cut before scaling output volume.",
-        "telegram_takeaway": "Lock the export preset and check caption timing on one short cut.",
-        "x_insight": "Lock the export preset before scaling short-form output",
-        "threads_insight": "the constraint is repeatable export settings - test one cut first",
-        "short_takeaway": "One preset, one checked cut.",
-        "emoji": "\u2699\ufe0f",
-        "hashtags": "#Automation #SystemsEngineering #AIEngineering",
-    },
-}
-
-
-def domain_angle(track: str, topic: str) -> dict[str, str]:
-    """Deterministic, domain-authentic engineering angle for a track + topic."""
-    import hashlib
-    key = (track or "general").strip().lower()
-    base = dict(TRACK_DOMAINS.get(key) or TRACK_DOMAINS["fullstack-web"])
-    # Small deterministic rotation so repeated topics in one track vary honestly.
-    digest = hashlib.sha256(f"{key}|{topic}".encode("utf-8")).digest()
-    if digest[0] % 3 == 0:
-        base["telegram_takeaway"] = base["telegram_takeaway"].rstrip(".") + " with a recorded check."
-    return base
-
-
-def draft_from_signal(signal: dict[str, str], track: str, tone: str, ref: str) -> dict[str, str]:
-    topic = clean(signal.get("text") or "small shipped step", 180)
-    link = ref or (signal.get("url") or "")
-    angle = domain_angle(track, topic)
-    link_line = f"\nReference: {link}" if link else ""
-    inline_link = f" {link}" if link else ""
-    linkedin_pillars = routing.platform_emphasis("linkedin")
-    video_pillars = routing.platform_emphasis("tiktok")
-    visual_pillars = routing.platform_emphasis("instagram")
-
-    # Telegram (@as_hakimo): concise, builder-first technical takeaway + proof/link,
-    # at most 1 restrained emoji from the approved set.
-    tg = (
-        f"{angle['emoji']} {topic}\n"
-        f"Builder takeaway: {angle['telegram_takeaway']}\n"
-        f"Proof / source: {link or 'tracked build note'}"
-    )
-
-    # LinkedIn: hook -> engineering context/constraint -> concrete takeaway + hashtags.
-    li = (
-        f"{topic}: what changes when you look at the engineering constraint instead of the headline.\n\n"
-        f"In {angle['domain']} work, the hard part is rarely the feature itself - it is keeping "
-        f"{angle['constraint']} predictable as the system grows. I treat {topic} as a signal to "
-        f"check one narrow slice of that problem before widening scope, with a lens on "
-        f"{linkedin_pillars}.\n\n"
-        f"Concrete takeaway: {angle['takeaway']} That gives a reviewable artifact instead of a "
-        f"claim, and makes the next failure easier to reproduce. What would you verify first in "
-        f"your own stack?{link_line}\n"
-        f"{angle['hashtags']}"
-    )
-
-    x_line = f"{topic}: {angle['x_insight']}"
-    threads_line = f"{topic} - {angle['threads_insight']}"
-    x = (x_line[: 255 - len(inline_link)] if len(x_line) + len(inline_link) >= 260 else x_line) + inline_link
-    threads = (threads_line[: 255 - len(inline_link)] if len(threads_line) + len(inline_link) >= 260 else threads_line) + inline_link
-    ig = (
-        f"{topic}\n{angle['short_takeaway']} Carousel snapshot + accessible breakdown "
-        f"({visual_pillars}).{inline_link} #buildinpublic"
-    )
-    facebook = (
-        f"{topic}\n{angle['short_takeaway']} Community tech breakdown with a visual snapshot."
-        f"{inline_link} #buildinpublic"
-    )
-    tiktok = (
-        f"Skill journey: {topic}\n{angle['short_takeaway']} How I built this capability - "
-        f"quick explainer ({video_pillars}).{inline_link} #buildinpublic"
-    )
-    shorts_hook = f"{topic}: the practical takeaway from building this capability."
-    shorts_outline = (
-        f"0-2s hook: {topic} | 2-20s: 3 concrete takeaways grounded in this public tech update "
-        f"| 20-30s: one next step and follow CTA."
-    )
-    long_hook = f"{topic} - a practical {track} explainer from the skill journey."
-    long_outline = (
-        f"1) Context: {topic}\n"
-        f"2) How this capability was built for {track} work\n"
-        f"3) Practical walkthrough and example\n"
-        f"4) Next step + CTA"
-    )
-
-    def _safe(target: str, value: str) -> str:
-        profile = routing.platform_format_channel(target, "buffer_draft")
-        return format_for_channel(safety.sanitize_post_text(value, reject_code=True), profile)
-
-    return {
-        "LinkedIn Draft": _safe("linkedin", li),
-        "X Draft": _safe("x", x),
-        "Threads Draft": _safe("threads", threads),
-        "IG_TikTok Caption": _safe("tiktok", ig),
-        "TikTok Caption": _safe("tiktok", tiktok),
-        "Instagram Caption": _safe("instagram", ig),
-        "Facebook Caption": _safe("facebook", facebook),
-        "Telegram Text": _safe("telegram_ai_post", tg),
-        "YouTube Shorts Hook": _safe("youtube_shorts", shorts_hook),
-        "YouTube Shorts Outline": _safe("youtube_shorts", shorts_outline),
-        "YouTube Long-Form Hook": _safe("youtube_long", long_hook),
-        "YouTube Long-Form Outline": _safe("youtube_long", long_outline),
-    }
 
 
 def main() -> int:
@@ -407,5 +275,267 @@ def main() -> int:
     return 0
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
+def read_feed_signals(feeds: list[str], timeout: int = 12) -> list[dict[str, str]]:
+    """Read public external tech RSS/Atom feeds/docs only."""
+    signals: list[dict[str, str]] = []
+    for url in feeds[:10]:
+        if not is_external_http_url(url):
+            warn(f"Skipping non-external feed source: {url!r}")
+            continue
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (life-agent)"})
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read()
+            root = ET.fromstring(raw)
+            items = root.findall(".//item")
+            if items:
+                entries = items
+            else:
+                ATOM_NS = "{http://www.w3.org/2005/Atom}"
+                entries = root.findall(f".//{ATOM_NS}entry") or root.findall(".//entry")
+            for item in entries[:5]:
+                title = item.findtext("title") or item.findtext(f"{ATOM_NS}title") or ""
+                link = ""
+                # Try to find the first link element with an href attribute
+                for ns in (ATOM_NS, ""):
+                    for node in root.findall(f".//{ns}link") if ns else root.findall("link"):
+                        href = (node.get("href") or "").strip()
+                        if href:
+                            link = href
+                            break
+                    if link:
+                        break
+                if title:
+                    signals.append({"kind": "feed", "text": title, "url": link})
+        except Exception as e:
+            warn(f"Feed unavailable {url}: {e}")
+    return signals
+
+
+def pick_topic(signals: list[dict[str, str]], keywords: list[str]) -> dict[str, str]:
+    """Pick a grounded external signal that overlaps niche keywords."""
+    kw = [k.lower() for k in keywords]
+    for s in signals:
+        text = (s.get("text") or "").lower()
+        if any(k in text for k in kw):
+            return s
+    return signals[0] if signals else {"kind": "feed", "text": "small shipped step", "url": ""}
+
+
+def now_date() -> str:
+    from datetime import datetime, timezone
+    return datetime.now(timezone.utc).astimezone().strftime("%Y-%m-%d")
+
+
+def log(msg: str) -> None:
+    print(f"[social-studio] {msg}", flush=True)
+
+
+def __getattr__(name: str):
+    """Expose the canonical platform routing matrix on this module too."""
+    return getattr(routing, name)
+
+
+SIGNAL_KIND_ENGINEERING = routing.SIGNAL_KIND_ENGINEERING
+SIGNAL_KIND_INCOME_GIGS = routing.SIGNAL_KIND_INCOME_GIGS
+SIGNAL_KIND_MONETIZATION = routing.SIGNAL_KIND_MONETIZATION
+
+
+_MONETIZATION_HASHTAGS = {
+    "threads": "#freelance #remote #buildinpublic",
+    "x": "#gig #freelance #earn",
+    "telegram_ai_post": "#gig #freelance #buildinpublic",
+    "facebook": "#smallbusiness #entrepreneur #buildinpublic",
+}
+
+_TECH_CONSULTING_FRAMING = (
+    "Technical consulting opportunity: help clients optimize systems, "
+    "reduce technical debt, or modernize legacy stacks. Focus on measurable "
+    "outcomes and productized services rather than generic promises."
+)
+
+_FREELANCE_REMOTE_FRAMING = (
+    "Freelance/remote work idea: share a practical lesson from your own "
+    "setup—tools, workflow, or a niche that pays. Keep it grounded, no hype."
+)
+
+_PHYSICAL_BUSINESS_FRAMING = (
+    "Grounded physical business/operator idea: a practical service or "
+    "productization example from the trades or local commerce. Neutral, "
+    "no get-rich-quick framing."
+)
+
+
+def _monetization_copy(topic: str, platform: str) -> str:
+    """Return platform-native monetization / income-gigs copy."""
+    hashtags = _MONETIZATION_HASHTAGS.get(platform, "")
+    if platform == "threads":
+        return f"{topic}: {_FREELANCE_REMOTE_FRAMING}\n{hashtags}".strip()
+    if platform == "x":
+        return f"{topic}: {_FREELANCE_REMOTE_FRAMING} {hashtags}".strip()
+    if platform == "telegram_ai_post":
+        return f"{topic}: {_FREELANCE_REMOTE_FRAMING}\nProof / source: tracked build note{hashtags}".strip()
+    if platform == "facebook":
+        return f"{topic}: {_PHYSICAL_BUSINESS_FRAMING}\n{hashtags}".strip()
+    return topic
+
+
+def _classify_signal_kind(signal: dict[str, str]) -> str:
+    """Determine the signal kind from a signal dict."""
+    if not isinstance(signal, dict):
+        return "engineering"
+    kind = signal.get("kind", "engineering")
+    if kind in (SIGNAL_KIND_INCOME_GIGS, SIGNAL_KIND_MONETIZATION):
+        return kind
+    return "engineering"
+
+
+def draft_from_signal(signal: dict[str, str], track: str, tone: str, ref: str) -> dict[str, str]:
+    kind = _classify_signal_kind(signal)
+    topic = clean(signal.get("text") or "small shipped step", 180)
+    link = ref or (signal.get("url") or "")
+
+    def _safe(target: str, value: str) -> str:
+        profile = routing.platform_format_channel(target, "buffer_draft")
+        return format_for_channel(safety.sanitize_post_text(value, reject_code=True), profile)
+
+    if kind in (SIGNAL_KIND_INCOME_GIGS, SIGNAL_KIND_MONETIZATION):
+        # Generate platform-native copy for each target.
+        # LinkedIn: technical consulting / productization framing (never hype).
+        li_topic = (
+            "Technical consulting & system productization opportunity"
+            if kind == SIGNAL_KIND_INCOME_GIGS
+            else "Grounded physical business / operator idea"
+        )
+        li = (
+            f"{li_topic}: {_TECH_CONSULTING_FRAMING}\n\n"
+            f"Frame gig/remote-work signals as engineering consulting or "
+            f"system productization—focus on measurable outcomes, not hype.\n\n"
+            f"Hashtags: #engineering #consulting #productized"
+        )
+
+        # Threads: conversational multi-line with crisp hooks.
+        threads = _monetization_copy(topic, "threads")
+
+        # X: punchy single-idea hook, zero raw markdown.
+        x = _monetization_copy(topic, "x")
+
+        # Telegram: concise builder-first takeaway.
+        tg = (
+            f"{topic}: {_FREELANCE_REMOTE_FRAMING}\n"
+            f"Proof / source: {link or 'tracked build note'}"
+        )
+
+        # Facebook: grounded physical business/operator ideas.
+        facebook = _monetization_copy(topic, "facebook")
+
+        # YouTube Shorts hook/outline still use the generic domain angle.
+        angle = domain_angle(track, topic)
+        link_line = f"\nReference: {link}" if link else ""
+        inline_link = f" {link}" if link else ""
+        video_pillars = routing.platform_emphasis("tiktok")
+        shorts_hook = f"{topic}: the practical takeaway from building this capability."
+        shorts_outline = (
+            f"0-2s hook: {topic} | 2-20s: 3 concrete takeaways grounded in this public tech update "
+            f"| 20-30s: one next step and follow CTA."
+        )
+        long_hook = f"{topic} - a practical {track} explainer from the skill journey."
+        long_outline = (
+            f"1) Context: {topic}\n"
+            f"2) How this capability was built for {track} work\n"
+            f"3) Practical walkthrough and example\n"
+            f"4) Next step + CTA"
+        )
+
+        ig = (
+            f"{topic}\n{angle['short_takeaway']} Carousel snapshot + accessible breakdown "
+            f"({video_pillars}).{inline_link} #buildinpublic"
+        )
+
+        return {
+            "LinkedIn Draft": li,
+            "X Draft": x,
+            "Threads Draft": threads,
+            "IG_TikTok Caption": ig,
+            "TikTok Caption": ig,
+            "Instagram Caption": ig,
+            "Facebook Caption": facebook,
+            "Telegram Text": tg,
+            "YouTube Shorts Hook": _safe("youtube_shorts", shorts_hook),
+            "YouTube Shorts Outline": _safe("youtube_shorts", shorts_outline),
+            "YouTube Long-Form Hook": _safe("youtube_long", long_hook),
+            "YouTube Long-Form Outline": _safe("youtube_long", long_outline),
+        }
+
+    # Generic (engineering) signal path – unchanged behaviour below.
+    angle = domain_angle(track, topic)
+    link_line = f"\nReference: {link}" if link else ""
+    inline_link = f" {link}" if link else ""
+    linkedin_pillars = routing.platform_emphasis("linkedin")
+    video_pillars = routing.platform_emphasis("tiktok")
+    visual_pillars = routing.platform_emphasis("instagram")
+
+    # Telegram (@as_hakimo): concise, builder-first technical takeaway + proof/link,
+    # at most 1 restrained emoji from the approved set.
+    tg = (
+        f"{angle['emoji']} {topic}\n"
+        f"Builder takeaway: {angle['telegram_takeaway']}\n"
+        f"Proof / source: {link or 'tracked build note'}"
+    )
+
+    # LinkedIn: hook -> engineering context/constraint -> concrete takeaway + hashtags.
+    li = (
+        f"{topic}: what changes when you look at the engineering constraint instead of the headline.\n\n"
+        f"In {angle['domain']} work, the hard part is rarely the feature itself - it is keeping "
+        f"{angle['constraint']} predictable as the system grows. I treat {topic} as a signal to "
+        f"check one narrow slice of that problem before widening scope, with a lens on "
+        f"{linkedin_pillars}.\n\n"
+        f"Concrete takeaway: {angle['takeaway']} That gives a reviewable artifact instead of a "
+        f"claim, and makes the next failure easier to reproduce. What would you verify first in "
+        f"your own stack?{link_line}\n"
+        f"{angle['hashtags']}"
+    )
+
+    x_line = f"{topic}: {angle['x_insight']}"
+    threads_line = f"{topic} - {angle['threads_insight']}"
+    x = (x_line[: 255 - len(inline_link)] if len(x_line) + len(inline_link) >= 260 else x_line) + inline_link
+    threads = (threads_line[: 255 - len(inline_link)] if len(threads_line) + len(inline_link) >= 260 else threads_line) + inline_link
+    ig = (
+        f"{topic}\n{angle['short_takeaway']} Carousel snapshot + accessible breakdown "
+        f"({visual_pillars}).{inline_link} #buildinpublic"
+    )
+    facebook = (
+        f"{topic}\n{angle['short_takeaway']} Community tech breakdown with a visual snapshot."
+        f"{inline_link} #buildinpublic"
+    )
+    tiktok = (
+        f"Skill journey: {topic}\n{angle['short_takeaway']} How I built this capability - "
+        f"quick explainer ({video_pillars}).{inline_link} #buildinpublic"
+    )
+    shorts_hook = f"{topic}: the practical takeaway from building this capability."
+    shorts_outline = (
+        f"0-2s hook: {topic} | 2-20s: 3 concrete takeaways grounded in this public tech update "
+        f"| 20-30s: one next step and follow CTA."
+    )
+    long_hook = f"{topic} - a practical {track} explainer from the skill journey."
+    long_outline = (
+        f"1) Context: {topic}\n"
+        f"2) How this capability was built for {track} work\n"
+        f"3) Practical walkthrough and example\n"
+        f"4) Next step + CTA"
+    )
+
+    return {
+        "LinkedIn Draft": _safe("linkedin", li),
+        "X Draft": _safe("x", x),
+        "Threads Draft": _safe("threads", threads),
+        "IG_TikTok Caption": _safe("tiktok", ig),
+        "TikTok Caption": _safe("tiktok", tiktok),
+        "Instagram Caption": _safe("instagram", ig),
+        "Facebook Caption": _safe("facebook", facebook),
+        "Telegram Text": _safe("telegram_ai_post", tg),
+        "YouTube Shorts Hook": _safe("youtube_shorts", shorts_hook),
+        "YouTube Shorts Outline": _safe("youtube_shorts", shorts_outline),
+        "YouTube Long-Form Hook": _safe("youtube_long", long_hook),
+        "YouTube Long-Form Outline": _safe("youtube_long", long_outline),
+    }

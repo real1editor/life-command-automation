@@ -28,6 +28,28 @@ LANE_LABELS = {
     LANE_SOCIAL_HQ_MANUAL: "Social HQ manual copy-paste lane",
 }
 
+# ---------------------------------------------------------------------------
+# Signal kinds and their default platform lanes
+# ---------------------------------------------------------------------------
+SIGNAL_KIND_ENGINEERING = "engineering"
+SIGNAL_KIND_INCOME_GIGS = "income_gigs"
+SIGNAL_KIND_MONETIZATION = "monetization"
+
+SIGNAL_KINDS = {
+    SIGNAL_KIND_ENGINEERING,
+    SIGNAL_KIND_INCOME_GIGS,
+    SIGNAL_KIND_MONETIZATION,
+}
+
+# Default platform targets per signal kind (ordered by relevance).
+# - income_gigs/monetization: primarily threads, x, telegram_ai_post, facebook
+# - engineering: primarily linkedin, threads, x (core engineering feed)
+SIGNAL_KIND_DEFAULT_PLATFORMS = {
+    SIGNAL_KIND_ENGINEERING: ("linkedin", "threads", "x"),
+    SIGNAL_KIND_INCOME_GIGS: ("threads", "x", "telegram_ai_post", "facebook"),
+    SIGNAL_KIND_MONETIZATION: ("threads", "x", "telegram_ai_post", "facebook"),
+}
+
 LANE_ALIASES = {
     "buffer": LANE_BUFFER,
     "buffer_auto": LANE_BUFFER,
@@ -90,7 +112,10 @@ PLATFORM_ROUTING = {
         "positioning": INSA_POSITIONING,
         "notes": (
             "Keep INSA positioned as Software Development & Emerging Technologies "
-            "graduation, not an active cybersecurity role."
+            "graduation, not an active cybersecurity role. "
+            "When a signal is about monetization/gigs/business, frame it strictly "
+            "around technical consulting, system productization, or engineering economics—"
+            "never hype."
         ),
     },
     "threads": {
@@ -247,8 +272,8 @@ PLATFORM_ROUTING = {
         "queue_fields": ["Facebook Caption"],
         "pillars": list(_VISUAL_COMMUNITY_PILLARS),
         "skill_pillars": list(_VISUAL_COMMUNITY_PILLARS),
-        "topic_emphasis": "visual carousels/snapshots and accessible community tech breakdowns",
-        "skill_emphasis": "visual carousels/snapshots and accessible community tech breakdowns",
+        "topic_emphasis": "visual carousels/snapshots and accessible community tech breakdowns; grounded physical business/operator ideas",
+        "skill_emphasis": "visual carousels/snapshots and accessible community tech breakdowns; grounded physical business/operator ideas",
     },
 }
 
@@ -422,6 +447,26 @@ def platform_format_channel(platform: object, default: str = "buffer_draft") -> 
 
 def all_platforms() -> tuple[str, ...]:
     return PLATFORM_ORDER
+
+
+def route_signal_by_kind(signal_kind: str) -> tuple[str, ...]:
+    """Return the default platform targets for a given signal kind."""
+    return SIGNAL_KIND_DEFAULT_PLATFORMS.get(
+        signal_kind, ("linkedin", "threads", "x")
+    )
+
+
+def is_income_gigs_signal(signal: object) -> bool:
+    """Check if a signal dict carries an income_gigs or monetization kind."""
+    return bool(signal and isinstance(signal, dict)) and signal.get("kind") in {
+        SIGNAL_KIND_INCOME_GIGS,
+        SIGNAL_KIND_MONETIZATION,
+    }
+
+
+def is_engineering_signal(signal: object) -> bool:
+    """Check if a signal dict carries an engineering kind."""
+    return bool(signal and isinstance(signal, dict)) and signal.get("kind") == SIGNAL_KIND_ENGINEERING
 
 
 # ---------------------------------------------------------------------------

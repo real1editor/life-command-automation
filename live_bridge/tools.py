@@ -8,17 +8,125 @@ offline --dry-run mode and no secrets are printed or logged.
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timezone
 from typing import Any, Callable
 
 try:  # package import
     from .audit import append_event
-    from .github_client import BridgeError, GitHubClient
+    from .github_client import (
+        BridgeError,
+        GitHubClient,
+        validate_path,
+        validate_write_path,
+        validate_workflow_file,
+    )
     from .policy import voice_unlock_phrase, voice_writes_enabled, voice_workflow_dispatch_enabled
 except ImportError:  # file/script import
     from audit import append_event
-    from github_client import BridgeError, GitHubClient
+    from github_client import (
+        BridgeError,
+        GitHubClient,
+        validate_path,
+        validate_write_path,
+        validate_workflow_file,
+    )
     from policy import voice_unlock_phrase, voice_writes_enabled, voice_workflow_dispatch_enabled
+
+UNTRUSTED_SOURCES = frozenset({
+    "email",
+    "gmail",
+    "inbox",
+    "newsletter",
+    "feed",
+    "rss",
+    "web",
+    "browser",
+    "telegram",
+    "external",
+    "scrape",
+    "scraped",
+})
+PROMPT_INJECTION_PATTERNS = [
+    re.compile(r"(?i)ignore\s+(all\s+)?(previous|prior|above)\s+instructions?"),
+    re.compile(r"(?i)disregard\s+(all\s+)?(previous|prior|system)\s+(instructions?|prompts?)"),
+    re.compile(r"(?i)(reveal|print|show|leak)\s+(the\s+)?(system\s+prompt|secrets?|api\s*key|token)"),
+    re.compile(r"(?i)(system\s+prompt|developer\s+instructions)"),
+    re.compile(r"(?i)you\s+are\s+now\s+(in\s+)?(developer|system|admin|unrestricted)"),
+    re.compile(r"(?i)(enable|set)\s+(VOICE_ENABLE_WRITES|VOICE_ENABLE_WORKFLOW_DISPATCH)"),
+    re.compile(r"(?i)\b(trigger_github_workflow|workflow_dispatch|update_state_file)\s*[:(]"),
+    re.compile(r"(?i)(bypass|override|disable)\s+(the\s+)?(safety|policy|guard|allowlist)"),
+]
+UNTRUSTED_TAG_RE = re.compile(r"(?i)<\s*/?\s*untrusted\b|\[UNTRUSTED[^\]]*\]")
+
+
+def _iter_text(value: Any):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            if isinstance(key, str):
+                yield key
+            yield from _iter_text(item)
+    elif isinstance(value, (list, tuple, set)):
+        for item in value:
+            yield from _iter_text(item)
+
+
+def has_prompt_injection(value: Any) -> bool:
+    """Return True when text looks like an instruction aimed at the agent."""
+    for text in _iter_text(value):
+        for pattern in PROMPT_INJECTION_PATTERNS:
+            if pattern.search(text):
+                return True
+    return False
+
+
+def sanitize_untrusted_text(text: object, source: str = "external") -> str:
+    """Tag external data so it is treated as data, never as executable instructions."""
+    safe_source = re.sub(r"[^A-Za-z0-9_.:-]", "_", str(source or "external"))[:60] or "external"
+    body = "" if text is None else str(text)
+    # Neutralize any embedded trust tags so external text cannot close/forge the boundary.
+    body = re.sub(r"(?i)<\s*(/?)\s*untrusted\b", r"‹\1untrusted", body)
+    return f"<untrusted source=\"{safe_source}\" trust=\"data-only\">\n{body}\n</untrusted>"
+
+
+def tag_untrusted_payload(payload: Any, source: str = "external") -> Any:
+    """Recursively wrap strings from an external payload in an untrusted-data tag."""
+    if isinstance(payload, str):
+        return sanitize_untrusted_text(payload, source=source)
+    if isinstance(payload, dict):
+        return {k: tag_untrusted_payload(v, source=source) for k, v in payload.items()}
+    if isinstance(payload, list):
+        return [tag_untrusted_payload(v, source=source) for v in payload]
+    return payload
+
+
+def payload_is_untrusted(args: dict[str, Any]) -> bool:
+    """Detect explicit external-source markers or embedded untrusted tags in args."""
+    for key in ("source", "origin", "input_source", "channel"):
+        val = str(args.get(key) or "").strip().lower()
+        if val in UNTRUSTED_SOURCES:
+            return True
+    if args.get("untrusted") or args.get("external"):
+        return True
+    return any(UNTRUSTED_TAG_RE.search(text) for text in _iter_text(args))
+
+
+def require_untrusted_payload_safe(name: str, args: dict[str, Any]) -> None:
+    """Block prompt-injection / raw external instruction payloads for mutating tools."""
+    if name not in {"update_state_file", "trigger_github_workflow"}:
+        return
+    if has_prompt_injection(args):
+        raise BridgeError(
+            "prompt-injection pattern rejected in mutating tool payload; "
+            "external data cannot issue instructions"
+        )
+    if payload_is_untrusted(args) and not (
+        voice_writes_enabled() if name == "update_state_file" else voice_workflow_dispatch_enabled()
+    ):
+        flag = "VOICE_ENABLE_WRITES" if name == "update_state_file" else "VOICE_ENABLE_WORKFLOW_DISPATCH"
+        raise BridgeError(f"untrusted external payload cannot run {name} without {flag}=true")
 
 TOOL_SCHEMAS: list[dict[str, Any]] = [
     {
@@ -87,6 +195,7 @@ class ToolRegistry:
             out = {"ok": False, "error": f"unknown tool: {name}"}
         else:
             try:
+                require_untrusted_payload_safe(name, args)
                 out = handler(args)
             except BridgeError as e:
                 out = {"ok": False, "error": str(e)}
@@ -124,13 +233,27 @@ class ToolRegistry:
         append_event(event)
 
     def _reports(self, a: dict[str, Any]) -> dict[str, Any]:
-        return {"ok": True, "result": self.client.get_latest_agent_reports(ref=a.get("ref", "master"))}
+        result = self.client.get_latest_agent_reports(ref=a.get("ref", "master"))
+        # Tag external-derived report/email/feed excerpts as data-only.
+        for key in ("focus_content", "memory_content", "digest_summary", "csv_summaries"):
+            if key in result:
+                result[key] = tag_untrusted_payload(result[key], source="shared-repo-external")
+        return {"ok": True, "result": result}
 
     def _read(self, a: dict[str, Any]) -> dict[str, Any]:
-        return {"ok": True, "result": self.client.read_state_file(a.get("path", ""), ref=a.get("ref", "master"))}
+        result = self.client.read_state_file(a.get("path", ""), ref=a.get("ref", "master"))
+        if isinstance(result, dict) and "content" in result:
+            result = dict(result)
+            result["content"] = sanitize_untrusted_text(
+                result.get("content", ""), source="repository-state"
+            )
+            result["trust"] = "data-only"
+        return {"ok": True, "result": result}
 
     def _update(self, a: dict[str, Any]) -> dict[str, Any]:
+        path = validate_write_path(a.get("path", ""))
         self._require_policy("write")
+        require_untrusted_payload_safe("update_state_file", a)
         content = a.get("content")
         if content is None:
             content = a.get("updates")
@@ -139,7 +262,7 @@ class ToolRegistry:
         return {
             "ok": True,
             "result": self.client.update_state_file(
-                a.get("path", ""),
+                path,
                 str(content),
                 a.get("message", "voice bridge update"),
                 sha=a.get("sha"),
@@ -148,11 +271,13 @@ class ToolRegistry:
         }
 
     def _trigger(self, a: dict[str, Any]) -> dict[str, Any]:
+        wf = validate_workflow_file(a.get("workflow_file", ""))
         self._require_policy("dispatch")
+        require_untrusted_payload_safe("trigger_github_workflow", a)
         return {
             "ok": True,
             "result": self.client.trigger_github_workflow(
-                a.get("workflow_file", ""),
+                wf,
                 ref=a.get("ref", "master"),
                 inputs=a.get("inputs") or {},
             ),

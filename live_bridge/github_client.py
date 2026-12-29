@@ -2,7 +2,8 @@
 """GitHub REST wrapper for the Gemini Live bridge.
 
 Uses GITHUB_PAT or GITHUB_TOKEN from environment; never logs token values.
-All state paths are strictly allowlisted to reports/, data/, memory/.
+All state paths are strictly allowlisted to reports/, data/, memory/, and PLAN.md.
+Secret files, workflows, scripts, bridge code, and path traversal are blocked.
 """
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ import json
 import os
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -26,7 +28,23 @@ API = "https://api.github.com"
 DEFAULT_REPO = "real1editor/life-command-automation"
 ALLOWED_PREFIXES = ("reports/", "data/", "memory/")
 ALLOWED_DIRS = ("reports", "data", "memory")
+ALLOWED_EXACT_PATHS = {"PLAN.md"}
 ALLOWED_EXTS = {".md", ".csv", ".json", ".txt"}
+FORBIDDEN_PREFIXES = (
+    ".env",
+    ".github/",
+    ".git/",
+    ".opencode/",
+    "scripts/",
+    "live_bridge/",
+    "webhook/",
+    "profiles/",
+)
+SECRET_NAME_RE = re.compile(
+    r"(^\.env|secret|credential|password|passwd|private[_-]?key|id_rsa|id_ed25519|"
+    r"token|\.npmrc$|\.pypirc$|\.netrc$)",
+    re.IGNORECASE,
+)
 
 
 class BridgeError(RuntimeError):
@@ -46,17 +64,56 @@ def token() -> str:
 
 
 def validate_path(path: str) -> str:
-    p = (path or "").strip().lstrip("/")
-    if not p:
+    """Validate a read/write path against the strict repository allowlist."""
+    raw = str(path or "").strip()
+    if not raw:
         raise BridgeError("path is empty")
-    norm = p.replace("\\", "/")
-    if any(part in {"..", ".", ""} for part in norm.split("/")):
+    if "\x00" in raw:
         raise BridgeError(f"path not allowed: {path}")
-    if not norm.startswith(ALLOWED_PREFIXES):
+    if raw.startswith(("/", "\\")):
+        raise BridgeError(f"absolute path not allowed: {path}")
+    norm = raw.replace("\\", "/")
+    decoded = urllib.parse.unquote(norm)
+    for candidate in (norm, decoded):
+        parts = candidate.split("/")
+        if any(part in {"..", ".", ""} for part in parts):
+            raise BridgeError(f"path traversal/empty segment not allowed: {path}")
+
+    low = norm.lower()
+    parts_lower = [part.lower() for part in norm.split("/")]
+    if low.startswith(FORBIDDEN_PREFIXES) or any(
+        low.startswith(f"/{prefix}") for prefix in FORBIDDEN_PREFIXES
+    ):
+        raise BridgeError(f"path blocked by security boundary: {path}")
+    # Explicitly deny secret/credential-like files anywhere in the repo path.
+    if any(SECRET_NAME_RE.search(part) for part in parts_lower):
+        raise BridgeError(f"secret/credential path blocked: {path}")
+    if any(part.startswith(".env") for part in parts_lower):
+        raise BridgeError(f"secret file blocked: {path}")
+
+    is_exact_plan = norm in ALLOWED_EXACT_PATHS
+    if not is_exact_plan and not norm.startswith(ALLOWED_PREFIXES):
         raise BridgeError(f"path outside allowlist: {path}")
     if Path(norm).suffix.lower() not in ALLOWED_EXTS:
         raise BridgeError(f"file type not allowed: {path}")
     return norm
+
+
+def validate_write_path(path: str) -> str:
+    """Writes share the strict path allowlist and secret-file guards."""
+    return validate_path(path)
+
+
+def validate_workflow_file(workflow_file: str) -> str:
+    """Validate workflow_dispatch target: filename only, no paths/env/workflows."""
+    wf = str(workflow_file or "").strip()
+    if not wf or "/" in wf or "\\" in wf or ".." in wf or wf.startswith("."):
+        raise BridgeError(f"invalid workflow file: {workflow_file}")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\.ya?ml", wf):
+        raise BridgeError(f"invalid workflow file: {workflow_file}")
+    if wf not in allowed_workflows():
+        raise BridgeError(f"workflow not in voice allowlist: {wf}")
+    return wf
 
 
 class GitHubClient:
@@ -121,7 +178,7 @@ class GitHubClient:
 
     def update_state_file(self, path: str, content_or_patch: str, message: str, sha: str | None = None, ref: str = "master") -> dict:
         """Update a file via GitHub contents API with explicit SHA conflict check."""
-        path = validate_path(path)
+        path = validate_write_path(path)
         if not (message or "").strip():
             raise BridgeError("commit message is required")
         if self.dry_run:
@@ -213,11 +270,9 @@ class GitHubClient:
         }
 
     def trigger_github_workflow(self, workflow_file: str, ref: str = "master", inputs: dict | None = None) -> dict:
-        wf = (workflow_file or "").strip()
-        if not re.fullmatch(r"[A-Za-z0-9._-]+\.ya?ml", wf):
-            raise BridgeError(f"invalid workflow file: {workflow_file}")
-        if wf not in allowed_workflows():
-            raise BridgeError(f"workflow not in voice allowlist: {wf}")
+        wf = validate_workflow_file(workflow_file)
+        if inputs is not None and not isinstance(inputs, dict):
+            raise BridgeError("workflow inputs must be an object")
         payload = {"ref": ref or "master", "inputs": inputs or {}}
         if self.dry_run:
             return {"ok": True, "dry_run": True, "workflow_file": wf, "payload": payload}

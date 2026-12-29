@@ -3,6 +3,9 @@
   "model": "google/gemma-4-31b-it",
   "small_model": "google/gemma-4-31b-it",
   "default_agent": "life-commander",
+  "instructions": [
+    ".opencode/PLAN_TEMPLATE.md"
+  ],
   "permission": {
     "edit": "allow",
     "bash": "allow",

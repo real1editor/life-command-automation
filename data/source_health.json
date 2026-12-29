@@ -1,8 +1,8 @@
 {
-  "updated_at": "2026-12-28T23:55:46.450537+00:00",
+  "updated_at": "2026-12-29T00:37:08.825040+00:00",
   "counts": {
-    "ok": 13,
-    "empty": 1,
+    "ok": 14,
+    "empty": 0,
     "auth_err": 0,
     "parse_err": 0
   },
@@ -18,64 +18,64 @@
       "items": 25
     },
     {
-      "id": "tg-tikusjobs",
-      "status": "ok",
-      "items": 12
-    },
-    {
-      "id": "tg-infopluscallcenter",
-      "status": "empty",
-      "items": 0
-    },
-    {
-      "id": "tg-stableonlinejob22",
-      "status": "ok",
-      "items": 14
-    },
-    {
-      "id": "tg-opportunityspotter",
-      "status": "ok",
-      "items": 19
-    },
-    {
-      "id": "tg-ethioo_link",
+      "id": "tg-one_jobs",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-etubersjobs",
-      "status": "ok",
-      "items": 15
-    },
-    {
-      "id": "tg-BeleqetJobsAmaharic",
+      "id": "tg-ethio_job_vacancy1",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-Maroset",
+      "id": "tg-effoyjobs",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-abrenjobs",
+      "id": "tg-arifjobs",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-enatjobs21",
+      "id": "tg-HalalJobsEth",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-jobhealet",
+      "id": "tg-tech_revolution_world",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-RiseRecruits",
+      "id": "tg-ethiourgentjob",
       "status": "ok",
-      "items": 16
+      "items": 20
+    },
+    {
+      "id": "tg-afriworkamharic",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-freelance_ethio",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-josad_software",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-CareerBridgeEthiopiaJobs",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-informationnegari",
+      "status": "ok",
+      "items": 8
     }
   ]
 }

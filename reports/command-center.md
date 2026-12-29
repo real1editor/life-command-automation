@@ -1,12 +1,12 @@
 # Command Center
 
 <!-- COMMAND_CENTER:START -->
-## Daily Command Brief (2026-12-28)
+## Daily Command Brief (2026-12-29)
 
 Use this file as the first read for Gemini Live voice sessions.
 
 ### Focus
-- Latest report: `focus-2026-12-28.md`
+- Latest report: `focus-2026-12-29.md`
 - #1 Priority: Process 4 pending content item(s): generate drafts, QA, then queue/post.
 - Next 5-minute step: Set a 25-minute timer and do only the first tiny step of #1 Priority.
 - Activity status counts: Done=4, Missed=1, Partial=2
@@ -23,7 +23,7 @@ Use this file as the first read for Gemini Live voice sessions.
 - 📢 COOL AI – 10 AI/ML Engineer Vacancies | Remote | Telegram | 7/10 | Drafted
 
 ### Social Queue
-- Status counts: approved=7, draftedinbuffer=20, example=1, posted=7, rewriterequested=4
+- Status counts: approved=7, draftedinbuffer=21, example=1, posted=7, rewriterequested=4
 - Active topics: No recent Done entries logged yet. Use the log to build momentum.; These are the Copilot skills GitHub employees use every day; v16.6.0-canary.28
 
 ### Recent Voice Actions

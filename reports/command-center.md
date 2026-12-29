@@ -30,6 +30,7 @@ Use this file as the first read for Gemini Live voice sessions.
 - 2026-12-18 18:33:17 | get_latest_agent_reports | n/a | ok
 - 2026-12-18 18:54:44 | get_latest_agent_reports | n/a | ok
 - 2026-12-19 10:33:17 | get_latest_agent_reports | n/a | ok
+-  |  | n/a | blocked/failed
 
 ### Suggested Voice Commands
 - "Gemini, read command center and tell me the one thing to do now."

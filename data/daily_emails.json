@@ -1,21 +1,5 @@
 [
   {
-    "id": "60",
-    "from": "\"Windows Central\"",
-    "subject": "🔧 12 Windows fixes finally arrive for the annoying stuff!",
-    "snippet": "Windows Central December 18, 2026 https://r.smartbrief.com/resp/wohlCVzVuvDJamanCignfIBWcNxMwy TODAY'S HEADLINES POPULAR * 12 upcoming Windows 11 features tested: Microsoft is finally fixing the annoying stuff * Windows 11's new Run box is here, if you know the setting that reveals it. * Unlock more",
-    "suggested_action": "",
-    "received_at": "Fri, 18 Dec 2026 16:04:16 -0600 (CST)"
-  },
-  {
-    "id": "61",
-    "from": "Alison Courses",
-    "subject": "Abdrezak, got a little free time? Pick up a new hobby 👀",
-    "snippet": "[FIRSTNAME], got a little free time? Pick up a new hobby 👀 table, td, div, h1, h3, p {, sans-serif; color: #2d3941; line-height: 1.5; font-size: 14pt; } @media only screen and (max-width: 640px) { body { width: auto!important; } table[class=full] { width: 100%!important; clear: both; } table[class=m",
-    "suggested_action": "",
-    "received_at": "Sat, 19 Dec 2026 00:15:45 +0000"
-  },
-  {
     "id": "62",
     "from": "vidIQ",
     "subject": "40% off MAX for your first 6 months",
@@ -342,5 +326,25 @@
     "received_at": "Sun, 27 Dec 2026 09:30:03 +0530",
     "bucket": "INTERVIEW_INVITE",
     "urgent": true
+  },
+  {
+    "id": "259",
+    "from": "Hello DIY",
+    "subject": "Your Weekly Report",
+    "snippet": "[https://www.di4y.org/wp-content/plugins/masterstudy-lms-learning-management-system-pro//addons/email_manager/email_logo.png] 2026-12-01 - 2026-12-31 Your Monthly Report Great job so far! Here is just a quick heads-up on your progress: Learning progress [https://www.di4y.org/wp-content/plugins/maste",
+    "suggested_action": "",
+    "received_at": "Tue, 29 Dec 2026 09:01:00 +0000",
+    "bucket": "LEARNING_GRANT",
+    "urgent": false
+  },
+  {
+    "id": "260",
+    "from": "Team Unstop",
+    "subject": "Up to $579 in AWS rewards for engineering students",
+    "snippet": "AWS Student AI Bootcamp 2026 | Unstop All you need is a verified student profile. Register by 31 Dec. ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ Hi Abdrezak, It's been a while! Here's an op",
+    "suggested_action": "",
+    "received_at": "Tue, 29 Dec 2026 15:45:43 +0530",
+    "bucket": "LEARNING_GRANT",
+    "urgent": false
   }
 ]

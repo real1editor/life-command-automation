@@ -124,9 +124,11 @@ def main() -> int:
     lines.append(f"# Focus Check-in ({today})")
     lines.append("")
     lines.append("## #1 Priority (25 min max)")
+    lines.append("  🎯 Priority")
     lines.append(f"- {primary}")
     lines.append("")
     lines.append("## Tiny backups (max 2)")
+    lines.append("  ⚡")
     lines.append("- If blocked: update `data/activity-log.csv` with what happened (2 minutes).")
     lines.append("- If energy is low: do a 5-minute starter only (open file, write 3 bullets).")
     lines.append("")
@@ -135,7 +137,8 @@ def main() -> int:
         for hint in lessons[:4]:
             lines.append(f"- {hint}")
     else:
-        lines.append("- No lessons learned yet (weekly retro will populate memory/lessons-learned.md)." )
+        lines.append("- No lessons learned yet; retro will populate memory/lessons-learned.md later.")
+    lines.append("  🧠")
     lines.append("")
     lines.append("## Strengths (keep)")
     if done:
@@ -143,6 +146,7 @@ def main() -> int:
             lines.append(f"- {r.get('Area_or_Track','')}: {r.get('Planned_Task','')} -> {r.get('Actual_Outcome','')}")
     else:
         lines.append("- No recent Done entries logged yet. Use the log to build momentum.")
+    lines.append("  ✅")
     lines.append("")
     lines.append("## Weaknesses / drop-offs")
     if missed:
@@ -150,11 +154,13 @@ def main() -> int:
             lines.append(f"- {r.get('Area_or_Track','')}: {r.get('Planned_Task','')} ({r.get('Status (Done/Partial/Dropped/Missed)','')}) - note: {r.get('Energy_or_Focus_Note','')}")
     else:
         lines.append("- No recent misses logged. Keep the scope small.")
+    lines.append("  ⚠️")
     lines.append("")
     lines.append("## Keep / Stop / Do Better")
     lines.append("- Keep: one main task + small shipped proof.")
     lines.append("- Stop: starting multiple tracks at once.")
     lines.append("- Do better: define the next physical step before switching tasks.")
+    lines.append("  🔁")
     lines.append("")
     lines.append("## System status")
     lines.append(
@@ -162,9 +168,11 @@ def main() -> int:
         f"Pending content: {q['pending_content']}"
     )
     lines.append(f"- Recent activity counts: {dict(counts)}")
+    lines.append("  📊")
     lines.append("")
     lines.append("## Next 5-minute step")
     lines.append("- Set a 25-minute timer and do only the first tiny step of #1 Priority.")
+    lines.append("  ⏱")
 
     out = REPORTS / f"focus-{today}.md"
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")

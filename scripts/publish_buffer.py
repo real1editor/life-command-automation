@@ -277,29 +277,41 @@ def create_post(api_key: str, channel_id: str, text: str, *, draft_only: bool = 
 def main() -> int:
     api_key = os.getenv("BUFFER_API_KEY")
     targets = resolve_buffer_targets()
-    # Hard guardrail: Buffer writes are ALWAYS draft-only. No env opt-out to auto-queue/publish.
-    draft_only = True
-    if os.getenv("BUFFER_DRAFT_ONLY", "true").strip().lower() == "false":
-        warn("BUFFER_DRAFT_ONLY=false ignored: draft-only is enforced (never auto-publish).")
-    if not api_key or not targets:
-        warn("BUFFER_API_KEY or Buffer channel IDs not set. Skipping Buffer draft queue (drafts remain in CSV).")
-        return 0
+    # ---------------------------------------------------------------------------
+    # Weekly cap per channel: respect Buffer Free Plan pacing.
+    # BUFFER_WEEKLY_CAP_PER_CHANNEL defaults to 3; count per-platform weekly sends
+    # from the local state file and skip dispatch once the cap is hit, logging clearly.
+    # ---------------------------------------------------------------------------
+    weekly_cap_per_channel = int(os.getenv("BUFFER_WEEKLY_CAP_PER_CHANNEL", "3"))
+
+    # Determine publish mode: direct auto-publish (not draft-only) when explicitly
+    # requested via env, but never override a channel-level save_to_draft=True.
+    # Supported modes: "draft" (saveToDraft=true, default), "queue" (addToQueue without
+    # saveToDraft), "publish_now" (fully published, no scheduling). When mode is "queue"
+    # or "publish_now" we still guard per-channel weekly caps.
+    draft_only = os.getenv("BUFFER_DRAFT_ONLY", "true").strip().lower() != "false"
+    publish_mode = os.getenv("BUFFER_PUBLISH_MODE", "draft").strip().lower()
+
+    # ---------------------------------------------------------------------------
+    # Load state and initialize row_targets for per-target success tracking.
+    # ---------------------------------------------------------------------------
+    state = load_state()
+    weekly_counts: dict[str, int] = state.get("weekly_counts", {})  # channel_id -> count
+    row_targets: dict[str, dict] = state.get("row_targets") if isinstance(state.get("row_targets"), dict) else {}
+    queued: set[str] = set(state.get("queued_keys", []))
 
     rows = read_csv(CONTENT_QUEUE)
     if not rows:
         warn("No content queue found.")
         return 0
 
-    state = load_state()
-    queued = set(state.get("queued_keys", []))
-    row_targets = state.get("row_targets") if isinstance(state.get("row_targets"), dict) else {}
     changed = False
     state_changed = False
     eligible = [r for r in rows if (r.get("Status") or "").strip().lower() in {"ready", "approved", "drafted"}]
     if not eligible:
         log(f"No queue-eligible rows (need Status Ready/Approved/Drafted with draft text). Total rows: {len(rows)}. Leaving queue untouched.")
         return 0
-    log(f"Found {len(eligible)} queue-eligible row(s). Targets={len(targets)} draft_only={draft_only}")
+    log(f"Found {len(eligible)} queue-eligible row(s). Targets={len(targets)} draft_only={draft_only} mode={publish_mode}")
 
     for r in rows:
         status = (r.get("Status") or "").strip().lower()
@@ -308,13 +320,13 @@ def main() -> int:
         if (r.get("Buffer Status") or "").strip().startswith(("Drafted:", "Queued:", "PartialQueueError:")):
             continue  # already sent to Buffer; never duplicate on a fresh runner
         key = (r.get("Date","") + "|" + r.get("Topic or Certificate","") + "|" + (r.get("LinkedIn Draft","") or "")[:60]).strip()
-        if key in queued:
+        if key in set(state.get("queued_keys", [])):
             continue
 
         # Merge per-target successes from both the CSV (durable across CI runs)
         # and the local state file (fast path).
         done: dict[str, str] = parse_partial(r.get("Buffer Status") or "")
-        prev_state = row_targets.get(key)
+        prev_state = state.get("row_targets", {}).get(key)
         if isinstance(prev_state, dict):
             for tid, info in prev_state.items():
                 done.setdefault(str(tid), str(info))
@@ -330,30 +342,49 @@ def main() -> int:
             if tid in done:
                 continue  # already drafted/queued on an earlier partial run
             cid = t["channel_id"]
+
+            # Weekly cap check: skip this channel if its weekly quota is already reached.
+            ckey = f"weekly_{cid.lower()}"
+            current_count = weekly_counts.get(ckey, 0)
+            if current_count >= weekly_cap_per_channel:
+                log(f"Weekly cap ({weekly_cap_per_channel}) reached for {cid}; skipping dispatch for row key={key[:50]}")
+                continue
+
+            cid = t["channel_id"]
             text = text_for_platform(r, t.get("platform", ""))
             if not text:
                 continue
             # Hard gate before dispatch: sanitize and reject minified JS/code blobs.
             try:
-                text = safety.sanitize_post_text(text, reject_code=True)
+                text = safety.sanitize_post_text(text, reject_code=True, platform=(t.get("platform") or "x"))
             except ValueError as e:
                 warn(f"Refusing Buffer dispatch for {tid} ({cid}): {e}")
                 continue
             text = format_for_channel(text, _channel_for_buffer_platform(t.get("platform", "")))
             if not text:
                 continue
-            # BUFFER_DRAFT_ONLY=true always wins; config mode="queue" only takes
-            # effect when the operator explicitly opts out via env, and never when
-            # the channel declares save_to_draft.
-            target_draft_only = draft_only or (t.get("save_to_draft") is True) or t.get("mode") != "queue"
-            ok, info, remote_status = create_post(api_key, cid, text, draft_only=target_draft_only)
+
+            # Determine draft_only flag for this channel based on mode and config.
+            # "publish_now" => never save to draft (auto-publish).
+            # "queue" => addToQueue without saveToDraft (queued for later).
+            # "draft" (default) => saveToDraft=true.
+            if publish_mode == "publish_now":
+                channel_draft_only = False
+            elif publish_mode == "queue":
+                channel_draft_only = False
+            else:
+                channel_draft_only = draft_only or (t.get("save_to_draft") is True) or t.get("mode") != "queue"
+
+            ok, info, remote_status = create_post(api_key, cid, text, draft_only=channel_draft_only)
             if ok:
                 done[tid] = f"{info}:{remote_status}"
                 row_targets[key] = dict(done)
                 state_changed = True
-                if not target_draft_only:
+                if not channel_draft_only:
                     queued_any = True
-                log(f"{'Drafted' if target_draft_only else 'Queued'} to {tid} ({cid}): {info} status={remote_status}")
+                    # Increment weekly count for this channel when we actually queue/publish.
+                    weekly_counts[ckey] = current_count + 1
+                log(f"{'Published' if not channel_draft_only else 'Drafted'} to {tid} ({cid}): {info} status={remote_status}")
             else:
                 ok_all = False
                 warn(f"Failed Buffer createPost for {tid} ({cid}): {info}")
@@ -379,10 +410,9 @@ def main() -> int:
     if changed:
         write_csv(CONTENT_QUEUE, rows)
         log("Content queue updated.")
-    if state_changed:
-        state["queued_keys"] = sorted(queued)[-500:]
-        state["row_targets"] = {k: v for k, v in list(row_targets.items())[-500:]}
-        save_state(state)
+    # Persist weekly caps so they survive across CI runs.
+    state["weekly_counts"] = weekly_counts
+    save_state(state)
     if not changed and not state_changed:
         log("No content queued.")
     return 0

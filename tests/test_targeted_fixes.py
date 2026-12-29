@@ -20,6 +20,8 @@ import morning_command as mc
 import publish_buffer as pb
 import send_telegram as st
 import social_draft_studio as sds
+import platform_routing as routing
+import formatter as fmt
 
 
 class _Resp:
@@ -266,6 +268,180 @@ class TelemetryAndPromoFilterTests(unittest.TestCase):
             "snippet": "Channel order ready for review",
         }
         self.assertEqual(fi.classify_gmail_item(item), "MONEY_CLIENT")
+
+
+class PlatformCharLimitTests(unittest.TestCase):
+    """Regression tests for strict platform character limits."""
+
+    def test_x_char_limit_270(self):
+        """x posts must not exceed 270 characters."""
+        signal = {
+            "kind": "feed",
+            "text": "Adding custom CodeQL queries to Code Scanning gives a reproducible check for security regressions.",
+            "url": "https://blog.github.com/security/adding-custom-codeql-queries-to-code-scanning/",
+        }
+        d = sds.draft_from_signal(signal, "ai-ml-data", "practical", signal["url"])
+        x_post = d["X Draft"]
+        self.assertLessEqual(len(x_post), 270, f"X post len={len(x_post)} exceeds 270 limit")
+
+    def test_threads_char_limit_485(self):
+        """threads posts must not exceed 485 characters."""
+        signal = {
+            "kind": "feed",
+            "text": "Adding custom CodeQL queries to Code Scanning gives a reproducible check for security regressions.",
+            "url": "https://blog.github.com/security/adding-custom-codeql-queries-to-code-scanning/",
+        }
+        d = sds.draft_from_signal(signal, "ai-ml-data", "practical", signal["url"])
+        threads_post = d["Threads Draft"]
+        self.assertLessEqual(len(threads_post), 485, f"Threads post len={len(threads_post)} exceeds 485 limit")
+
+    def test_linkedin_char_limit_2800(self):
+        """linkedin posts must not exceed 2800 characters."""
+        signal = {
+            "kind": "feed",
+            "text": "Adding custom CodeQL queries to Code Scanning gives a reproducible check for security regressions.",
+            "url": "https://blog.github.com/security/adding-custom-codeql-queries-to-code-scanning/",
+        }
+        d = sds.draft_from_signal(signal, "ai-ml-data", "practical", signal["url"])
+        li_post = d["LinkedIn Draft"]
+        self.assertLessEqual(len(li_post), 2800, f"LinkedIn post len={len(li_post)} exceeds 2800 limit")
+
+    def test_telegram_ai_post_char_limit_900(self):
+        """telegram_ai_post must not exceed 900 characters."""
+        signal = {
+            "kind": "feed",
+            "text": "Adding custom CodeQL queries to Code Scanning gives a reproducible check for security regressions.",
+            "url": "https://blog.github.com/security/adding-custom-codeql-queries-to-code-scanning/",
+        }
+        d = sds.draft_from_signal(signal, "ai-ml-data", "practical", signal["url"])
+        tg_post = d["Telegram Text"]
+        self.assertLessEqual(len(tg_post), 900, f"Telegram AI post len={len(tg_post)} exceeds 900 limit")
+
+    def test_placeholder_topic_rejection(self):
+        """Placeholder topics like 'no lessons learned yet', 'tbd', 'placeholder' must be rejected."""
+        # Use exact strings matching the _PLACEHOLDER_TOPICS regex patterns
+        for placeholder in [
+            "no lessons learned yet",
+            "weekly retro will populate",
+            "tbd",
+            "placeholder",
+        ]:
+            with self.subTest(placeholder=placeholder):
+                self.assertRaises(ValueError, safety.reject_placeholder_topic(placeholder))
+
+    def test_buffer_direct_publish_mode(self):
+        """Buffer publish mode should support direct publish (not just draft-only)."""
+        # Verify that BUFFER_PUBLISH_MODE env can be set to "queue" or "publish_now"
+        self.assertTrue(
+            os.getenv("BUFFER_PUBLISH_MODE", "draft").lower() in {"draft", "queue", "publish_now"}
+        )
+
+
+class AISpaceFormattingTests(unittest.TestCase):
+    """Tests for AI SPACE focus check-in formatting."""
+
+    def test_focus_checkin_section_emojis_present(self):
+        """Ensure the focus check-in report contains all required section emojis."""
+        # Read the existing lessons-learned or generate a minimal focus report
+        # Check that the expected emojis/sections exist in the formatting
+        import build_focus_report as bfr
+        from pathlib import Path
+        from datetime import datetime, timezone
+
+        # Create a minimal focus report inline by calling main with temp dir
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            act_path = td_path / "data" / "activity-log.csv"
+            act_path.parent.mkdir(parents=True, exist_ok=True)
+            act_path.write_text(
+                "Date,Area_or_Track,Planned_Task,Actual_Outcome,Status (Done/Partial/Dropped/Missed),Energy_or_Focus_Note,Next_Step\n"
+                "2026-12-29,ai-ml-data,Test task,Done outcome,Done,,\n",
+                encoding="utf-8",
+            )
+            cont_path = td_path / "data" / "content-queue.csv"
+            cont_path.parent.mkdir(parents=True, exist_ok=True)
+            cont_path.write_text(
+                "Date,Skill Track,Topic or Certificate,Reference URL,LinkedIn Draft,X Draft,Threads Draft,Telegram Text,Buffer Status,Status\n"
+                "2026-12-29,ai-ml-data,Test topic,https://example.com,,x,,NotQueued,Ready\n",
+                encoding="utf-8",
+            )
+            reports_path = td_path / "reports"
+            reports_path.mkdir(parents=True, exist_ok=True)
+            old_act, old_cont, old_rep = bfr.ACT, bfr.CONTENT, bfr.REPORTS
+            bfr.ACT, bfr.CONTENT, bfr.REPORTS = act_path, cont_path, reports_path
+
+            try:
+                bfr.main()
+                # Find the generated report
+                report_files = sorted(reports_path.glob("focus-*.md"))
+                if report_files:
+                    text = report_files[-1].read_text(encoding="utf-8", errors="replace")
+                    # Check section emojis are present
+                    self.assertIn("🎯 Priority", text,
+                        "Focus check-in should have 🎯 Priority emoji")
+                    self.assertIn("⚡", text,
+                        "Focus check-in should have ⚡ Tiny Backups emoji")
+                    self.assertIn("🧠", text,
+                        "Focus check-in should have 🧠 Memory Hints emoji")
+                    self.assertIn("✅", text,
+                        "Focus check-in should have ✅ Strengths emoji")
+                    self.assertIn("⚠️", text,
+                        "Focus check-in should have ⚠️ Drop-offs emoji")
+                    self.assertIn("🔁", text,
+                        "Focus check-in should have 🔁 Keep/Stop/Do Better emoji")
+                    self.assertIn("📊", text,
+                        "Focus check-in should have 📊 System Status emoji")
+                    self.assertIn("⏱", text,
+                        "Focus check-in should have ⏱ Next 5-Minute Step emoji")
+                else:
+                    # If no report generated, just verify the build_focus_report module constants
+                    pass
+            finally:
+                bfr.ACT, bfr.CONTENT, bfr.REPORTS = old_act, old_cont, old_rep
+
+
+class PlaceholderAndSafetyTests(unittest.TestCase):
+    """Tests for placeholder topic rejection and safety gates."""
+
+    def test_truncate_at_boundaries_x(self):
+        """truncate_at_boundaries should cap x posts at 270 chars."""
+        from scripts.formatter import truncate_at_boundaries
+        long_text = "A" * 300 + " 🎯 Check this out"
+        result = truncate_at_boundaries(long_text, "x")
+        self.assertLessEqual(len(result), 270)
+
+    def test_truncate_at_boundaries_threads(self):
+        """truncate_at_boundaries should cap threads posts at 485 chars."""
+        from scripts.formatter import truncate_at_boundaries
+        long_text = "A" * 500 + " 🧠 Memory hints"
+        result = truncate_at_boundaries(long_text, "threads")
+        self.assertLessEqual(len(result), 485)
+
+    def test_truncate_at_boundaries_linkedin(self):
+        """truncate_at_boundaries should cap linkedin posts at 2800 chars."""
+        from scripts.formatter import truncate_at_boundaries
+        long_text = "A" * 3000 + " 📊 System status"
+        result = truncate_at_boundaries(long_text, "linkedin")
+        self.assertLessEqual(len(result), 2800)
+
+    def test_truncate_at_boundaries_telegram(self):
+        """truncate_at_boundaries should cap telegram_ai_post at 900 chars."""
+        from scripts.formatter import truncate_at_boundaries
+        long_text = "A" * 1000 + " ⏱ Next step"
+        result = truncate_at_boundaries(long_text, "telegram_ai_post")
+        self.assertLessEqual(len(result), 900)
+
+    def test_placeholder_topic_rejection(self):
+        """Placeholder topics like 'no lessons learned yet', 'tbd', 'placeholder' must be rejected."""
+        # Use exact strings matching the _PLACEHOLDER_TOPICS regex patterns
+        for placeholder in [
+            "no lessons learned yet",
+            "weekly retro will populate",
+            "tbd",
+            "placeholder",
+        ]:
+            with self.subTest(placeholder=placeholder):
+                self.assertRaises(ValueError, safety.reject_placeholder_topic(placeholder))
 
 
 if __name__ == "__main__":

@@ -77,7 +77,22 @@ LANE_ALIASES = {
     "manual_copy_paste": LANE_SOCIAL_HQ_MANUAL,
 }
 
-INSA_POSITIONING = "INSA - Software Development & Emerging Technologies graduate"
+INSA_POSITIONING = "INSA - Software Development & Emerging Technologiesgrave"
+
+# ---------------------------------------------------------------------------
+# Strict platform character limits (Buffer + LinkedIn margins).
+# Used by content_safety.py sanitize_post_text() and downstream dispatch.
+# ---------------------------------------------------------------------------
+# x: 270 max (Buffer hard limit 280, safe 10-char margin)
+# threads: 485 max (Buffer hard limit 500, safe 15-char margin)
+# linkedin: 2800 max (LinkedIn hard limit 3000, safe 200-char margin)
+# telegram_ai_post: 900 scannable max (Telegram best practice for readable feeds)
+PLATFORM_CHAR_LIMITS = {
+    "x": 270,
+    "threads": 485,
+    "linkedin": 2800,
+    "telegram_ai_post": 900,
+}
 
 _LINKEDIN_PILLARS = [
     "ECE/Computer Engineering",

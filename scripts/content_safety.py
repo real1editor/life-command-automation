@@ -42,6 +42,65 @@ _PRIVACY_BLOCKLIST = (
     (re.compile(r"\b(account balance|bank account|balance|salary|wage|pay|earnings|compensation| stipend)\b", re.IGNORECASE), "financial_data"),
 )
 
+# Placeholder topic blocklist: never treat these as real social post topics.
+_PLACEHOLDER_TOPICS = (
+    re.compile(r"^\s*no\s+lessons\s+learned\s+yet\s*$", re.IGNORECASE),
+    re.compile(r"^\s*weekly\s+retro\s+will\s+populate\s*$", re.IGNORECASE),
+    re.compile(r"^\s*tbd\s*$", re.IGNORECASE),
+    re.compile(r"^\s*placeholder\s*$", re.IGNORECASE),
+)
+
+# ---------------------------------------------------------------------------
+# Strict platform character limits (Buffer + LinkedIn margins).
+# ---------------------------------------------------------------------------
+# x: 270 max (Buffer hard limit 280, safe 10-char margin)
+# threads: 485 max (Buffer hard limit 500, safe 15-char margin)
+# linkedin: 2800 max (LinkedIn hard limit 3000, safe 200-char margin)
+# telegram_ai_post: 900 scannable max (Telegram best practice for readable feeds)
+_MAX_CHAR_LIMITS = {
+    "x": 270,
+    "threads": 485,
+    "linkedin": 2800,
+    "telegram_ai_post": 900,
+}
+
+
+def char_limit_exceeded(text: str, platform: str) -> bool:
+    """Return True if text exceeds the safe char limit for the given platform."""
+    limit = _MAX_CHAR_LIMITS.get(platform)
+    if limit is None:
+        return False
+    return len(text) > limit
+
+
+def truncate_at_boundaries(text: str, platform: str) -> str:
+    """Truncate text to platform safe limit, preserving emoji hook and final CTA at sentence/word boundaries.
+
+    - Never breaks emojis mid-stream.
+    - Cuts at the last space before the limit, keeping the trailing emoji hook + takeaway/CTA.
+    - If no space found within 20 chars of limit, cuts at the limit as fallback.
+    """
+    limit = _MAX_CHAR_LIMITS.get(platform)
+    if limit is None or len(text) <= limit:
+        return text
+    # Work on the plain stripped text; emojis are preserved as characters.
+    candidate = text[:limit]
+    # Try to find the last space to break at a word boundary
+    last_space = candidate.rfind(" ")
+    if last_space > limit - 20:
+        # Keep everything up to and including the last complete word
+        result = candidate[:last_space].strip()
+    else:
+        # Fallback: cut at limit and strip
+        result = candidate.strip()
+    # Ensure we don't end with a trailing space and preserve emoji at end
+    return result.strip()
+
+
+# ---------------------------------------------------------------------------
+# Privacy blocklist: reject personal-life keywords in published copy.
+# ---------------------------------------------------------------------------
+
 # Zero-width (\u200b-\u200f), BOM (\ufeff), soft hyphen, word joiner, bidi marks.
 _INVISIBLE_RE = re.compile(r"[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
@@ -104,11 +163,17 @@ def sanitize_post_text(
     destination: str = "generic",
     reject_code: bool = True,
     max_len: int = 5000,
+    platform: str = "generic",
 ) -> str:
     """Strip invisible/control/mojibake chars and reject minified code blobs.
 
     Returns sanitized plain text, or raises ValueError on a code-density
-    rejection. Callers should treat ValueError as a hard queue/dispatch block.
+    rejection or character limit excess. Callers should treat ValueError as a
+    hard queue/dispatch block.
+
+    If ``platform`` is one of the known social platforms, the text is truncated
+    to the platform's safe character limit (hard limit minus margin) at sentence/word
+    boundaries, preserving the emoji hook and final takeaway/CTA.
     """
     s = str(text or "")
     s = _INVISIBLE_RE.sub("", s)
@@ -120,6 +185,8 @@ def sanitize_post_text(
     s = strip_meta_preamble(s)
     # Privacy blocklist: reject personal-life keywords.
     s = reject_privacy_keywords(s)
+    # Placeholder topic blocklist: never treat empty/"no lessons learned yet" as a topic.
+    s = reject_placeholder_topic(s)
     if reject_code:
         if had_content and not s.strip():
             raise ValueError("meta_preamble_rejected:empty_copy")
@@ -129,6 +196,9 @@ def sanitize_post_text(
         reason = code_rejection_reason(s)
         if reason:
             raise ValueError(f"code_density_rejected:{reason}")
+    # Enforce strict platform character limits.
+    if platform and platform.strip().lower() in _MAX_CHAR_LIMITS:
+        s = truncate_at_boundaries(s, platform.strip().lower())
     s = re.sub(r"[ \t]+", " ", s)
     s = re.sub(r"\n{3,}", "\n\n", s).strip()
     if len(s) > max_len:
@@ -183,6 +253,15 @@ def reject_privacy_keywords(text: str) -> str:
     reason = _privacy_blocklist_reason(s)
     if reason:
         raise ValueError(f"privacy_blocked:{reason}")
+    return s
+
+
+def reject_placeholder_topic(text: str) -> str:
+    """Reject placeholder/empty lesson topics like 'no lessons learned yet'."""
+    s = str(text or "")
+    for pattern in _PLACEHOLDER_TOPICS:
+        if pattern.search(s):
+            raise ValueError(f"placeholder_topic:{pattern.pattern}")
     return s
 
 

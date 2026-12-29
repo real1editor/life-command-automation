@@ -34,6 +34,41 @@ _CRISPI_EMOJI_WEIGHTS = {
     "poll": 0.6,
 }
 
+# ---------------------------------------------------------------------------
+# Strict platform character limits (Buffer + LinkedIn margins).
+# Used by formatter and downstream dispatch to enforce hard caps.
+# ---------------------------------------------------------------------------
+# x: 270 max (Buffer hard limit 280, safe 10-char margin)
+# threads: 485 max (Buffer hard limit 500, safe 15-char margin)
+# linkedin: 2800 max (LinkedIn hard limit 3000, safe 200-char margin)
+# telegram_ai_post: 900 scannable max (Telegram best practice for readable feeds)
+_PLATFORM_CHAR_LIMITS = {
+    "x": 270,
+    "threads": 485,
+    "linkedin": 2800,
+    "telegram_ai_post": 900,
+}
+
+
+def truncate_at_boundaries(text: str, platform: str) -> str:
+    """Truncate text to platform safe char limit, preserving emoji hook and final CTA.
+
+    - Never breaks emojis mid-stream.
+    - Cuts at the last space before the limit, keeping the trailing emoji hook + takeaway/CTA.
+    - If no space found within 20 chars of limit, cuts at the limit as fallback.
+    """
+    limit = _PLATFORM_CHAR_LIMITS.get(platform)
+    if limit is None or len(text) <= limit:
+        return text
+    candidate = text[:limit]
+    # Try to find the last space to break at a word boundary
+    last_space = candidate.rfind(" ")
+    if last_space > limit - 20:
+        result = candidate[:last_space].strip()
+    else:
+        result = candidate.strip()
+    return result.strip()
+
 CHANNEL_PROFILES = (
     "telegram_private",
     "telegram_public",

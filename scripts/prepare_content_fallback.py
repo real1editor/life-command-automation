@@ -49,6 +49,12 @@ def ensure_draft_fields(row: dict[str, str]) -> bool:
     """Fill any missing platform drafts with distinct, domain-authentic copy."""
     changed = False
     topic = (row.get("Topic or Certificate") or "Project update").strip()
+    # Reject placeholder/empty topics so they never propagate to social posts.
+    try:
+        safety.reject_placeholder_topic(topic)
+    except ValueError:
+        # Replace with a grounded seed topic based on the skill track.
+        topic = _seed_topic_from_track((row.get("Skill Track") or "general").strip())
     track = (row.get("Skill Track") or "general").strip()
     ref = (row.get("Reference URL") or "").strip()
     base = sds.draft_from_signal({"kind": "feed", "text": topic, "url": ref}, track, "", ref)
@@ -89,6 +95,28 @@ def ensure_draft_fields(row: dict[str, str]) -> bool:
         row["Topic or Certificate"] = f"{topic[:60]} ({angle['domain']})"
         changed = True
     return changed
+
+
+def _seed_topic_from_track(track: str) -> str:
+    """Return a grounded seed topic for a given skill track when the original topic is a placeholder."""
+    seeds = {
+        "ai-ml-data": "AI/ML evaluation: write a small eval set and check failure modes",
+        "fullstack-web": "full-stack web delivery: ship the smallest routed change behind one build-and-smoke check",
+        "python-automation": "Python automation: key every step by stable state, then test replay after partial failure",
+        "qa-testing": "QA and reliability engineering: reproduce a minimal failure case with expected vs actual",
+        "experience-sharing": "skill & workflow experience sharing: share a reproducible skill pattern from your setup",
+        # Non-private skill & workflow experience sharing tracks.
+        "ece-computer-systems": "ECE & computer systems: share a hardware/systems architecture lesson from your work",
+        "ai-ml-agentic": "AI/ML & agentic workflows: share an agentic workflow pattern or tool you've built",
+        "full-stack-automation": "Full-Stack & automation: share a full-stack delivery takeaway or automation script",
+        "freelance-gig": "Freelance/Gig & practical tech opportunities: share a freelance lesson or gig insight",
+        "workflow-experience": "Skill & workflow experience sharing: share a practical workflow that helped you",
+    }
+    track_lower = track.lower().strip()
+    if track_lower in seeds:
+        return seeds[track_lower]
+    # Default grounded seed for any unknown track.
+    return "independent skill & workflow narrative: share a practical lesson from your setup"
 
 
 def main() -> int:

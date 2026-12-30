@@ -1,0 +1,7 @@
+Your work on Cockroach Continuum — unifying databases into a fleet for agentic AI workloads — aligns directly with the systems I've been building around LLM evaluation, RAG pipelines, and agent workflow orchestration. In practice, this means designing Python-based evaluation harnesses (scikit-learn, PyTorch) that stress-test retrieval accuracy under concurrent load, automating prompt/response logging via GitHub Actions, and instrumenting data-cleaning pipelines (Pandas, SQL) that feed vector stores at scale. I've shipped end-to-end RAG workflows where chunking strategy, embedding model choice, and re-ranking latency all interact with the underlying storage layer — exactly the feedback loop your storage team owns.
+
+My focus is practical: reducing tail latency in embedding lookups, profiling write amplification during index builds, and making sure evaluation metrics (recall@k, latency p99) reflect production traffic patterns, not synthetic benchmarks. I work in Python, SQL, and Linux environments daily, and I'm comfortable reasoning about consistency models when they affect agent correctness.
+
+One question: how does the storage team currently validate that new consensus optimizations don't regress RAG-style workloads with high fan-out read patterns?
+
+Best regards,

@@ -43,8 +43,11 @@ STATUS_BLOCKED = "blocked"
 
 
 def ledger_path() -> Path:
-    """Return the ledger file path (data/publish-ledger.jsonl)."""
-    return LEDGER_FILE
+    """Return the ledger file path (PUBLISH_LEDGER_FILE override or default)."""
+    override = os.getenv("PUBLISH_LEDGER_FILE")
+    if override:
+        return Path(override)
+    return _default_ledger
 
 
 def record_outcome(kind: str, source: str, subject: str, status: str, detail: str | None = None, **extra) -> dict:
@@ -59,7 +62,7 @@ def record_outcome(kind: str, source: str, subject: str, status: str, detail: st
     }
     for key, value in extra.items():
         entry[key] = value
-    path = LEDGER_FILE
+    path = ledger_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as f:
         f.write(json.dumps(entry, ensure_ascii=False) + "\n")
@@ -84,10 +87,11 @@ def record_command(subject: str, status: str = STATUS_OK, detail: str | None = N
 
 def read_ledger() -> list[dict]:
     """Read all ledger records (missing file -> empty list)."""
-    if not LEDGER_FILE.exists():
+    path = ledger_path()
+    if not path.exists():
         return []
     entries: list[dict] = []
-    with LEDGER_FILE.open("r", encoding="utf-8") as f:
+    with path.open("r", encoding="utf-8") as f:
         for line in f:
             line = line.strip()
             if not line:

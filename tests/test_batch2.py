@@ -295,21 +295,30 @@ class Batch2Tests(unittest.TestCase):
             old_send, old_queue, old_state = st.send_message, st.CONTENT_QUEUE, st.STATE_FILE
             old_hq = os.environ.get("TELEGRAM_HQ_CHAT_ID")
             old_chan = os.environ.get("TELEGRAM_CHANNEL_ID")
+            old_direct = os.environ.get("TELEGRAM_AI_POST_DIRECT")
             st.send_message = fake_send
             st.CONTENT_QUEUE = queue
             st.STATE_FILE = root / "data/.telegram_state.json"
             os.environ["TELEGRAM_HQ_CHAT_ID"] = "-1005664780089"
             os.environ["TELEGRAM_CHANNEL_ID"] = "public-channel"
+            # Direct auto-publish mode is enabled, so the HQ preview header
+            # must be the "HQ MANUAL PACKS" variant.
+            os.environ["TELEGRAM_AI_POST_DIRECT"] = "true"
             try:
                 st.send_content()
                 self.assertEqual(captured.get("chat_id"), "-1005664780089")
-                self.assertIn("HQ SOCIAL PREVIEW", captured.get("text", ""))
+                self.assertIn("HQ MANUAL PACKS", captured.get("text", ""))
                 self.assertIn("inline_keyboard", json.dumps(captured.get("reply_markup")))
             finally:
                 st.send_message = old_send
                 st.CONTENT_QUEUE = old_queue
                 st.STATE_FILE = old_state
-                for k, v in (("TELEGRAM_HQ_CHAT_ID", old_hq), ("TELEGRAM_CHANNEL_ID", old_chan)):
+                env_restores = (
+                    ("TELEGRAM_HQ_CHAT_ID", old_hq),
+                    ("TELEGRAM_CHANNEL_ID", old_chan),
+                    ("TELEGRAM_AI_POST_DIRECT", old_direct),
+                )
+                for k, v in env_restores:
                     if v is None:
                         os.environ.pop(k, None)
                     else:

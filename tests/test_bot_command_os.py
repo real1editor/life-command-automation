@@ -143,6 +143,9 @@ class TestParseCalendarCommand:
         assert result.get("new_date") == "2026-01-16"
 
     def test_cancel_event(self):
+        # The cancel parse resolves the task against private schedule state,
+        # so seed the schedule with the event first (self-contained).
+        assert bcos.parse_command("add code review meeting at 14:30 on 2026-01-15") is not None
         result = bcos.parse_command("cancel code review meeting")
         assert result is not None
         assert result["domain"] == "calendar"

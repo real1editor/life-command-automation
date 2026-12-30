@@ -336,6 +336,14 @@
       "title": "Glean: Platform Security Engineer",
       "platform": "WeWorkRemotely",
       "track": "ai-ml-data"
+    },
+    "4528904aa141b87d": {
+      "key": "url:https://weworkremotely.com/remote-jobs/sezzle-privacy-manager",
+      "legacy_key": "https://weworkremotely.com/remote-jobs/sezzle-privacy-manager",
+      "url": "https://weworkremotely.com/remote-jobs/sezzle-privacy-manager",
+      "title": "Sezzle: Privacy Manager",
+      "platform": "WeWorkRemotely",
+      "track": "ai-ml-data"
     }
   },
   "overnight_jobs": [],

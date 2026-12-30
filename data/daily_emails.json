@@ -1,13 +1,5 @@
 [
   {
-    "id": "65",
-    "from": "Substack",
-    "subject": "saufiyah posted new notes",
-    "snippet": "Email from Substack Fajr to Dhuhr is double negative sleep. 1 hour of sleep = -2 hours of sleep. You miss the early morning barakah. Anyone who's stayed up after Fajr knows this. By 12 PM it feels like you're entering… ͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­͏ ­",
-    "suggested_action": "",
-    "received_at": "Sat, 19 Dec 2026 04:12:54 +0000"
-  },
-  {
     "id": "66",
     "from": "OpenRouter Team",
     "subject": "30 seconds to your first response",
@@ -350,5 +342,15 @@
     "received_at": "Tue, 29 Dec 2026 18:21:35 +0000",
     "bucket": "LEARNING_GRANT",
     "urgent": false
+  },
+  {
+    "id": "278",
+    "from": "ChatGPT",
+    "subject": "Build a plan for the career you want",
+    "snippet": "Get a map of the skills to build next Learn what skills to build Ask ChatGPT to compare the role or career change you want with what you've already done. Create your plan From there, you can get a skills map, practice ideas and one realistic next step. Other ways to explore a role Compare the work i",
+    "suggested_action": "",
+    "received_at": "Wed, 30 Dec 2026 08:29:16 +0000 (UTC)",
+    "bucket": "INTERVIEW_INVITE",
+    "urgent": true
   }
 ]

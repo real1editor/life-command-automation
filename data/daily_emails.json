@@ -1,13 +1,5 @@
 [
   {
-    "id": "66",
-    "from": "OpenRouter Team",
-    "subject": "30 seconds to your first response",
-    "snippet": "A complete request in Python, ready to paste. The curl and TypeScript versions are one click away. OpenRouter ( https://openrouter.ai?utm_campaign=onb-v6-track-a-to-first-token&utm_content=header-logo-121926&utm_medium=email&utm_source=customerio ) Hi Abdrezak, **************************************",
-    "suggested_action": "",
-    "received_at": "Sat, 19 Dec 2026 05:48:02 +0000"
-  },
-  {
     "id": "67",
     "from": "WakaTime",
     "subject": "Reminder: What was your job title in 2026",
@@ -352,5 +344,15 @@
     "received_at": "Wed, 30 Dec 2026 08:29:16 +0000 (UTC)",
     "bucket": "INTERVIEW_INVITE",
     "urgent": true
+  },
+  {
+    "id": "283",
+    "from": "Team Unstop",
+    "subject": "Final Call: Unlock Up to $579 in AWS Rewards!",
+    "snippet": "AWS Student AI Bootcamp 2026 | Unstop Access 900+ courses, hands-on labs and exclusive rewards. ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ Hi Abdrezak, Last chance to make the m",
+    "suggested_action": "",
+    "received_at": "Wed, 30 Dec 2026 20:33:01 +0530",
+    "bucket": "LEARNING_GRANT",
+    "urgent": false
   }
 ]

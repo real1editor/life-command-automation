@@ -25,6 +25,7 @@
     "2026-04-18|Short-form editing tip: hook in first 2 seconds|Update (video-editing): Short-form editing tip: hook in firs",
     "2026-12-20|Configure Social HQ approval channel and @as_hakimo direct publish: Wired TELEGRAM_HQ_CHAT_ID and deployed Cloudflare Worker|Update (ai-ml-data): Configure Social HQ approval channel an",
     "2026-12-20|If blocked: update `data/activity-log.csv` with what happened (2 minutes).|Update (ai-ml-data): If blocked: update `data/activity-log.c",
+    "2026-12-20|Resume: Apply to 2 matching jobs (ai-ml-data) - do the next 5-minute step.|Update (ai-ml-data): Resume: Apply to 2 matching jobs (ai-ml",
     "2026-12-20|Ship one small portfolio improvement: Edited hero section but did not deploy|Update (ai-ml-data): Ship one small portfolio improvement: E",
     "2026-12-21|How GitHub Copilot Fusion picks a model, and other questions from GitHub Copilot Day|Update (ai-ml-data): How GitHub Copilot Fusion picks a model",
     "2026-12-21|If energy is low: do a 5-minute starter only (open file, write 3 bullets).|Update (ai-ml-data): If energy is low: do a 5-minute starter",
@@ -262,6 +263,13 @@
       "key": "2026-12-20|Configure Social HQ approval channel and @as_hakimo direct publish: Wired TELEGRAM_HQ_CHAT_ID and deployed Cloudflare Worker|Update (ai-ml-data): Configure Social HQ approval channel an",
       "date": "2026-12-20",
       "topic": "Configure Social HQ approval channel and @as_hakimo direct publish: Wired TELEGRAM_HQ_CHAT_ID and deployed Cloudflare Worker",
+      "track": "ai-ml-data",
+      "status": "DraftedInBuffer"
+    },
+    "74a48ed30cc1ec52": {
+      "key": "2026-12-20|Resume: Apply to 2 matching jobs (ai-ml-data) - do the next 5-minute step.|Update (ai-ml-data): Resume: Apply to 2 matching jobs (ai-ml",
+      "date": "2026-12-20",
+      "topic": "Resume: Apply to 2 matching jobs (ai-ml-data) - do the next 5-minute step.",
       "track": "ai-ml-data",
       "status": "DraftedInBuffer"
     }

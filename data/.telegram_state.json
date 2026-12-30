@@ -398,6 +398,7 @@
     "2026-12-28|evening": true,
     "2026-12-29|night": true,
     "2026-12-29|afternoon": true,
-    "2026-12-30|night": true
+    "2026-12-30|night": true,
+    "2026-12-30|afternoon": true
   }
 }

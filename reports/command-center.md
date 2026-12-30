@@ -1,15 +1,15 @@
 # Command Center
 
 <!-- COMMAND_CENTER:START -->
-## Daily Command Brief (2026-12-29)
+## Daily Command Brief (2026-12-30)
 
 Use this file as the first read for Gemini Live voice sessions.
 
 ### Focus
-- Latest report: `focus-2026-12-29.md`
-- #1 Priority: Process 4 pending content item(s): generate drafts, QA, then queue/post.
-- Next 5-minute step: Set a 25-minute timer and do only the first tiny step of #1 Priority.
-- Activity status counts: Done=4, Missed=1, Partial=2
+- Latest report: `focus-2026-12-30.md`
+- #1 Priority: Pick one 25-minute priority from LIFE_GOALS.md.
+- Next 5-minute step: Open the priority file and write the first tiny physical step.
+- Activity status counts: Done=5, Missed=1, Partial=2
 
 ### Memory Hints
 - Protect one 25-minute block for ai-ml-data first (highest completion signal).
@@ -19,7 +19,7 @@ Use this file as the first read for Gemini Live voice sessions.
 
 ### Job Leads
 - 🔴 Hard Skills Lab is live now: Data Analysis Week 1‍:‍ Introduction and Python basics | Hard Skills Lab Cohort 1‍ | Other | 7/10 | Scored
-- Cockroach Labs: Member of Technical Staff (Storage) | Weworkremotely | 7/10 | Scored
+- Cockroach Labs: Member of Technical Staff (Storage) | Weworkremotely | 7/10 | Drafted
 - 📢 COOL AI – 10 AI/ML Engineer Vacancies | Remote | Telegram | 7/10 | Drafted
 
 ### Social Queue

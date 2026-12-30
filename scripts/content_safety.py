@@ -44,13 +44,46 @@ _PRIVACY_BLOCKLIST = (
 
 # Placeholder topic blocklist: never treat these as real social post topics.
 _PLACEHOLDER_TOPICS = (
-    re.compile(r"^\s*no\s+lessons\s+learned\s+yet\s*$", re.IGNORECASE),
+    re.compile(r"^\s*no\s+lessons\s+learned\s+yet\b", re.IGNORECASE),
     re.compile(r"^\s*weekly\s+retro\s+will\s+populate\s*$", re.IGNORECASE),
     re.compile(r"^\s*tbd\s*$", re.IGNORECASE),
     re.compile(r"^\s*placeholder\s*$", re.IGNORECASE),
 )
 
 # ---------------------------------------------------------------------------
+_SOCIAL_BLOCKLIST = [
+    (re.compile(r"example\s+\w*\s*draft", re.I), "test_placeholder:example_draft"),
+    (re.compile(r"\btest\s+topic\b", re.I), "test_placeholder:test_topic"),
+    (re.compile(r"\bdraft[\s-]+only\b", re.I), "test_placeholder:draft_only"),
+    (re.compile(r"\blorem\s+ipsum\b", re.I), "test_placeholder:lorem_ipsum"),
+    (re.compile(r"no\s+lessons\s+learned\s+yet|no\s+recent\s+done\s+entries", re.I), "test_placeholder:empty_retro"),
+    (re.compile(r"(?:job-tracker|activity-log|content-queue)\.csv", re.I), "internal_path:tracker_csv"),
+    (re.compile(r"TELEGRAM_BOT_TOKEN|TELEGRAM_HQ_CHAT_ID|TELEGRAM_CHANNEL_ID"), "internal_config:env_var"),
+    (re.compile(r"\bpick\s+\d+\s+job\b|\bpick\s+one\s+job\b|\bapply\s+to\b|\bmatch\s+score\b", re.I), "job_directive:blocked"),
+    (re.compile(r"\bfocus\s+check[- ]in\b|\bsnooz\w*\b|\bmarked\s+(?:as\s+)?done\b", re.I), "focus_directive:blocked"),
+    (re.compile(r"grounded in (?:public tech feed|activity|report)|small tested milestone|real work, small steps|not a recycled trend", re.I), "boilerplate:blocked"),
+]
+
+
+def social_blocklist_reason(text: str) -> str | None:
+    t = str(text or "")
+    for pat, code in _SOCIAL_BLOCKLIST:
+        if pat.search(t):
+            return code
+    return None
+
+
+def reject_social_blocklist(text: str) -> str:
+    reason = social_blocklist_reason(text)
+    if reason:
+        raise ValueError(f"social_blocked:{reason}")
+    return str(text or "")
+
+
+def is_social_blocked(text: str) -> bool:
+    return social_blocklist_reason(text) is not None
+
+
 # Strict platform character limits (Buffer + LinkedIn margins).
 # ---------------------------------------------------------------------------
 # x: 270 max (Buffer hard limit 280, safe 10-char margin)
@@ -187,6 +220,7 @@ def sanitize_post_text(
     s = reject_privacy_keywords(s)
     # Placeholder topic blocklist: never treat empty/"no lessons learned yet" as a topic.
     s = reject_placeholder_topic(s)
+    s = reject_social_blocklist(s)
     if reject_code:
         if had_content and not s.strip():
             raise ValueError("meta_preamble_rejected:empty_copy")
@@ -292,6 +326,7 @@ def critic_post_text(text: str, platform: str) -> str:
         raise ValueError("gender_phrasing_not_neutral")
     # 4. zero privacy-blocklist matches
     s = reject_privacy_keywords(s)
+    s = reject_social_blocklist(s)
     return s
 
 

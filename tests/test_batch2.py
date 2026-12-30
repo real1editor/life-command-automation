@@ -283,7 +283,7 @@ class Batch2Tests(unittest.TestCase):
             queue = root / "data/content-queue.csv"
             queue.write_text(
                 "Date,Skill Track,Topic or Certificate,Reference URL,LinkedIn Draft,IG_TikTok Caption,Telegram Text,Buffer Status,Status\n"
-                "2026-12-20,ai-ml-data,Test topic,,li,ig,Preview text here,NotQueued,Drafted\n",
+                "2026-12-20,ai-ml-data,Python release topic,,li,ig,Preview text here,NotQueued,Drafted\n",
                 encoding="utf-8",
             )
             captured = {}
@@ -301,13 +301,12 @@ class Batch2Tests(unittest.TestCase):
             st.STATE_FILE = root / "data/.telegram_state.json"
             os.environ["TELEGRAM_HQ_CHAT_ID"] = "-1005664780089"
             os.environ["TELEGRAM_CHANNEL_ID"] = "public-channel"
-            # Direct auto-publish mode is enabled, so the HQ preview header
-            # must be the "HQ MANUAL PACKS" variant.
-            os.environ["TELEGRAM_AI_POST_DIRECT"] = "true"
+            # Direct auto-publish mode is disabled; HQ preview uses draft mode.
+            os.environ["TELEGRAM_AI_POST_DIRECT"] = "false"
             try:
                 st.send_content()
                 self.assertEqual(captured.get("chat_id"), "-1005664780089")
-                self.assertIn("HQ MANUAL PACKS", captured.get("text", ""))
+                self.assertIn("HQ SOCIAL PREVIEW", captured.get("text", ""))
                 self.assertIn("inline_keyboard", json.dumps(captured.get("reply_markup")))
             finally:
                 st.send_message = old_send

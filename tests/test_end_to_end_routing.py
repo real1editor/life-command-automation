@@ -36,6 +36,7 @@ ENV_KEYS = (
     "TELEGRAM_CHANNEL_ID",
     "TELEGRAM_BOT_TOKEN",
     "TELEGRAM_DIRECT_PUBLISH_ON_APPROVE",
+    "TELEGRAM_AI_POST_DIRECT",
     "BUFFER_API_KEY",
     "CALLBACK_PAYLOAD_JSON",
     "CALLBACK_EVENT_NAME",
@@ -97,6 +98,7 @@ class RoutingEndToEndTests(unittest.TestCase):
                 "TELEGRAM_CHAT_ID": "ai-space-chat",
                 "TELEGRAM_CHANNEL_ID": "@as_hakimo",
                 "TELEGRAM_BOT_TOKEN": "tok",
+                "TELEGRAM_AI_POST_DIRECT": "false",
             })
             old_q, old_s, old_open = st.CONTENT_QUEUE, st.STATE_FILE, st.urllib.request.urlopen
             st.CONTENT_QUEUE, st.STATE_FILE = queue, state
@@ -216,7 +218,7 @@ class RoutingEndToEndTests(unittest.TestCase):
             self.assertEqual(rows[0]["Status"], "Ready")
             self.assertIn("Drafted:b1=post1:draft", rows[0]["Buffer Status"])
 
-            old_env = self._env({"TELEGRAM_HQ_CHAT_ID": "-1005664780089", "TELEGRAM_CHAT_ID": "ai-space-chat"})
+            old_env = self._env({"TELEGRAM_HQ_CHAT_ID": "-1005664780089", "TELEGRAM_CHAT_ID": "ai-space-chat", "TELEGRAM_AI_POST_DIRECT": "false"})
             old_send, old_q, old_s = st.send_message, st.CONTENT_QUEUE, st.STATE_FILE
             sent = []
             st.send_message = lambda text, **kw: (sent.append((text, kw)), True)[1]
@@ -283,6 +285,7 @@ class RoutingEndToEndTests(unittest.TestCase):
                 "TELEGRAM_HQ_CHAT_ID": "-1005664780089",
                 "TELEGRAM_CHAT_ID": "-1005632504727",
                 "TELEGRAM_CHANNEL_ID": "@as_hakimo",
+                "TELEGRAM_AI_POST_DIRECT": "false",
             })
             old_send, old_q, old_s = st.send_message, st.CONTENT_QUEUE, st.STATE_FILE
             st.send_message = lambda text, **kw: (sent.append((text, kw)), True)[1]

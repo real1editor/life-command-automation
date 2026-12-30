@@ -51,6 +51,8 @@ from content_safety import (
     format_for_channel,
     normalize_channel,
     strip_meta_preamble,
+    reject_placeholder_topic,
+    reject_social_blocklist,
 )
 
 try:
@@ -916,6 +918,53 @@ def _social_target_name() -> str:
     return "@as_hakimo"
 
 
+def _direct_publish_active() -> bool:
+    """Return True when TELEGRAM_AI_POST_DIRECT is enabled (direct publish to @as_hakimo)."""
+    return clean_env_value(os.getenv("TELEGRAM_AI_POST_DIRECT", "true")).lower() in {"1", "true", "yes", "on"}
+
+
+def _row_content_hash(row: dict[str, str]) -> str:
+    """Deterministic hash of row content for repeat-send dedupe."""
+    topic = (row.get("Topic or Certificate") or "").strip()
+    tg_text = _row_field(row, "Telegram Text") or ""
+    url = (row.get("Reference URL") or "").strip()
+    raw = f"|{topic}|{tg_text}|{url}|"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _row_url_hash(row: dict[str, str]) -> str:
+    """Hash of row URL for dedupe."""
+    url = (row.get("Reference URL") or "").strip()
+    return hashlib.sha256(url.encode("utf-8")).hexdigest() if url else ""
+
+
+_hash_map: dict[str, str] = {}  # content_hash -> iso_ts
+
+
+def _prune_hashes() -> None:
+    """Remove entries older than CONTENT_HASH_TTL_DAYS from _hash_map."""
+    cutoff = datetime.now(timezone.utc) - timedelta(days=CONTENT_HASH_TTL_DAYS)
+    for h in list(_hash_map.keys()):
+        try:
+            ts = datetime.fromisoformat(_hash_map[h])
+            if ts < cutoff:
+                del _hash_map[h]
+        except Exception:
+            del _hash_map[h]
+
+
+def _recently_sent_hashes() -> set[str]:
+    """Return set of content hashes still within TTL."""
+    return set(_hash_map.keys())
+
+
+def _remember_hashes(content_hash: str, *, now: datetime | None = None) -> None:
+    """Record that we recently sent this content hash."""
+    if now is None:
+        now = datetime.now(timezone.utc)
+    _hash_map[content_hash] = now.isoformat()
+
+
 def _social_hook_notes(row: dict[str, str]) -> tuple[str, str]:
     """Hook + visual note so the HQ card is actionable without rewriting the draft."""
     topic = (row.get("Topic or Certificate") or "").strip()[:120]
@@ -1074,6 +1123,30 @@ def send_content(
     )
     for _idx, r in selected:
         status = (r.get("Status") or "").strip().lower()
+        # Defect 1: never send rows with Status in {example, published, sent, posted}
+        if status in {"example", "published", "sent", "posted"}:
+            continue
+        # Run safety checks on topic and draft text fields
+        topic = (r.get("Topic or Certificate") or "").strip()
+        try:
+            reject_placeholder_topic(topic)
+        except ValueError:
+            continue
+        try:
+            reject_social_blocklist(topic)
+        except ValueError:
+            continue
+        # Also check draft text fields for blocked content
+        tg_text = (_row_field(r, "Telegram Text") or "").strip()
+        if tg_text:
+            try:
+                reject_placeholder_topic(tg_text)
+            except ValueError:
+                continue
+            try:
+                reject_social_blocklist(tg_text)
+            except ValueError:
+                continue
         if not _row_has_draft_text(r) or status not in {"ready", "approved", "drafted", "draftedinbuffer"}:
             continue
         key = _content_preview_key(r)
@@ -1127,11 +1200,17 @@ def send_content(
             f"YouTube Long-Form hook:\n{long_hook or '(no YouTube Long-Form hook)'}\n\n"
             f"YouTube Long-Form outline:\n{long_outline or '(no YouTube Long-Form outline)'}\n\n"
             f"{hook}\n{visual}\n\n"
-            f"{' | '.join([hook, visual])}\n"
-            f"Buffer + @as_hakimo auto-published (direct publish mode enabled)\n"
-            "Approve = mark ready for manual publish. Skip = drop this draft. Rewrite = request changes."
         )
-        send_kwargs = {"chat_id": hq_chat, "reply_markup": social_keyboard(sid)}
+        # Compute footer based on direct publish mode
+        if _direct:
+            footer = ""
+        else:
+            footer = "Approve = mark ready for manual publish. Skip = drop this draft. Rewrite = request changes."
+        f"{footer}\n"
+        if _direct:
+            send_kwargs = {"chat_id": hq_chat}
+        else:
+            send_kwargs = {"chat_id": hq_chat, "reply_markup": social_keyboard(sid)}
         if disable_notification:
             send_kwargs["disable_notification"] = True
         if now is not None:
@@ -1187,8 +1266,6 @@ def _direct_ai_post_to_channel(posted: set[str], now: datetime | None, respect_q
         send_message(
             formatted,
             chat_id=channel_id,
-            disable_notification=respect_quiet_hours,
-            now=now,
             mode="content",
         )
         log(f"Direct AI post published to TELEGRAM_CHANNEL_ID (@as_hakimo): key={key[:60]}")

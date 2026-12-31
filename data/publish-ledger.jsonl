@@ -251,3 +251,4 @@
 {"ts": "2026-12-30T12:46:48.775829+00:00", "type": "publish", "source": "send_telegram", "subject": "9f016fe340e3020b", "status": "ok", "detail": "focus check-in sent for window 2026-12-30|afternoon"}
 {"ts": "2026-12-30T14:37:04.521838+00:00", "type": "publish", "source": "send_telegram", "subject": "2026-12-20|Resume: Apply to 2 matching jobs (ai-ml-data) - do the next 5-minute step.|Update (ai-ml-data): Resume: Apply to 2 matching jobs (ai-ml", "status": "ok", "detail": "HQ preview sent for id=74a48ed30cc1ec52"}
 {"ts": "2026-12-30T22:03:10.809984+00:00", "type": "publish", "source": "send_telegram", "subject": "75410717b8e41629", "status": "ok", "detail": "focus check-in sent for window 2026-12-31|night"}
+{"ts": "2026-12-31T13:01:44.664620+00:00", "type": "publish", "source": "send_telegram", "subject": "e7425da92e1dcfcb", "status": "ok", "detail": "focus check-in sent for window 2026-12-31|afternoon"}

@@ -1,13 +1,5 @@
 [
   {
-    "id": "69",
-    "from": "Hello DIY",
-    "subject": "You have successfully registered on the website.",
-    "snippet": "[https://www.di4y.org/wp-content/plugins/masterstudy-lms-learning-management-system-pro//addons/email_manager/email_logo.png] You have successfully registered on the website. Hi Abdrezak, Welcome to DI4Y! Your registration was successful. You can now log in to your account using the following link: ",
-    "suggested_action": "",
-    "received_at": "Sat, 19 Dec 2026 07:14:19 +0000"
-  },
-  {
     "id": "71",
     "from": "GitHub",
     "subject": "[GitHub] A fine-grained personal access token has been added to your account",
@@ -354,6 +346,16 @@
     "snippet": "Recommended Opportunities Apply Now! ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ REC",
     "suggested_action": "",
     "received_at": "Thu, 31 Dec 2026 08:39:39 +0530",
+    "bucket": "LEARNING_GRANT",
+    "urgent": false
+  },
+  {
+    "id": "303",
+    "from": "Team Unstop",
+    "subject": "EY is hiring | Stipend: 20k",
+    "snippet": "EY Techathon 7.0 | Unstop Get Certificates, PPIs & ₹5 Lakhs ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ Hi Abdrezak, Take your nex",
+    "suggested_action": "",
+    "received_at": "Thu, 31 Dec 2026 19:51:52 +0530",
     "bucket": "LEARNING_GRANT",
     "urgent": false
   }

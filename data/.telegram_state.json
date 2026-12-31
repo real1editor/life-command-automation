@@ -354,9 +354,27 @@
       "title": "Sezzle: Privacy Manager",
       "platform": "WeWorkRemotely",
       "track": "ai-ml-data"
+    },
+    "1d7908b947458764": {
+      "key": "url:https://t.me/one_jobs/25626",
+      "legacy_key": "https://t.me/one_jobs/25626",
+      "url": "https://t.me/one_jobs/25626",
+      "title": "Job Title: Sales persons/Sales Representatives",
+      "platform": "Telegram",
+      "track": "python-automation"
     }
   },
-  "overnight_jobs": [],
+  "overnight_jobs": [
+    {
+      "key": "url:https://t.me/one_jobs/25626",
+      "item_id": "1d7908b947458764",
+      "title": "Job Title: Sales persons/Sales Representatives",
+      "url": "https://t.me/one_jobs/25626",
+      "platform": "Telegram",
+      "score": 7,
+      "queued_at": "2026-12-31T20:32:10.888448+00:00"
+    }
+  ],
   "last_morning_date": "2026-12-31",
   "last_morning_sent_at": "2026-12-31T02:01:31.708424+00:00",
   "alerted_gmail": [

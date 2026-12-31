@@ -129,15 +129,17 @@ class Batch3Tests(unittest.TestCase):
             old_hq = os.environ.get("TELEGRAM_HQ_CHAT_ID")
             old_cfg = os.environ.get("SOCIAL_CHANNELS_FILE")
             old_name = os.environ.get("TELEGRAM_CHANNEL_NAME")
+            old_direct = os.environ.get("TELEGRAM_AI_POST_DIRECT")
             st.send_message, st.CONTENT_QUEUE, st.STATE_FILE = fake_send, queue, root / "data/.telegram_state.json"
             os.environ["TELEGRAM_HQ_CHAT_ID"] = "-1005664780089"
             os.environ["SOCIAL_CHANNELS_FILE"] = str(cfg)
             os.environ.pop("TELEGRAM_CHANNEL_NAME", None)
+            os.environ["TELEGRAM_AI_POST_DIRECT"] = "false"
             try:
                 st.send_content()
             finally:
                 st.send_message, st.CONTENT_QUEUE, st.STATE_FILE = old_send, old_q, old_s
-                for k, v in (("TELEGRAM_HQ_CHAT_ID", old_hq), ("SOCIAL_CHANNELS_FILE", old_cfg), ("TELEGRAM_CHANNEL_NAME", old_name)):
+                for k, v in (("TELEGRAM_HQ_CHAT_ID", old_hq), ("SOCIAL_CHANNELS_FILE", old_cfg), ("TELEGRAM_CHANNEL_NAME", old_name), ("TELEGRAM_AI_POST_DIRECT", old_direct)):
                     if v is None:
                         os.environ.pop(k, None)
                     else:

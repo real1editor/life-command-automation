@@ -1,13 +1,5 @@
 [
   {
-    "id": "67",
-    "from": "WakaTime",
-    "subject": "Reminder: What was your job title in 2026",
-    "snippet": "p, th, td { direction: ltr; } h1, h2, h3{ color: #444444; direction: ltr; } a { color: #0080ff; text-decoration: none; } .footer a { text-decoration:underline; color:#808080; } For your yearly code stats report, what kind of dev are you? Full-Time Part-Time Contractor Student Manager Founder Hobbyis",
-    "suggested_action": "",
-    "received_at": "Sat, 19 Dec 2026 06:10:57 +0000"
-  },
-  {
     "id": "69",
     "from": "Hello DIY",
     "subject": "You have successfully registered on the website.",
@@ -352,6 +344,16 @@
     "snippet": "AWS Student AI Bootcamp 2026 | Unstop Access 900+ courses, hands-on labs and exclusive rewards. ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ Hi Abdrezak, Last chance to make the m",
     "suggested_action": "",
     "received_at": "Wed, 30 Dec 2026 20:33:01 +0530",
+    "bucket": "LEARNING_GRANT",
+    "urgent": false
+  },
+  {
+    "id": "292",
+    "from": "Jia from Unstop",
+    "subject": "Earn stipend up to INR 50,000 per month!",
+    "snippet": "Recommended Opportunities Apply Now! ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ REC",
+    "suggested_action": "",
+    "received_at": "Thu, 31 Dec 2026 08:39:39 +0530",
     "bucket": "LEARNING_GRANT",
     "urgent": false
   }

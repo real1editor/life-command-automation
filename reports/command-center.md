@@ -7,8 +7,8 @@ Use this file as the first read for Gemini Live voice sessions.
 
 ### Focus
 - Latest report: `focus-2026-12-31.md`
-- #1 Priority: Pick one 25-minute priority from LIFE_GOALS.md.
-- Next 5-minute step: Open the priority file and write the first tiny physical step.
+- #1 Priority: Process 4 pending content item(s): generate drafts, QA, then queue/post.
+- Next 5-minute step: Set a 25-minute timer and do only the first tiny step of #1 Priority.
 - Activity status counts: Done=5, Missed=1, Partial=2
 
 ### Memory Hints

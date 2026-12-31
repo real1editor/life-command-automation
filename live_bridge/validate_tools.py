@@ -18,6 +18,7 @@ EXPECTED = {
     "execute_dispatch",
     "get_bot_directives",
     "ideas_backlog",
+    "read_calendar",
 }
 
 

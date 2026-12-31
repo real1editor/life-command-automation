@@ -13,6 +13,7 @@ Verifies private instructions never leak into public drafts.
 import json
 import os
 import sys
+from datetime import datetime
 from pathlib import Path
 
 # Ensure package imports work
@@ -333,6 +334,87 @@ class TestProcessCalendarNoTimestamp:
         assert result["ok"] is True
         assert result["affected_private"] is True
         assert result["affected_public"] is False
+
+
+class TestMilestoneBReadCommands:
+    """Focused tests for expanded help, /status cleanup, and read_calendar."""
+
+    def test_help_and_how_many_commands_are_expanded(self):
+        help_res = bcos.process_command("help")
+        assert help_res["ok"] is True
+        for expected in ("/status", "/calendar", "next week", "create post", "trigger workflow"):
+            assert expected in help_res["response"]
+        many_res = bcos.process_command("how many commands")
+        assert many_res["ok"] is True
+        assert str(len(bcos.COMMANDS)) in many_res["response"]
+        assert "commands" in many_res["response"].lower()
+        assert bcos.process_command("what can you do")["ok"] is True
+
+    def test_status_strips_html_comments_and_stray_hashes(self, tmp_path, monkeypatch):
+        cc = tmp_path / "command-center.md"
+        cc.write_text(
+            "# Command Center\n<!-- SECRET:START -->\n## Daily Brief\n"
+            "Keep ## out of the reply.\n<!-- SECRET:END -->\n",
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(bcos, "COMMAND_CENTER", cc)
+        result = bcos.process_command("/status")
+        assert result["ok"] is True
+        reply = result["response"]
+        assert "<!--" not in reply and "-->" not in reply
+        assert "##" not in reply
+        assert "Daily Brief" in reply
+        assert "Keep  out of the reply." in reply
+
+    def test_read_calendar_merges_schedule_json_and_next_week_window(self, tmp_path, monkeypatch):
+        from datetime import timedelta
+
+        today = datetime.strptime(bcos._today_eat(), "%Y-%m-%d")
+        near = (today + timedelta(days=1)).strftime("%Y-%m-%d")
+        next_week = (today + timedelta(days=3)).strftime("%Y-%m-%d")
+        too_far = (today + timedelta(days=10)).strftime("%Y-%m-%d")
+        sched = tmp_path / "schedule.json"
+        sched.write_text(
+            json.dumps(
+                [
+                    {"task": "Tomorrow standup", "time": "09:00", "date": near},
+                    {"task": "Next week review", "time": "14:00", "date": next_week},
+                    {"task": "Far future item", "time": "10:00", "date": too_far},
+                ]
+            ),
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(bcos, "SCHEDULE_FILE", sched)
+        monkeypatch.setenv("GCAL_ENABLED", "false")
+
+        default_reply = bcos.process_command("/calendar")["response"]
+        assert "Tomorrow standup" in default_reply
+        assert "Next week review" not in default_reply
+
+        week_reply = bcos.process_command("next week")["response"]
+        assert "Next week review" in week_reply
+        assert "Tomorrow standup" in week_reply
+        assert "Far future item" not in week_reply
+        assert "7 days" in week_reply
+
+    def test_read_calendar_tool_merges_schedule_fixture(self, monkeypatch):
+        import tools as bridge_tools
+
+        from datetime import timedelta
+
+        today = datetime.strptime(bcos._today_eat(), "%Y-%m-%d")
+        soon = (today + timedelta(days=2)).strftime("%Y-%m-%d")
+        fixture = [{"task": "Bridge calendar item", "time": "11:00", "date": soon}]
+        registry = bridge_tools.dry_run_registry()
+        monkeypatch.setattr(
+            registry.client,
+            "read_state_file",
+            lambda path, ref="master": {"content": json.dumps(fixture)},
+        )
+        monkeypatch.setenv("GCAL_ENABLED", "false")
+        out = registry.call("read_calendar", {"query": "7 days"})
+        assert out["ok"] is True, out
+        assert "Bridge calendar item" in out["result"]
 
 
 if __name__ == "__main__":

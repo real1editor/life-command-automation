@@ -218,6 +218,20 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "required": ["action"],
         },
     },
+    {
+        "name": "read_calendar",
+        "description": "Read calendar events for today and tomorrow by default, or a 7-day/'next week' window. Merges live Google Calendar events with data/schedule.json. Read-only.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Optional natural-language query such as 'next week' or '7 days'"},
+                "days": {"type": "integer", "description": "Window in days (default 2; use 7 for next week)"},
+                "range": {"type": "string", "description": "Alias for query"},
+                "path": {"type": "string", "default": "data/schedule.json"},
+                "ref": {"type": "string", "default": "master"},
+            },
+        },
+    },
 ]
 
 
@@ -234,6 +248,7 @@ class ToolRegistry:
             "execute_dispatch": self._execute_dispatch,
             "get_bot_directives": self._get_directives,
             "ideas_backlog": self._ideas_backlog,
+            "read_calendar": self._read_calendar,
         }
 
     def call(self, name: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -337,8 +352,8 @@ class ToolRegistry:
         """Parse a Telegram transcript into a structured command."""
         transcript = a.get("transcript", "") or ""
         chat_context = a.get("chat_context", "AI_SPACE")
-        from scripts.bot_command_os import process_command
-        result = process_command(transcript, chat_context=chat_context)
+        bcos = _import_bot_command_os()
+        result = bcos.process_command(transcript, chat_context=chat_context)
         return {"ok": result.get("ok", False), "response": result.get("response", ""),
                 "domain": result.get("domain"), "action": result.get("action")}
 
@@ -348,7 +363,7 @@ class ToolRegistry:
         action = a.get("action", "")
         payload = a.get("payload", {})
         target_chat = a.get("target_chat", "AI_SPACE")
-        from scripts import bot_command_os as bcos
+        bcos = _import_bot_command_os()
         dispatch_fn = {
             "social": bcos.dispatch_social,
             "plan_idea": bcos.dispatch_plan_idea,
@@ -398,6 +413,43 @@ class ToolRegistry:
                 return {"ok": True, "result": f"Idea appended: {idea[:60]}..."}
         except Exception as e:
             return {"ok": False, "error": str(e)}
+
+    def _read_calendar(self, a: dict[str, Any]) -> dict[str, Any]:
+        """Read calendar merging data/schedule.json + live events (2-day or 7-day)."""
+        bcos = _import_bot_command_os()
+
+        schedule_data = None
+        schedule_path = a.get("path") or "data/schedule.json"
+        try:
+            data = self.client.read_state_file(schedule_path, ref=a.get("ref", "master"))
+            raw = data.get("content", "[]") if isinstance(data, dict) else data
+            schedule_data = json.loads(raw) if isinstance(raw, str) else raw
+        except Exception:
+            schedule_data = None
+        query = str(a.get("query") or a.get("range") or a.get("period") or "")
+        result = bcos.read_calendar(
+            query,
+            days=a.get("days"),
+            schedule_data=schedule_data,
+            schedule_file=schedule_path,
+        )
+        return {"ok": True, "result": result}
+
+
+def _import_bot_command_os():
+    try:
+        from scripts import bot_command_os as bcos
+        return bcos
+    except ImportError:
+        import bot_command_os as bcos
+        return bcos
+
+
+def read_calendar(query: str = "", days: int | None = None, **kwargs: Any) -> str:
+    """Module-level helper mirroring the read_calendar tool."""
+    bcos = _import_bot_command_os()
+    return bcos.read_calendar(query, days=days, **kwargs)
+
 
 def dry_run_registry(unlocked: bool = False) -> ToolRegistry:
     return ToolRegistry(GitHubClient(dry_run=True), unlocked=unlocked)

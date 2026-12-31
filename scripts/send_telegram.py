@@ -50,6 +50,7 @@ from content_safety import (
     CHANNEL_PROFILES,
     format_for_channel,
     normalize_channel,
+    strip_boilerplate,
     strip_meta_preamble,
     reject_placeholder_topic,
     reject_social_blocklist,
@@ -325,8 +326,8 @@ def write_csv(path: Path, rows: list[dict[str, str]]) -> None:
 
 
 def sanitize_telegram_text(text: str, channel: str = "telegram_private") -> str:
-    """Remove raw Markdown, junk characters and stray escapes from Telegram text."""
-    return format_for_channel(text, channel)
+    """Remove raw Markdown, junk characters, fallback boilerplate and stray escapes."""
+    return format_for_channel(strip_boilerplate(text), channel)
 
 
 def _format_channel_for_send(mode: str | None, chat_id: object) -> str:
@@ -351,7 +352,7 @@ def _format_channel_for_send(mode: str | None, chat_id: object) -> str:
 
 
 def chunk(text: str, limit: int = 3800, channel: str = "telegram_private") -> list[str]:
-    text = format_for_channel(text, channel)
+    text = format_for_channel(strip_boilerplate(text), channel)
     if not text:
         return []
     parts = []
@@ -433,7 +434,7 @@ def send_message(
         chat_id = explicit_chat_id or clean_env_value(os.getenv("TELEGRAM_CHAT_ID"))
 
     channel = _format_channel_for_send(mode, chat_id)
-    formatted = format_for_channel(text, channel)
+    formatted = format_for_channel(strip_boilerplate(text), channel)
     if not token or not chat_id:
         warn(
             "TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID not set. Printing message instead of sending "
@@ -1127,7 +1128,7 @@ def send_content(
         if status in {"example", "published", "sent", "posted"}:
             continue
         # Run safety checks on topic and draft text fields
-        topic = (r.get("Topic or Certificate") or "").strip()
+        topic = strip_boilerplate((r.get("Topic or Certificate") or "").strip())
         try:
             reject_placeholder_topic(topic)
         except ValueError:
@@ -1137,7 +1138,7 @@ def send_content(
         except ValueError:
             continue
         # Also check draft text fields for blocked content
-        tg_text = (_row_field(r, "Telegram Text") or "").strip()
+        tg_text = strip_boilerplate((_row_field(r, "Telegram Text") or "").strip())
         if tg_text:
             try:
                 reject_placeholder_topic(tg_text)
@@ -1163,7 +1164,7 @@ def send_content(
         }
         hook, visual = _social_hook_notes(r)
         def _clean_preview(field: str, *names: str, profile: str = "buffer_draft") -> str:
-            value = _row_field(r, field, *names)
+            value = strip_boilerplate(_row_field(r, field, *names))
             return format_for_channel(strip_meta_preamble(value), profile)
         text = _clean_preview("Telegram Text", profile="telegram_public")
         combined_caption = _clean_preview("IG_TikTok Caption")
@@ -1190,7 +1191,7 @@ def send_content(
             f"{_header}\n"
             f"Target: {_social_target_name()}\n"
             f"Track: {(r.get('Skill Track') or 'general').strip()}\n"
-            f"Topic: {(r.get('Topic or Certificate') or '').strip()[:160]}\n\n"
+            f"Topic: {topic[:160]}\n\n"
             f"Telegram draft:\n{text or '(no Telegram draft)'}\n\n"
             f"TikTok draft:\n{tiktok or '(no TikTok draft)'}\n\n"
             f"Instagram draft:\n{instagram or '(no Instagram draft)'}\n\n"
@@ -1260,7 +1261,9 @@ def _direct_ai_post_to_channel(posted: set[str], now: datetime | None, respect_q
         if not tg_text:
             continue
         seen.add(key)
-        formatted = format_for_channel(tg_text, "telegram_public")
+        formatted = format_for_channel(
+            strip_boilerplate(strip_meta_preamble(tg_text)), "telegram_public"
+        )
         if not formatted:
             continue
         send_message(

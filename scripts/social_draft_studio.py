@@ -54,7 +54,8 @@ CONTENT_HEADERS = HEADERS
 
 
 def clean(s: str, limit: int = 300) -> str:
-    s = re.sub(r"<[^>]+>", " ", s or "")
+    s = safety.strip_boilerplate(s or "")
+    s = re.sub(r"<[^>]+>", " ", s)
     s = re.sub(r"\s+", " ", s).strip()
     return s[:limit]
 
@@ -169,7 +170,7 @@ def read_feed_signals(feeds: list[str], timeout: int = 12) -> list[dict[str, str
                             break
                     if link:
                         break
-                if title:
+                if title and link and is_external_http_url(link):
                     signals.append({"kind": "feed", "text": title, "url": link})
         except Exception as e:
             warn(f"Feed unavailable {url}: {e}")
@@ -202,11 +203,12 @@ def main() -> int:
     keywords = [str(k) for k in (niche.get("keywords") or [])]
     tone = str(niche.get("tone") or "practical, honest, builder-focused")
     sources = cfg.get("sources") if isinstance(cfg.get("sources"), dict) else {}
-    feeds = [str(u) for u in (sources.get("niche_feeds") or [])]
-    # Curated release/trend feeds (Atom: project releases, changelogs) add
-    # current public tech signal without touching personal state.
-    feeds += [str(u) for u in (sources.get("release_feeds") or [])]
-    feeds += [str(u) for u in (sources.get("doc_feeds") or [])]
+    # Only external public tech feeds/doc feeds are ingested; internal activity
+    # logs, focus reports, and other private state keys are never read here.
+    feeds = []
+    for source_key in ("niche_feeds", "release_feeds", "doc_feeds"):
+        feeds += [str(u) for u in (sources.get(source_key) or [])]
+    feeds = [u for u in feeds if is_external_http_url(u)]
 
     signals = read_feed_signals(feeds)
     if not signals:
@@ -241,6 +243,10 @@ def main() -> int:
             topic = clean(signal.get("text") or "small shipped step", 140)
             candidates = [s for s in candidates if s is not signal]
             if topic.lower() in existing_topics:
+                continue
+            # Hard gates: never ingest private/internal/test/fallback content.
+            if safety.is_social_blocked(topic) or safety.is_social_blocked(signal.get("url") or ""):
+                warn(f"Rejected blocked feed signal for {track}: {topic[:80]}")
                 continue
             # Hard gate: never insert minified JS/code blobs into the queue.
             if safety.is_code_blob(signal.get("text") or ""):
@@ -316,7 +322,7 @@ def read_feed_signals(feeds: list[str], timeout: int = 12) -> list[dict[str, str
                             break
                     if link:
                         break
-                if title:
+                if title and link and is_external_http_url(link):
                     signals.append({"kind": "feed", "text": title, "url": link})
         except Exception as e:
             warn(f"Feed unavailable {url}: {e}")
@@ -483,7 +489,8 @@ def draft_from_signal(signal: dict[str, str], track: str, tone: str, ref: str) -
 
     def _safe(target: str, value: str) -> str:
         profile = routing.platform_format_channel(target, "buffer_draft")
-        return format_for_channel(safety.sanitize_post_text(value, reject_code=True), profile)
+        cleaned = safety.strip_boilerplate(safety.sanitize_post_text(value, reject_code=True))
+        return format_for_channel(cleaned, profile)
 
     if kind in (SIGNAL_KIND_INCOME_GIGS, SIGNAL_KIND_MONETIZATION):
         # Generate platform-native copy for each target.
@@ -524,7 +531,7 @@ def draft_from_signal(signal: dict[str, str], track: str, tone: str, ref: str) -
         video_pillars = routing.platform_emphasis("tiktok")
         shorts_hook = f"{topic}: the practical takeaway from building this capability."
         shorts_outline = (
-            f"0-2s hook: {topic} | 2-20s: 3 concrete takeaways grounded in this public tech update "
+            f"0-2s hook: {topic} | 2-20s: 3 concrete takeaways from this public tech update "
             f"| 20-30s: one next step and follow CTA."
         )
         long_hook = f"{topic} - a practical {track} explainer from the skill journey."
@@ -570,18 +577,21 @@ def draft_from_signal(signal: dict[str, str], track: str, tone: str, ref: str) -
         )
 
         return {
-            "LinkedIn Draft": li,
-            "X Draft": x,
-            "Threads Draft": threads,
-            "IG_TikTok Caption": ig,
-            "TikTok Caption": tiktok,
-            "Instagram Caption": ig,
-            "Facebook Caption": facebook,
-            "Telegram Text": tg,
-            "YouTube Shorts Hook": _safe("youtube_shorts", shorts_hook_enhanced),
-            "YouTube Shorts Outline": _safe("youtube_shorts", shorts_outline_enhanced),
-            "YouTube Long-Form Hook": _safe("youtube_long", long_hook_enhanced),
-            "YouTube Long-Form Outline": _safe("youtube_long", long_outline_enhanced),
+            key: safety.strip_boilerplate(value)
+            for key, value in {
+                "LinkedIn Draft": li,
+                "X Draft": x,
+                "Threads Draft": threads,
+                "IG_TikTok Caption": ig,
+                "TikTok Caption": tiktok,
+                "Instagram Caption": ig,
+                "Facebook Caption": facebook,
+                "Telegram Text": tg,
+                "YouTube Shorts Hook": _safe("youtube_shorts", shorts_hook_enhanced),
+                "YouTube Shorts Outline": _safe("youtube_shorts", shorts_outline_enhanced),
+                "YouTube Long-Form Hook": _safe("youtube_long", long_hook_enhanced),
+                "YouTube Long-Form Outline": _safe("youtube_long", long_outline_enhanced),
+            }.items()
         }
 
     if kind == SIGNAL_KIND_EXPERIENCE_SHARING:

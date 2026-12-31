@@ -51,18 +51,61 @@ _PLACEHOLDER_TOPICS = (
 )
 
 # ---------------------------------------------------------------------------
+_INTERNAL_PATH_RE = re.compile(
+    r"(?:^|[\s`'\"(\[])(?:data|memory|reports|scripts|profiles|live_bridge|webhook|tests?|\.github)[/\\][^\s`'\"()\[\]]*\.(?:csv|md|json|jsonl)\b"
+    r"|\b(?:job-tracker|activity-log|content-queue|daily_emails|lessons-learned|bot-directives|ideas-backlog|schedule|focus[_-]state|telegram_state|publish-ledger|source_health)\.(?:csv|md|json|jsonl)\b"
+    r"|\b[A-Za-z0-9_.-]+\.csv\b",
+    re.I,
+)
+
 _SOCIAL_BLOCKLIST = [
-    (re.compile(r"example\s+\w*\s*draft", re.I), "test_placeholder:example_draft"),
-    (re.compile(r"\btest\s+topic\b", re.I), "test_placeholder:test_topic"),
+    (re.compile(r"example\s+(?:\w+\s+)?draft\b", re.I), "test_placeholder:example_draft"),
+    (re.compile(r"\btest\s+(?:topic|post|draft|entry|row)\b|\b(?:placeholder|dummy|sample)\s+(?:topic|text|draft|post)\b|\btbd\b", re.I), "test_placeholder:blocked"),
     (re.compile(r"\bdraft[\s-]+only\b", re.I), "test_placeholder:draft_only"),
     (re.compile(r"\blorem\s+ipsum\b", re.I), "test_placeholder:lorem_ipsum"),
     (re.compile(r"no\s+lessons\s+learned\s+yet|no\s+recent\s+done\s+entries", re.I), "test_placeholder:empty_retro"),
-    (re.compile(r"(?:job-tracker|activity-log|content-queue)\.csv", re.I), "internal_path:tracker_csv"),
+    (_INTERNAL_PATH_RE, "internal_path:blocked"),
     (re.compile(r"TELEGRAM_BOT_TOKEN|TELEGRAM_HQ_CHAT_ID|TELEGRAM_CHANNEL_ID"), "internal_config:env_var"),
-    (re.compile(r"\bpick\s+\d+\s+job\b|\bpick\s+one\s+job\b|\bapply\s+to\b|\bmatch\s+score\b", re.I), "job_directive:blocked"),
+    (re.compile(r"\bpick\s+\d+\s+job\b|\bpick\s+one\s+job\b|\bapply\s+to\b|\bmatch\s+score\b|\btailored\s+cover\s+letter\b|\bcover\s+letter\b|\bjob[- ]search\s+todo\b", re.I), "job_directive:blocked"),
     (re.compile(r"\bfocus\s+check[- ]in\b|\bsnooz\w*\b|\bmarked\s+(?:as\s+)?done\b", re.I), "focus_directive:blocked"),
-    (re.compile(r"grounded in (?:public tech feed|activity|report)|small tested milestone|real work, small steps|not a recycled trend", re.I), "boilerplate:blocked"),
+    (re.compile(r"grounded\s+in\s+(?:public\s+tech\s+feed|activity|report)|(?:next\s+step\s+is\s+a\s+)?small\s+tested\s+milestone|real\s+work,\s+small\s+steps|not\s+a\s+recycled\s+trend", re.I), "boilerplate:blocked"),
 ]
+
+
+# Fallback boilerplate that must never leak into generated or sent copy.
+_BOILERPLATE_STRIP_PATTERNS = (
+    re.compile(r"\bgrounded\s+in\s+(?:the\s+)?(?:public\s+tech\s+feed|activity|report)\b", re.I),
+    re.compile(r"\bthis\s+came\s+from\s+my\s+public\s+tech\s+feed\b,?", re.I),
+    re.compile(r"\b(?:the\s+)?next\s+step\s+is\s+a\s+small\s+tested\s+milestone\b", re.I),
+    re.compile(r"\bsmall\s+tested\s+milestone\b", re.I),
+    re.compile(r"\breal\s+work\s*,\s*small\s+steps\.?(?:\s*#buildinpublic\b)?", re.I),
+    re.compile(r"\bnot\s+a\s+recycled\s+trend\b", re.I),
+)
+
+
+def strip_boilerplate(text: str) -> str:
+    """Remove legacy fallback boilerplate while preserving readable copy."""
+    original = str(text or "")
+    if not original:
+        return ""
+    s = original
+    changed = False
+    for pat in _BOILERPLATE_STRIP_PATTERNS:
+        replaced = pat.sub(" ", s)
+        if replaced != s:
+            s = replaced
+            changed = True
+    if not changed:
+        return original
+    s = re.sub(r"[ \t]+", " ", s)
+    s = re.sub(r"[ \t]+([.,;:!?])", r"\1", s)
+    s = re.sub(r"[;:]+(?=[ \t]*[.!?])", "", s)
+    s = re.sub(r"([.!?])[ \t]*[;:]+", r"\1", s)
+    s = re.sub(r"([.!?])[ \t]*\1+", r"\1", s)
+    s = re.sub(r"[ \t]*\n[ \t]*", "\n", s)
+    s = re.sub(r"\n{3,}", "\n\n", s)
+    s = re.sub(r"^[ \t;:,.]+", "", s, flags=re.MULTILINE)
+    return s.strip()
 
 
 def social_blocklist_reason(text: str) -> str | None:

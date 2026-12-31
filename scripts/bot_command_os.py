@@ -19,9 +19,10 @@ social queues or @as_hakimo.
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 # --- ROOT & DATA PATHS ---
@@ -33,6 +34,404 @@ SCHEDULE_FILE = DATA_DIR / "schedule.json"
 IDEAS_BACKLOG = DATA_DIR / "ideas-backlog.json"
 BOT_DIRECTIVES = DATA_DIR / "bot-directives.json"
 ACTIVITY_LOG = DATA_DIR / "activity-log.csv"
+COMMAND_CENTER = REPORTS_DIR / "command-center.md"
+STATUS_FILE = COMMAND_CENTER
+
+# Canonical command catalog used by /help and "how many commands" replies.
+COMMANDS: list[tuple[str, str]] = [
+    ("/help", "show this help"),
+    ("/how many commands", "count and list supported commands"),
+    ("/status", "current focus, priorities, and recent activity"),
+    ("/calendar", "today and tomorrow events (Google Calendar + data/schedule.json)"),
+    ("/calendar next week", "7-day calendar view (today + next 6 days)"),
+    ("/link", "public channel and repo links"),
+    ("create post <topic> [signal]", "queue a social post"),
+    ("rewrite draft <id>", "queue a draft rewrite"),
+    ("tone <short|medium|long|brief> for <platform>", "adjust tone/length"),
+    ("pause auto-publish", "pause auto-publishing"),
+    ("resume auto-publish", "resume auto-publishing"),
+    ("trigger generation", "generate content now"),
+    ("add <idea>", "add an idea to ideas-backlog"),
+    ("record lesson <text>", "record a lesson"),
+    ("priority <track> <up|down|high|medium|low>", "update track priority"),
+    ("add <task> at <HH:MM> on <YYYY-MM-DD>", "add a calendar event"),
+    ("schedule <task>", "schedule a task"),
+    ("remind me <task>", "create a reminder"),
+    ("reschedule <task> to <HH:MM> on <YYYY-MM-DD>", "reschedule an event"),
+    ("cancel <task>", "cancel an event"),
+    ("update <task> deadline <YYYY-MM-DD>", "update a deadline"),
+    ("set style <text>", "set writing style"),
+    ("set platform.focus <platform>", "set platform focus"),
+    ("set weekly cap <n>", "set weekly cap"),
+    ("trigger workflow <name>", "dispatch an allowlisted workflow"),
+]
+HELP_COMMANDS = COMMANDS
+SUPPORTED_COMMANDS = COMMANDS
+
+
+def _normalize_utility_text(text: str) -> str:
+    s = str(text or "").strip().lower()
+    s = re.sub(r"^/\s*", "", s)
+    s = re.sub(r"@\w+", "", s)
+    s = s.replace("'", "").replace("\u2019", "")
+    s = re.sub(r"[^a-z0-9\s-]+", " ", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+_HELP_KEYS = {
+    "help",
+    "h",
+    "commands",
+    "show help",
+    "show commands",
+    "what commands",
+    "what commands can you use",
+    "what can you do",
+    "what do you do",
+    "how do i use this",
+}
+_HOW_MANY_KEYS = {
+    "how many commands",
+    "how many command",
+    "how many commands do you have",
+    "how many commands are there",
+    "how many commands can you do",
+    "how many",
+    "number of commands",
+    "command count",
+    "commands count",
+    "command count please",
+}
+_STATUS_KEYS = {
+    "status",
+    "current status",
+    "my status",
+    "focus",
+    "current focus",
+    "what is my status",
+    "whats my status",
+    "what is my focus",
+    "whats my focus",
+}
+_READ_CALENDAR_EXACT = {
+    "calendar",
+    "calander",
+    "calendar blocks",
+    "today calendar",
+    "tomorrow calendar",
+    "my calendar",
+    "upcoming calendar",
+    "upcoming events",
+    "events",
+    "event",
+    "schedule",
+    "my schedule",
+    "today schedule",
+    "tomorrow schedule",
+    "agenda",
+    "my agenda",
+    "show calendar",
+    "show my calendar",
+    "show schedule",
+    "show my schedule",
+    "show agenda",
+    "show my agenda",
+    "whats on my calendar",
+    "what is on my calendar",
+    "whats on my schedule",
+    "what is on my schedule",
+    "what do i have today",
+    "what do i have tomorrow",
+    "what do i have on my calendar",
+    "next week",
+    "next week calendar",
+    "calendar next week",
+    "next week schedule",
+    "schedule next week",
+    "my calendar next week",
+    "my schedule next week",
+    "next 7 days",
+    "7 day calendar",
+    "7 days",
+    "7-day calendar",
+    "week calendar",
+    "weekly calendar",
+    "this week calendar",
+    "this week schedule",
+}
+_WRITE_PREFIXES = (
+    "add ",
+    "create ",
+    "log ",
+    "record ",
+    "mark ",
+    "update ",
+    "delete ",
+    "cancel ",
+    "complete ",
+    "completed ",
+    "reschedule ",
+    "remind ",
+    "tone ",
+    "set ",
+    "priority ",
+    "trigger ",
+    "pause ",
+    "resume ",
+    "rewrite ",
+)
+
+
+def _calendar_days_from_text(text: str, days: int | None = None) -> int:
+    if days is not None:
+        try:
+            return max(1, int(days))
+        except (TypeError, ValueError):
+            pass
+    norm = _normalize_utility_text(text)
+    if re.search(r"\b(next week|next 7 days|7[ -]?day|7 days|seven days|week ahead|weekly|this week)\b", norm):
+        return 7
+    return 2
+
+
+def _is_calendar_read_query(text: str) -> bool:
+    norm = _normalize_utility_text(text)
+    if not norm:
+        return False
+    if norm in _READ_CALENDAR_EXACT:
+        return True
+    if norm.startswith(_WRITE_PREFIXES):
+        return False
+    if norm.startswith("schedule "):
+        parts = norm.split()
+        if len(parts) > 1 and parts[1] not in {
+            "today", "tomorrow", "next", "this", "my", "for", "the", "week",
+            "upcoming", "7", "seven", "calendar", "agenda", "events",
+        }:
+            return False
+    if re.search(r"\b(next week|next 7 days|7[ -]?day|7 days|seven days|week ahead|weekly|this week)\b", norm):
+        return True
+    words = set(norm.split())
+    if not (words & {"calendar", "calander", "schedule", "agenda", "event", "events"}):
+        return False
+    if len(norm) > 160:
+        return False
+    return True
+
+
+def help_reply() -> str:
+    """Expanded help reply listing all supported commands."""
+    lines = [f"Help — I support {len(COMMANDS)} commands:"]
+    for name, desc in COMMANDS:
+        lines.append(f"• {name} — {desc}")
+    lines.append("You can also send a voice note to log activity; no auto-apply or auto-publish.")
+    return "\n".join(lines)
+
+
+def how_many_commands_reply() -> str:
+    """Reply for 'how many commands' with count and full list."""
+    names = ", ".join(name for name, _ in COMMANDS)
+    return f"I support {len(COMMANDS)} commands: {names}"
+
+
+def strip_status_markup(text: str) -> str:
+    """Remove HTML comments and stray Markdown heading hashes from status text."""
+    cleaned = re.sub(r"<!--.*?-->", "", str(text or ""), flags=re.S)
+    lines: list[str] = []
+    for line in cleaned.splitlines():
+        line = re.sub(r"^\s*#{1,6}\s*", "", line)
+        line = line.replace("##", "")
+        lines.append(line.rstrip())
+    cleaned = "\n".join(lines)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+    return cleaned.strip()
+
+
+def read_status(path: str | Path | None = None, now: datetime | None = None) -> str:
+    """Read /status from the command center, stripping HTML comments and ##."""
+    p = Path(path) if path else COMMAND_CENTER
+    text = ""
+    if p.exists():
+        try:
+            text = p.read_text(encoding="utf-8", errors="replace")
+        except Exception:
+            text = ""
+    if not text:
+        # Fall back to the newest focus report if the command center is missing.
+        try:
+            focus_files = sorted(REPORTS_DIR.glob("focus-*.md"))
+            if focus_files:
+                text = focus_files[-1].read_text(encoding="utf-8", errors="replace")
+        except Exception:
+            text = ""
+    cleaned = strip_status_markup(text)
+    if not cleaned:
+        return "Status: no command center or focus report available yet."
+    return f"Status:\n{cleaned}"
+
+
+def _load_schedule_entries(schedule_data: object = None, schedule_file: str | Path | None = None) -> list[dict]:
+    data = schedule_data
+    if data is None:
+        p = Path(schedule_file) if schedule_file else SCHEDULE_FILE
+        if p.exists():
+            try:
+                data = json.loads(p.read_text(encoding="utf-8"))
+            except Exception:
+                data = []
+        else:
+            data = []
+    if isinstance(data, dict):
+        data = data.get("events") or data.get("items") or data.get("schedule") or []
+    if not isinstance(data, list):
+        return []
+    return [e for e in data if isinstance(e, dict)]
+
+
+def _today_eat(now: datetime | None = None) -> str:
+    try:
+        import eat_schedule as eat
+        return eat.eat_date(now)
+    except Exception:
+        if now is None:
+            now = datetime.now(timezone.utc)
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=timezone.utc)
+        return now.astimezone(timezone(timedelta(hours=3))).strftime("%Y-%m-%d")
+
+
+def _live_calendar_events(today: str, days: int, now: datetime | None = None) -> dict | None:
+    try:
+        import sync_calendar_blocks as scb
+        if not scb.env_truthy("GCAL_ENABLED"):
+            return None
+        kwargs: dict = {"days": days, "include_busy_calendars": True}
+        if now is not None:
+            kwargs["now"] = now
+        return scb.list_battle_plan_events(today, **kwargs)
+    except Exception:
+        return None
+
+
+def read_calendar(
+    query: str | dict = "",
+    days: int | None = None,
+    now: datetime | None = None,
+    schedule_data: object = None,
+    schedule_file: str | Path | None = None,
+    include_live: bool = True,
+) -> str:
+    """Read calendar for today+tomorrow (default) or a 7-day/'next week' window.
+
+    Merges live Google Calendar events (when enabled) with local private state
+    from data/schedule.json. Read-only.
+    """
+    if isinstance(query, dict):
+        opts = query
+        query = str(opts.get("query") or opts.get("text") or opts.get("range") or opts.get("period") or "")
+        if days is None:
+            days = opts.get("days")
+        if schedule_data is None:
+            schedule_data = opts.get("schedule_data")
+        if include_live is True and opts.get("include_live") is False:
+            include_live = False
+    query = str(query or "")
+    day_count = _calendar_days_from_text(query, days)
+    today = _today_eat(now)
+    try:
+        start = datetime.strptime(today, "%Y-%m-%d")
+    except Exception:
+        start = datetime.now(timezone.utc)
+        today = start.strftime("%Y-%m-%d")
+    window = [
+        (start + timedelta(days=i)).strftime("%Y-%m-%d")
+        for i in range(day_count)
+    ]
+    window_set = set(window)
+
+    header = (
+        f"Calendar — next {day_count} days (EAT):"
+        if day_count > 2
+        else "Calendar — today & tomorrow (EAT):"
+    )
+    if day_count == 7 and "next week" in query.lower():
+        header = "Calendar — next 7 days / next week (EAT):"
+    lines = [header]
+    errors: list[str] = []
+
+    live = _live_calendar_events(today, day_count, now) if include_live else None
+    if live is None and include_live:
+        if os.getenv("GCAL_ENABLED", "").strip().lower() not in {"1", "true", "yes", "on"}:
+            lines.append("Note: GCAL_ENABLED is off; showing data/schedule.json only.")
+    elif isinstance(live, dict):
+        errors = [str(e).strip() for e in (live.get("errors") or []) if str(e).strip()]
+        if errors:
+            lines.append(f"Note: {'; '.join(errors[:2])}")
+
+    grouped: dict[str, list[str]] = {}
+    seen: set[tuple[str, str, str]] = set()
+
+    # Live Google Calendar events first.
+    if isinstance(live, dict):
+        try:
+            import sync_calendar_blocks as scb
+        except Exception:
+            scb = None
+        for ev in live.get("events") or []:
+            if not isinstance(ev, dict):
+                continue
+            date_key = str(ev.get("date") or ev.get("start_iso") or "")[:10]
+            if date_key not in window_set:
+                continue
+            title = str(ev.get("summary") or "(no title)").strip() or "(no title)"
+            if ev.get("all_day"):
+                when = "All day"
+            else:
+                start_t = str(ev.get("start") or "").strip()
+                end_t = str(ev.get("end") or "").strip()
+                when = f"{start_t}–{end_t}" if start_t and end_t else (start_t or end_t or "Time TBD")
+            source = str(ev.get("calendar_label") or ev.get("calendar_id") or "Google Calendar").strip()
+            dedupe_key = (date_key, when, title.lower())
+            if dedupe_key in seen:
+                continue
+            seen.add(dedupe_key)
+            grouped.setdefault(date_key, []).append(f"• {when} — {title} ({source})")
+
+    # Local data/schedule.json entries merged in.
+    for entry in _load_schedule_entries(schedule_data, schedule_file):
+        date_key = str(entry.get("date") or entry.get("day") or "").strip()[:10]
+        if date_key not in window_set:
+            continue
+        task = str(entry.get("task") or entry.get("title") or entry.get("summary") or "").strip()
+        if not task:
+            continue
+        when = str(entry.get("time") or entry.get("start") or "").strip() or "All day"
+        dedupe_key = (date_key, when, task.lower())
+        if dedupe_key in seen:
+            continue
+        seen.add(dedupe_key)
+        grouped.setdefault(date_key, []).append(f"• {when} — {task} (schedule.json)")
+
+    if not grouped:
+        if errors:
+            lines.append("Could not read calendar: " + "; ".join(errors[:2]))
+        elif live is None and include_live:
+            lines.append("No events in data/schedule.json for this window.")
+        else:
+            lines.append("No events for this window (EAT).")
+        return "\n".join(lines)
+
+    for date_key in window:
+        if date_key not in grouped:
+            continue
+        label = date_key
+        if date_key == today:
+            label = f"Today ({date_key})"
+        elif len(window) > 1 and date_key == window[1]:
+            label = f"Tomorrow ({date_key})"
+        lines.append(label)
+        lines.extend(grouped[date_key])
+    return "\n".join(lines)
 
 # -- Fixed: parse_order matters! Calendar/plan_idea must be carefully ordered.
 # "add" is tried as social-first only when prefixed with /social; plain "add idea"
@@ -218,6 +617,14 @@ def parse_calendar_command(text: str) -> dict | None:
     Stay in private state - data/schedule.json. Never leak into public social queues.
     """
     t = text.strip().lower()
+
+    if _is_calendar_read_query(t):
+        return {
+            "domain": "calendar",
+            "action": "read_calendar",
+            "days": _calendar_days_from_text(t),
+            "query": text.strip(),
+        }
 
     # add event: "add <task> at <HH:MM> on <YYYY-MM-DD>"
     m = re.match(r"add\s+(.+?)\s+at\s+(\d{1,2}:\d{2})\s+on\s+(\d{4}-\d{2}-\d{2})", t)
@@ -489,6 +896,22 @@ def parse_command(text: str) -> dict | None:
     if not text or not text.strip():
         return None
 
+    # Utility read-only commands: help, command count, status, calendar reads.
+    norm = _normalize_utility_text(text)
+    if norm in _HELP_KEYS:
+        return {"domain": "help", "action": "help"}
+    if norm in _HOW_MANY_KEYS or re.search(r"\bhow many commands\b", norm):
+        return {"domain": "help", "action": "how_many_commands"}
+    if norm in _STATUS_KEYS or norm == "/status":
+        return {"domain": "status", "action": "read_status"}
+    if _is_calendar_read_query(text):
+        return {
+            "domain": "calendar",
+            "action": "read_calendar",
+            "days": _calendar_days_from_text(text),
+            "query": text.strip(),
+        }
+
     # Try each domain parser in order.
     # Note: plan_idea's "add" has a calendar-exclusion guard above; plain "add idea"
     # goes here, calendar "add event" goes to parse_calendar_command.
@@ -678,6 +1101,37 @@ def _process_command_impl(text: str, target_chat: str = "AI_SPACE") -> dict:
 
     domain = parsed["domain"]
     action = parsed["action"]
+
+    if domain == "help":
+        response_text = how_many_commands_reply() if action == "how_many_commands" else help_reply()
+        return {
+            "ok": True,
+            "response": response_text,
+            "domain": domain,
+            "action": action,
+            "affected_private": False,
+            "affected_public": False,
+        }
+
+    if domain == "status":
+        return {
+            "ok": True,
+            "response": read_status(),
+            "domain": domain,
+            "action": action,
+            "affected_private": True,
+            "affected_public": False,
+        }
+
+    if domain == "calendar" and action == "read_calendar":
+        return {
+            "ok": True,
+            "response": read_calendar(parsed.get("query", ""), days=parsed.get("days")),
+            "domain": domain,
+            "action": action,
+            "affected_private": True,
+            "affected_public": False,
+        }
 
     # Privacy: calendar and system_directive are private-only;
     # social and workflow_run may affect public state depending on context

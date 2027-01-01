@@ -340,6 +340,14 @@ def main() -> int:
     api_key = os.getenv("BUFFER_API_KEY")
     targets = resolve_buffer_targets()
 
+    # Weekly cap per channel: respect Buffer Free Plan pacing.
+    weekly_cap_per_channel = int(os.getenv("BUFFER_WEEKLY_CAP_PER_CHANNEL", "3"))
+
+    # Determine publish mode: direct auto-publish (not draft-only) when explicitly
+    # requested via env, but never override a channel-level save_to_draft=True.
+    draft_only = os.getenv("BUFFER_DRAFT_ONLY", "true").strip().lower() != "false"
+    publish_mode = os.getenv("BUFFER_PUBLISH_MODE", "draft").strip().lower()
+
     # Dry-run check mode: validate config and count eligible rows without making API calls.
     if os.getenv("BUFFER_DRY_RUN", "0").strip() == "1":
         # Report health status during dry-run
@@ -358,21 +366,6 @@ def main() -> int:
         update_health_from_result("ok", 0, "dry_run", len(eligible))
         save_health(health)
         return 0
-
-    # ---------------------------------------------------------------------------
-    # Weekly cap per channel: respect Buffer Free Plan pacing.
-    # BUFFER_WEEKLY_CAP_PER_CHANNEL defaults to 3; count per-platform weekly sends
-    # from the local state file and skip dispatch once the cap is hit, logging clearly.
-    # ---------------------------------------------------------------------------
-    weekly_cap_per_channel = int(os.getenv("BUFFER_WEEKLY_CAP_PER_CHANNEL", "3"))
-
-    # Determine publish mode: direct auto-publish (not draft-only) when explicitly
-    # requested via env, but never override a channel-level save_to_draft=True.
-    # Supported modes: "draft" (saveToDraft=true, default), "queue" (addToQueue without
-    # saveToDraft), "publish_now" (fully published, no scheduling). When mode is "queue"
-    # or "publish_now" we still guard per-channel weekly caps.
-    draft_only = os.getenv("BUFFER_DRAFT_ONLY", "true").strip().lower() != "false"
-    publish_mode = os.getenv("BUFFER_PUBLISH_MODE", "draft").strip().lower()
 
     # ---------------------------------------------------------------------------
     # Load state and initialize row_targets for per-target success tracking.

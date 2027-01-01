@@ -1,8 +1,8 @@
 {
-  "updated_at": "2027-01-01T12:38:21.445107+00:00",
+  "updated_at": "2027-01-01T12:46:34.358720+00:00",
   "counts": {
-    "ok": 12,
-    "empty": 2,
+    "ok": 14,
+    "empty": 0,
     "auth_err": 0,
     "parse_err": 0
   },
@@ -18,69 +18,64 @@
       "items": 25
     },
     {
-      "id": "tg-tikusjobs",
-      "status": "ok",
-      "items": 12
-    },
-    {
-      "id": "tg-infopluscallcenter",
-      "status": "empty",
-      "items": 0
-    },
-    {
-      "id": "tg-stableonlinejob22",
-      "status": "ok",
-      "items": 14
-    },
-    {
-      "id": "tg-opportunityspotter",
-      "status": "ok",
-      "items": 19
-    },
-    {
-      "id": "tg-ethioo_link",
+      "id": "tg-one_jobs",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-etubersjobs",
-      "status": "ok",
-      "items": 15
-    },
-    {
-      "id": "tg-BeleqetJobsAmaharic",
+      "id": "tg-ethio_job_vacancy1",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-Maroset",
+      "id": "tg-effoyjobs",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-abrenjobs",
+      "id": "tg-arifjobs",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-enatjobs21",
-      "status": "empty",
-      "items": 0
-    },
-    {
-      "id": "tg-jobhealet",
+      "id": "tg-HalalJobsEth",
       "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-RiseRecruits",
+      "id": "tg-tech_revolution_world",
       "status": "ok",
-      "items": 16
+      "items": 20
+    },
+    {
+      "id": "tg-ethiourgentjob",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-afriworkamharic",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-freelance_ethio",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-josad_software",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-CareerBridgeEthiopiaJobs",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-informationnegari",
+      "status": "ok",
+      "items": 8
     }
-  ],
-  "status": "no_change",
-  "http_code": 200,
-  "reason": "no_change",
-  "queued_count": 0,
-  "timestamp": 1798807539
+  ]
 }

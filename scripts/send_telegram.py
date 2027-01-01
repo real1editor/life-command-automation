@@ -79,6 +79,9 @@ PRIVATE_DELIVERY_MODES = ("focus", "voice")
 
 SEND_SPACING_SECONDS = 1.0
 _LAST_SEND_MONO = 0.0
+CONTENT_HASH_TTL_DAYS = pl.PUBLISH_TTL_DAYS
+
+_LAST_SELECTED_DOMAIN = None
 
 
 def pace_telegram_send() -> None:
@@ -924,19 +927,97 @@ def _direct_publish_active() -> bool:
     return clean_env_value(os.getenv("TELEGRAM_AI_POST_DIRECT", "true")).lower() in {"1", "true", "yes", "on"}
 
 
+def _as_utc(now: datetime | None) -> datetime:
+    if now is None:
+        return datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        return now.replace(tzinfo=timezone.utc)
+    return now.astimezone(timezone.utc)
+
+
+def _direct_post_max_per_run() -> int:
+    """Per-run direct @as_hakimo send cap (default 1)."""
+    raw = clean_env_value(os.getenv("TELEGRAM_AI_POST_MAX_PER_RUN", "1")) or "1"
+    try:
+        return max(0, int(raw))
+    except Exception:
+        return 1
+
+
+def _direct_post_min_interval_minutes() -> int:
+    """Minimum spacing between direct @as_hakimo posts (default 120 min)."""
+    raw = clean_env_value(os.getenv("TELEGRAM_AI_POST_MIN_INTERVAL_MINUTES", "120")) or "120"
+    try:
+        return max(0, int(raw))
+    except Exception:
+        return 120
+
+
+def _direct_post_slot_gate_enabled() -> bool:
+    return clean_env_value(os.getenv("TELEGRAM_AI_POST_SLOT_GATE", "false")).lower() in {
+        "1", "true", "yes", "on",
+    }
+
+
+def _last_public_post_at() -> datetime | None:
+    """Latest @as_hakimo publish time from the ledger or persisted state."""
+    latest = pl.last_publish_at(channel=PUBLIC_CHANNEL_CHAT_ID)
+    try:
+        state = load_state()
+        raw = state.get("last_public_post_at")
+        if raw:
+            dt = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            dt = dt.astimezone(timezone.utc)
+            if latest is None or dt > latest:
+                latest = dt
+    except Exception:
+        pass
+    return latest
+
+
+def _direct_post_pacing_block_reason(now: datetime | None, force: bool) -> str:
+    """Return a non-empty reason when pacing throttles a direct @as_hakimo post."""
+    if force:
+        return ""
+    now_utc = _as_utc(now)
+    last = _last_public_post_at()
+    if last is None:
+        return ""
+    last_utc = last.astimezone(timezone.utc)
+    min_interval = _direct_post_min_interval_minutes()
+    elapsed_min = (now_utc - last_utc).total_seconds() / 60.0
+    if min_interval > 0 and elapsed_min < min_interval:
+        return (
+            f"min spacing {min_interval}m: last public post "
+            f"{elapsed_min:.0f}m ago"
+        )
+    if (
+        _direct_post_slot_gate_enabled()
+        and eat.direct_post_slot_key(now_utc) == eat.direct_post_slot_key(last_utc)
+    ):
+        return f"already posted in EAT slot {eat.direct_post_slot(now_utc)}"
+    return ""
+
+
+def _row_fingerprints(row: dict[str, str]) -> dict[str, str]:
+    """Canonical URL/title/topic/content fingerprints for persistent dedupe."""
+    topic = _row_field(row, "Topic or Certificate")
+    tg_text = _row_field(row, "Telegram Text") or ""
+    url = _row_field(row, "Reference URL", "URL", "Link")
+    return pl.fingerprints(url=url, title=topic, text=tg_text)
+
+
 def _row_content_hash(row: dict[str, str]) -> str:
     """Deterministic hash of row content for repeat-send dedupe."""
-    topic = (row.get("Topic or Certificate") or "").strip()
-    tg_text = _row_field(row, "Telegram Text") or ""
-    url = (row.get("Reference URL") or "").strip()
-    raw = f"|{topic}|{tg_text}|{url}|"
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    return _row_fingerprints(row)["content_hash"]
 
 
 def _row_url_hash(row: dict[str, str]) -> str:
-    """Hash of row URL for dedupe."""
-    url = (row.get("Reference URL") or "").strip()
-    return hashlib.sha256(url.encode("utf-8")).hexdigest() if url else ""
+    """Hash of canonical row URL for dedupe."""
+    canon = pl.normalize_url(_row_field(row, "Reference URL", "URL", "Link"))
+    return hashlib.sha256(canon.encode("utf-8")).hexdigest() if canon else ""
 
 
 _hash_map: dict[str, str] = {}  # content_hash -> iso_ts
@@ -955,8 +1036,13 @@ def _prune_hashes() -> None:
 
 
 def _recently_sent_hashes() -> set[str]:
-    """Return set of content hashes still within TTL."""
-    return set(_hash_map.keys())
+    """Return set of content hashes still within TTL (memory + ledger)."""
+    _prune_hashes()
+    try:
+        recent = pl.recent_publish_index(days=CONTENT_HASH_TTL_DAYS)
+        return set(_hash_map.keys()) | recent["content_hashes"]
+    except Exception:
+        return set(_hash_map.keys())
 
 
 def _remember_hashes(content_hash: str, *, now: datetime | None = None) -> None:
@@ -982,6 +1068,28 @@ def _row_field(row: dict[str, str], *names: str) -> str:
         if value:
             return value
     return ""
+
+
+def _source_domain(url: str) -> str:
+    """Extract the root domain from a URL for back-to-back dedup."""
+    try:
+        parsed = urllib.parse.urlparse(url)
+        netloc = (parsed.netloc or "").lower()
+        if netloc.startswith("www."):
+            netloc = netloc[4:]
+        return netloc
+    except Exception:
+        return ""
+
+
+def _last_selected_domain() -> str | None:
+    global _LAST_SELECTED_DOMAIN
+    return _LAST_SELECTED_DOMAIN
+
+
+def _set_last_selected_domain(domain: str | None) -> None:
+    global _LAST_SELECTED_DOMAIN
+    _LAST_SELECTED_DOMAIN = domain
 
 
 def _row_has_draft_text(row: dict[str, str]) -> bool:
@@ -1067,6 +1175,7 @@ def send_content(
     disable_notification: bool = False,
     now=None,
     respect_quiet_hours: bool = True,
+    force: bool = False,
 ) -> int:
     """Send HQ preview cards only (never auto-publish to the public channel).
 
@@ -1118,6 +1227,21 @@ def send_content(
     selected = _select_content_rows(
         rows, posted, include_drafted=include_drafted, force_latest=force_latest
     )
+    # Enforce no back-to-back same-domain selection
+    last_domain = _last_selected_domain()
+    filtered: list[tuple[int, dict[str, str]]] = []
+    for _idx, r in selected:
+        ref_url = (r.get("Reference URL") or "").strip()
+        domain = _source_domain(ref_url) if ref_url else ""
+        if domain and domain == last_domain:
+            log(f"Skipping same-domain content back-to-back: {domain}")
+            continue
+        filtered.append((_idx, r))
+    # Update the last selected domain from the first filtered row
+    if filtered:
+        first_ref = (filtered[0][1].get("Reference URL") or "").strip()
+        _set_last_selected_domain(_source_domain(first_ref))
+    selected = filtered
     log(
         f"HQ content preview target_chat_id={mask_chat_id(hq_chat)} "
         f"(source=TELEGRAM_HQ_CHAT_ID) candidates={len(selected)}"
@@ -1238,40 +1362,173 @@ def send_content(
 
     # --- Direct auto-publish of telegram_ai_post to @as_hakimo when enabled ---
     if clean_env_value(os.getenv("TELEGRAM_AI_POST_DIRECT", "true")).lower() in {"1", "true", "yes", "on"}:
-        _direct_ai_post_to_channel(posted, now, respect_quiet_hours)
+        _direct_ai_post_to_channel(posted, now, respect_quiet_hours, force=force)
 
     return 0
 
 
-def _direct_ai_post_to_channel(posted: set[str], now: datetime | None, respect_quiet_hours: bool) -> None:
+def _direct_ai_post_to_channel(
+    posted: set[str],
+    now: datetime | None,
+    respect_quiet_hours: bool,
+    *,
+    force: bool = False,
+) -> None:
     """When TELEGRAM_AI_POST_DIRECT is enabled, publish the critic-approved telegram_ai_post
-    to TELEGRAM_CHANNEL_ID (@as_hakimo), deduped by content/row hash.  AI SPACE
+    to TELEGRAM_CHANNEL_ID (@as_hakimo), deduped by canonical URL, normalized title/topic
+    hash, and content hash persisted in the publish ledger for 30 days. AI SPACE
     (TELEGRAM_CHAT_ID) is completely untouched."""
     from_content_queue = read_csv(CONTENT_QUEUE)
     channel_id = clean_env_value(os.getenv("TELEGRAM_CHANNEL_ID"))
     if not channel_id:
         warn("TELEGRAM_CHANNEL_ID not set; skipping direct AI post publish.")
         return
+    if not from_content_queue:
+        return
+    max_per_run = _direct_post_max_per_run()
     seen: set[str] = set()
+    changed_rows = False
+    published_any = False
+    posted_changed = False
+    sent_this_run = 0
+    last_public_iso = ""
+    skip_statuses = {
+        "published", "posted", "sent", "skipped", "rewriterequested", "example",
+    }
+    allowed_statuses = {"ready", "approved", "drafted", "draftedinbuffer", ""}
     for idx, r in enumerate(from_content_queue):
         key = _content_preview_key(r)
         if key in posted or key in seen:
+            continue
+        status = (r.get("Status") or "").strip().lower()
+        if status in skip_statuses or status not in allowed_statuses:
             continue
         tg_text = _row_field(r, "Telegram Text")
         if not tg_text:
             continue
         seen.add(key)
+        fp = _row_fingerprints(r)
+        # Check persistent ledger BEFORE sending (canonical URL OR normalized topic hash OR content hash).
+        if pl.is_recently_published(
+            url=fp["url"],
+            title=fp["normalized_title"],
+            topic_hash=fp["topic_hash"],
+            content_hash=fp["content_hash"],
+            channel=PUBLIC_CHANNEL_CHAT_ID,
+            now=now,
+        ):
+            log(
+                "Direct AI post skipped (published within 30d TTL): "
+                f"topic={fp['normalized_title'][:60]!r} url={fp['url'][:80]}"
+            )
+            pl.record_skip(
+                key,
+                detail="already published within 30-day TTL (url/topic/content hash)",
+                source="send_telegram",
+                channel=PUBLIC_CHANNEL_CHAT_ID,
+                platform="telegram_ai_post",
+                **fp,
+            )
+            if status not in {"published", "posted"}:
+                r["Status"] = "Posted"
+                changed_rows = True
+            if key not in posted:
+                posted.add(key)
+                posted_changed = True
+            continue
+        # Per-run send cap (default 1 direct @as_hakimo post per run).
+        if not force and sent_this_run >= max_per_run:
+            log(
+                f"Direct AI post skipped (per-run cap reached: {sent_this_run}/{max_per_run}); "
+                f"leaving row pending for next slot: key={key[:60]}"
+            )
+            pl.record_skip(
+                key,
+                detail=f"per-run cap reached ({max_per_run}/run)",
+                source="send_telegram",
+                channel=PUBLIC_CHANNEL_CHAT_ID,
+                platform="telegram_ai_post",
+                **fp,
+            )
+            break
+        # Minimum spacing / optional EAT slot guard across runs.
+        pacing_reason = _direct_post_pacing_block_reason(now, force)
+        if pacing_reason:
+            log(
+                f"Direct AI post skipped (pacing guard: {pacing_reason}); "
+                f"leaving row pending for next slot: key={key[:60]}"
+            )
+            pl.record_skip(
+                key,
+                detail=f"pacing guard: {pacing_reason}",
+                source="send_telegram",
+                channel=PUBLIC_CHANNEL_CHAT_ID,
+                platform="telegram_ai_post",
+                **fp,
+            )
+            break
         formatted = format_for_channel(
             strip_boilerplate(strip_meta_preamble(tg_text)), "telegram_public"
         )
         if not formatted:
             continue
-        send_message(
+        published_at = _as_utc(now)
+        published_iso = published_at.isoformat()
+        ok = send_message(
             formatted,
             chat_id=channel_id,
             mode="content",
+            now=now if now is not None else published_at,
+        )
+        if not ok:
+            warn(
+                "Direct AI post send failed; leaving row status unchanged for retry: "
+                f"key={key[:60]}"
+            )
+            pl.record_block(
+                key,
+                detail="direct @as_hakimo send failed",
+                source="send_telegram",
+                channel=PUBLIC_CHANNEL_CHAT_ID,
+                platform="telegram_ai_post",
+                **fp,
+            )
+            continue
+        published_any = True
+        sent_this_run += 1
+        last_public_iso = published_iso
+        posted.add(key)
+        posted_changed = True
+        r["Status"] = "Published"
+        bs = (r.get("Buffer Status") or "").strip()
+        if not bs or bs.lower() in {"notqueued", "approvedbytelegram"}:
+            r["Buffer Status"] = "TelegramDirectPublished"
+        changed_rows = True
+        pl.record_publish(
+            key,
+            detail="direct @as_hakimo publish",
+            source="send_telegram",
+            channel=PUBLIC_CHANNEL_CHAT_ID,
+            platform="telegram_ai_post",
+            target_chat_id=channel_id,
+            ts=published_iso,
+            slot_key=eat.direct_post_slot_key(published_at),
+            **fp,
         )
         log(f"Direct AI post published to TELEGRAM_CHANNEL_ID (@as_hakimo): key={key[:60]}")
+        if not force and sent_this_run >= max_per_run:
+            break
+
+    if changed_rows:
+        write_csv(CONTENT_QUEUE, from_content_queue)
+    if posted_changed or published_any:
+        state = load_state()
+        state["posted_content"] = sorted(
+            set(state.get("posted_content", [])) | set(posted)
+        )[-500:]
+        if last_public_iso:
+            state["last_public_post_at"] = last_public_iso
+        save_state(state)
 
 
 def main() -> int:
@@ -1306,7 +1563,13 @@ def main() -> int:
     if args.mode == "digest":
         return send_digest(force=args.force)
     if args.mode == "content":
-        return send_content(include_drafted=args.include_drafted, force_latest=args.force_latest)
+        content_kwargs = {
+            "include_drafted": args.include_drafted,
+            "force_latest": args.force_latest,
+        }
+        if args.force:
+            content_kwargs["force"] = True
+        return send_content(**content_kwargs)
     if args.mode == "test":
         send_message(args.message or "✅ Life Agent Telegram test: working.", mode=args.mode)
         return 0

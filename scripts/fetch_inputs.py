@@ -53,8 +53,17 @@ try:
 except Exception:  # pragma: no cover - defensive fallback if imported oddly
     eat = None
 
+try:
+    import publish_ledger as pl
+except ImportError:  # imported as part of the scripts package
+    try:
+        from scripts import publish_ledger as pl
+    except Exception:  # pragma: no cover
+        pl = None
+
 ROOT = Path(__file__).resolve().parents[1]
 JOB_TRACKER = ROOT / os.getenv("JOB_TRACKER", "data/job-tracker.csv")
+CONTENT_QUEUE = ROOT / os.getenv("CONTENT_QUEUE", "data/content-queue.csv")
 DAILY_EMAILS_JSON = ROOT / os.getenv("DAILY_EMAILS_JSON", "data/daily_emails.json")
 FEEDS_FILE = ROOT / os.getenv("FEEDS_FILE", "feeds.txt")
 MAX_ITEMS = int(os.getenv("MAX_ITEMS", "40"))
@@ -78,6 +87,8 @@ def warn(msg: str) -> None:
 
 _LAST_PREVIEW_SEND_MONO = 0.0
 PREVIEW_SEND_SPACING_SECONDS = 1.0
+
+_LAST_SELECTED_DOMAIN = None
 
 
 def _pace_preview_send() -> None:
@@ -1282,8 +1293,21 @@ def fetch_telegram_channel_batch(
     return jobs, handles
 
 
+def _source_domain(url: str) -> str:
+    """Extract the root domain from a URL for back-to-back dedup."""
+    try:
+        parsed = urllib.parse.urlparse(url)
+        netloc = (parsed.netloc or "").lower()
+        if netloc.startswith("www."):
+            netloc = netloc[4:]
+        return netloc
+    except Exception:
+        return ""
+
+
 def fetch_feed_jobs() -> list[dict[str, str]]:
     """Load from local/example job-sources config; fallback to feeds.txt."""
+    global _LAST_SELECTED_DOMAIN
     config = load_job_sources_config()
     defaults = config.get("defaults") if isinstance(config.get("defaults"), dict) else DEFAULT_JOB_SOURCES["defaults"]
     sources = config.get("sources") if isinstance(config.get("sources"), list) else None
@@ -1293,6 +1317,13 @@ def fetch_feed_jobs() -> list[dict[str, str]]:
     if sources is not None and config_path is not None:
         for src in sources:
             if isinstance(src, dict):
+                url = (src.get("url") or "").strip()
+                domain = _source_domain(url)
+                # Skip if same domain as the previously selected one
+                if domain and domain == _LAST_SELECTED_DOMAIN:
+                    log(f"Skipping same-domain source (back-to-back): {domain}")
+                    continue
+                _LAST_SELECTED_DOMAIN = domain
                 jobs.extend(source_to_rows(src, defaults))
         tg_jobs, _handles = fetch_telegram_channel_batch(config, defaults)
         jobs.extend(tg_jobs)
@@ -1307,6 +1338,12 @@ def fetch_feed_jobs() -> list[dict[str, str]]:
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
+        domain = _source_domain(line)
+        # Skip if same domain as the previously selected one
+        if domain and domain == _LAST_SELECTED_DOMAIN:
+            log(f"Skipping same-domain source (back-to-back): {domain}")
+            continue
+        _LAST_SELECTED_DOMAIN = domain
         jobs.extend(source_to_rows({"id": line, "type": "rss", "enabled": True, "url": line}, defaults))
     return jobs
 
@@ -1325,8 +1362,52 @@ def existing_dedupe_keys(rows: Iterable[dict[str, str]]) -> set[str]:
     return keys
 
 
+def _published_and_queued_fingerprints() -> dict[str, set[str]]:
+    """Recent publish-ledger + content-queue fingerprints for ingestion dedupe."""
+    index: dict[str, set[str]] = {
+        "urls": set(),
+        "titles": set(),
+        "topic_hashes": set(),
+        "content_hashes": set(),
+    }
+    if pl is not None:
+        try:
+            recent = pl.recent_publish_index(days=pl.PUBLISH_TTL_DAYS)
+            for key in index:
+                index[key] |= set(recent.get(key, set()))
+        except Exception as e:
+            warn(f"Could not read publish ledger for dedupe: {e}")
+    try:
+        for row in read_csv_rows(CONTENT_QUEUE):
+            if pl is not None:
+                fp = pl.fingerprints(
+                    url=row.get("Reference URL") or "",
+                    title=row.get("Topic or Certificate") or "",
+                    text=row.get("Telegram Text") or "",
+                )
+            else:
+                fp = {
+                    "url": normalize_url(row.get("Reference URL") or ""),
+                    "normalized_title": normalize_title_key(row.get("Topic or Certificate") or ""),
+                    "topic_hash": "",
+                    "content_hash": "",
+                }
+            if fp.get("url"):
+                index["urls"].add(fp["url"])
+            if fp.get("normalized_title"):
+                index["titles"].add(fp["normalized_title"])
+            if fp.get("topic_hash"):
+                index["topic_hashes"].add(fp["topic_hash"])
+            if fp.get("content_hash"):
+                index["content_hashes"].add(fp["content_hash"])
+    except Exception as e:
+        warn(f"Could not read content queue for dedupe: {e}")
+    return index
+
+
 def merge_new_jobs(existing: list[dict[str, str]], incoming: list[dict[str, str]]) -> tuple[list[dict[str, str]], int]:
     seen = existing_dedupe_keys(existing)
+    published = _published_and_queued_fingerprints()
     added = 0
     for row in incoming:
         url = normalize_url(row.get("Job URL") or "")
@@ -1337,13 +1418,41 @@ def merge_new_jobs(existing: list[dict[str, str]], incoming: list[dict[str, str]
         if key in seen or (url_key and url_key in seen):
             continue
         # secondary normalized title+source guard
-        title_key = f"title:{normalize_title_key(title)}|source:{source.lower()}"
-        if normalize_title_key(title) and title_key in seen:
+        norm_title = normalize_title_key(title)
+        title_key = f"title:{norm_title}|source:{source.lower()}"
+        if norm_title and title_key in seen:
+            continue
+        # Dedupe incoming feed/social items against recent published ledger + content queue.
+        if pl is not None:
+            fp = pl.fingerprints(url=url, title=title, text="")
+        else:
+            fp = {
+                "url": url,
+                "normalized_title": norm_title,
+                "topic_hash": "",
+                "content_hash": "",
+            }
+        if fp.get("url") and fp["url"] in published["urls"]:
+            continue
+        if fp.get("normalized_title") and (
+            fp["normalized_title"] in published["titles"]
+            or (fp.get("topic_hash") and fp["topic_hash"] in published["topic_hashes"])
+        ):
+            continue
+        if fp.get("content_hash") and fp["content_hash"] in published["content_hashes"]:
             continue
         seen.add(key)
         if url_key:
             seen.add(url_key)
         seen.add(title_key)
+        for bucket, value in (
+            ("urls", fp.get("url")),
+            ("titles", fp.get("normalized_title")),
+            ("topic_hashes", fp.get("topic_hash")),
+            ("content_hashes", fp.get("content_hash")),
+        ):
+            if value:
+                published[bucket].add(value)
         row["Job URL"] = url or (row.get("Job URL") or "").strip()
         row["Job Title"] = title or (row.get("Job Title") or "(no title)")
         existing.append(row)

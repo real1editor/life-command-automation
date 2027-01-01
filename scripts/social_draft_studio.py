@@ -22,6 +22,8 @@ import csv
 import json
 import os
 import re
+import string
+import warnings
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -35,9 +37,18 @@ try:
 except ImportError:
     import platform_routing as routing
 
+try:
+    import publish_ledger as pl
+except ImportError:  # imported as part of the scripts package
+    try:
+        from . import publish_ledger as pl
+    except Exception:  # pragma: no cover
+        pl = None
+
 ROOT = Path(__file__).resolve().parents[1]
 SOCIAL_CHANNELS_FILE = ROOT / os.getenv("SOCIAL_CHANNELS_FILE", "data/social-channels.json")
 CONTENT_QUEUE = ROOT / os.getenv("CONTENT_QUEUE", "data/content-queue.csv")
+SAMPLE_DIR = ROOT / "prompts" / "samples"
 
 HEADERS = [
     "Date", "Skill Track", "Topic or Certificate", "Reference URL",
@@ -51,6 +62,52 @@ HEADERS = [
 ]
 
 CONTENT_HEADERS = HEADERS
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Sample file mapping: each platform has its own template with $-placeholders
+# ──────────────────────────────────────────────────────────────────────
+SAMPLE_FILES = {
+    "linkedin": SAMPLE_DIR / "linkedin.md",
+    "x": SAMPLE_DIR / "x.md",
+    "threads": SAMPLE_DIR / "threads.md",
+    "telegram_ai_post": SAMPLE_DIR / "telegram.md",
+    "tiktok": SAMPLE_DIR / "tiktok.md",
+    "youtube_shorts": SAMPLE_DIR / "youtube_shorts.md",
+    "youtube_long": SAMPLE_DIR / "youtube_long.md",
+    "instagram": SAMPLE_DIR / "instagram.md",
+    "facebook": SAMPLE_DIR / "facebook.md",
+}
+
+
+def _load_sample_template(platform: str) -> str:
+    """Load the template string for a given platform from its sample file.
+
+    Returns only the content after the "## Template" marker, excluding
+    the "## Anti-boilerplate Rules" section so those rules don't bleed
+    into generated output.
+    """
+    sample_path = SAMPLE_FILES.get(platform)
+    if not sample_path or not sample_path.exists():
+        return ""
+    text = sample_path.read_text(encoding="utf-8")
+    # Extract only the Template section, skipping Anti-boilerplate Rules
+    if "## Template" in text:
+        _, _, template_section = text.partition("## Template")
+        # Further strip the Anti-boilerplate Rules section if it follows
+        if "## Anti-boilerplate Rules" in template_section:
+            template_section = template_section[:template_section.index("## Anti-boilerplate Rules")]
+        return template_section.strip()
+    # Fallback: return the whole file if no Template marker (backward compat)
+    return text.strip()
+
+
+def _fill_template(template: str, **kwargs) -> str:
+    """Fill a template string using string.Template $-placeholders."""
+    if not template:
+        return ""
+    t = string.Template(template)
+    return t.substitute(**kwargs)
 
 
 def clean(s: str, limit: int = 300) -> str:
@@ -143,14 +200,13 @@ def read_feed_signals(feeds: list[str], timeout: int = 12) -> list[dict[str, str
     signals: list[dict[str, str]] = []
     for url in feeds[:10]:
         if not is_external_http_url(url):
-            warn(f"Skipping non-external feed source: {url!r}")
+            warnings.warn(f"Skipping non-external feed source: {url!r}")
             continue
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (life-agent)"})
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 raw = resp.read()
             root = ET.fromstring(raw)
-            # _feed_entries is defined later; expose it via __getattr__ fallback
             from . import platform_routing as routing
             items = root.findall(".//item")
             if items:
@@ -161,7 +217,6 @@ def read_feed_signals(feeds: list[str], timeout: int = 12) -> list[dict[str, str
             for item in entries[:5]:
                 title = item.findtext("title") or item.findtext(f"{ATOM_NS}title") or ""
                 link = ""
-                # Try to find the first link element with an href attribute
                 for ns in (ATOM_NS, ""):
                     for node in root.findall(f".//{ns}link") if ns else root.findall("link"):
                         href = (node.get("href") or "").strip()
@@ -173,15 +228,13 @@ def read_feed_signals(feeds: list[str], timeout: int = 12) -> list[dict[str, str
                 if title and link and is_external_http_url(link):
                     signals.append({"kind": "feed", "text": title, "url": link})
         except Exception as e:
-            warn(f"Feed unavailable {url}: {e}")
+            warnings.warn(f"Feed unavailable {url}: {e}")
     return signals
 
 
 def load_config() -> dict:
     path = SOCIAL_CHANNELS_FILE
     if not path.exists():
-        # CI has no local social-channels.json (gitignored); fall back to the
-        # committed example so channel/feed settings stay config-driven.
         example = path.with_name("social-channels.example.json")
         if not example.exists():
             return {}
@@ -190,153 +243,8 @@ def load_config() -> dict:
         obj = json.loads(path.read_text(encoding="utf-8"))
         return obj if isinstance(obj, dict) else {}
     except Exception as e:
-        warn(f"Could not read {path}: {e}")
+        warnings.warn(f"Could not read {path}: {e}")
         return {}
-
-
-def main() -> int:
-    cfg = load_config()
-    defaults = cfg.get("defaults") if isinstance(cfg.get("defaults"), dict) else {}
-    if not defaults.get("draft_only", True) or not defaults.get("never_auto_publish", True):
-        warn("Config requests publishing; Batch 2 is draft-only. Forcing draft-only.")
-    niche = cfg.get("niche") if isinstance(cfg.get("niche"), dict) else {}
-    keywords = [str(k) for k in (niche.get("keywords") or [])]
-    tone = str(niche.get("tone") or "practical, honest, builder-focused")
-    sources = cfg.get("sources") if isinstance(cfg.get("sources"), dict) else {}
-    # Only external public tech feeds/doc feeds are ingested; internal activity
-    # logs, focus reports, and other private state keys are never read here.
-    feeds = []
-    for source_key in ("niche_feeds", "release_feeds", "doc_feeds"):
-        feeds += [str(u) for u in (sources.get(source_key) or [])]
-    feeds = [u for u in feeds if is_external_http_url(u)]
-
-    signals = read_feed_signals(feeds)
-    if not signals:
-        log("No grounded external tech signals found; nothing drafted.")
-        return 0
-
-    rows = []
-    fieldnames: list[str] = []
-    if CONTENT_QUEUE.exists():
-        with CONTENT_QUEUE.open("r", encoding="utf-8-sig", newline="") as f:
-            reader = csv.DictReader(f)
-            rows = list(reader)
-            if reader.fieldnames:
-                fieldnames = list(reader.fieldnames)
-    for h in HEADERS:
-        if h not in fieldnames:
-            fieldnames.append(h)
-    existing_topics = {(r.get("Topic or Certificate") or "").strip().lower() for r in rows}
-
-    max_posts = int(os.getenv("MAX_POSTS_PER_RUN") or defaults.get("max_posts_per_run") or 1)
-    tracks = [t for t in ["ai-ml-data", "fullstack-web", "python-automation", "qa-testing", "video-editing"]]
-    candidates = list(signals)
-    added = 0
-    for track in tracks:
-        if added >= max_posts or not candidates:
-            break
-        # Pick an unused signal; skip any whose topic already exists, removing
-        # skipped signals from candidates so later tracks get a distinct topic.
-        chosen = None
-        while candidates:
-            signal = pick_topic(candidates, keywords)
-            topic = clean(signal.get("text") or "small shipped step", 140)
-            candidates = [s for s in candidates if s is not signal]
-            if topic.lower() in existing_topics:
-                continue
-            # Hard gates: never ingest private/internal/test/fallback content.
-            if safety.is_social_blocked(topic) or safety.is_social_blocked(signal.get("url") or ""):
-                warn(f"Rejected blocked feed signal for {track}: {topic[:80]}")
-                continue
-            # Hard gate: never insert minified JS/code blobs into the queue.
-            if safety.is_code_blob(signal.get("text") or ""):
-                warn(f"Rejected minified/code-like feed signal for {track}: {topic[:80]}")
-                continue
-            try:
-                topic = safety.sanitize_post_text(topic, max_len=200)
-            except ValueError as e:
-                warn(f"Rejected signal for {track}: {e}")
-                continue
-            chosen = (signal, topic)
-            break
-        if chosen is None:
-            break
-        signal, topic = chosen
-        ref = signal.get("url") or ""
-        if ref and not is_external_http_url(ref):
-            ref = ""
-        drafts = draft_from_signal(signal, track, tone, ref)
-        if any(safety.is_code_blob(v) for v in drafts.values()):
-            warn(f"Rejected generated drafts for {track}; code-density gate tripped.")
-            continue
-        rows.append({
-            "Date": now_date(),
-            "Skill Track": track,
-            "Topic or Certificate": topic,
-            "Reference URL": ref,
-            **drafts,
-            "Buffer Status": "NotQueued",
-            "Status": "Drafted",
-        })
-        existing_topics.add(topic.lower())
-        added += 1
-
-    if added:
-        CONTENT_QUEUE.parent.mkdir(parents=True, exist_ok=True)
-        with CONTENT_QUEUE.open("w", encoding="utf-8", newline="") as f:
-            w = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
-            w.writeheader()
-            for r in rows:
-                w.writerow({h: (r.get(h) or "") for h in fieldnames})
-    log(f"Drafted {added} grounded social row(s) (draft-only; never published).")
-    return 0
-
-
-def read_feed_signals(feeds: list[str], timeout: int = 12) -> list[dict[str, str]]:
-    """Read public external tech RSS/Atom feeds/docs only."""
-    signals: list[dict[str, str]] = []
-    for url in feeds[:10]:
-        if not is_external_http_url(url):
-            warn(f"Skipping non-external feed source: {url!r}")
-            continue
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (life-agent)"})
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                raw = resp.read()
-            root = ET.fromstring(raw)
-            items = root.findall(".//item")
-            if items:
-                entries = items
-            else:
-                ATOM_NS = "{http://www.w3.org/2005/Atom}"
-                entries = root.findall(f".//{ATOM_NS}entry") or root.findall(".//entry")
-            for item in entries[:5]:
-                title = item.findtext("title") or item.findtext(f"{ATOM_NS}title") or ""
-                link = ""
-                # Try to find the first link element with an href attribute
-                for ns in (ATOM_NS, ""):
-                    for node in root.findall(f".//{ns}link") if ns else root.findall("link"):
-                        href = (node.get("href") or "").strip()
-                        if href:
-                            link = href
-                            break
-                    if link:
-                        break
-                if title and link and is_external_http_url(link):
-                    signals.append({"kind": "feed", "text": title, "url": link})
-        except Exception as e:
-            warn(f"Feed unavailable {url}: {e}")
-    return signals
-
-
-def pick_topic(signals: list[dict[str, str]], keywords: list[str]) -> dict[str, str]:
-    """Pick a grounded external signal that overlaps niche keywords."""
-    kw = [k.lower() for k in keywords]
-    for s in signals:
-        text = (s.get("text") or "").lower()
-        if any(k in text for k in kw):
-            return s
-    return signals[0] if signals else {"kind": "feed", "text": "small shipped step", "url": ""}
 
 
 def now_date() -> str:
@@ -348,9 +256,8 @@ def log(msg: str) -> None:
     print(f"[social-studio] {msg}", flush=True)
 
 
-def __getattr__(name: str):
-    """Expose the canonical platform routing matrix on this module too."""
-    return getattr(routing, name)
+def _warn(msg: str) -> None:
+    warnings.warn(msg)
 
 
 SIGNAL_KIND_ENGINEERING = routing.SIGNAL_KIND_ENGINEERING
@@ -371,7 +278,6 @@ _VISUAL_SPECS = {
     "instagram": "Visual: carousel slide 1-3 with key tool/workflow shots",
     "facebook": "Visual: grounded physical business/operator photo with overlay",
 }
-
 
 # Crisp emoji sets per platform style (1-2 emojis max, never spammy).
 _CRISPI_EMOJIS = [
@@ -482,6 +388,110 @@ def _classify_signal_kind(signal: dict[str, str]) -> str:
     return "engineering"
 
 
+def _strip_links(text: str) -> str:
+    """Strip/http-remove URLs from text."""
+    return re.sub(r"https?://\S+", "", text)
+
+
+def _remove_update_track_prefix(text: str) -> str:
+    """Remove 'Update (track):' prefixes from text."""
+    return re.sub(r"^Update\s*\(\s*[^)]*\s*\):\s*", "", text, flags=re.IGNORECASE).strip()
+
+
+def _strip_links_from_body(text: str, platform: str) -> str:
+    """Strip links from X, Threads, Instagram, and Facebook post bodies."""
+    platforms_with_link_stripping = {"x", "threads", "instagram", "facebook"}
+    if platform in platforms_with_link_stripping:
+        text = _strip_links(text)
+    return text
+
+
+def _remove_update_track_from_body(text: str, platform: str) -> str:
+    """Remove 'Update (track):' prefixes from X, Threads, Instagram, Facebook bodies."""
+    platforms_with_prefix_removal = {"x", "threads", "instagram", "facebook"}
+    if platform in platforms_with_prefix_removal:
+        text = _remove_update_track_prefix(text)
+    return text
+
+
+def extract_core_brief(signal: dict[str, str], track: str, tone: str) -> str:
+    """Step A: Extract a clean, audience-focused Core Brief from the signal.
+
+    The core brief is a neutral, concise description of the topic,
+    stripped of all platform-specific formatting, meta-preambles,
+    and reference links. It serves as the shared foundation for
+    all platform-specific outputs.
+    """
+    topic = clean(signal.get("text") or "small shipped step", 180)
+    # Neutral tone, audience-focused: strip meta-preambles, code, boilerplate
+    brief = safety.sanitize_post_text(topic, reject_code=True)
+    # Remove any remaining meta-preamble framing
+    brief = safety.strip_meta_preamble(brief)
+    # Neutral gender phrasing
+    brief = safety.neutralize_gender_phrasing(brief)
+    # Remove Update (track): prefixes
+    brief = _remove_update_track_prefix(brief)
+    # Strip to sensible length for a core brief
+    brief = brief[:200].strip()
+    return brief
+
+
+def _generate_from_template(platform: str, core_brief: str, signal: dict[str, str],
+                             track: str, tone: str, ref: str) -> str:
+    """Step B: Generate platform output using that platform's sample template.
+
+    Reads the platform's sample file, fills $-placeholders with platform-
+    specific data, and returns the formatted output.
+    """
+    template = _load_sample_template(platform)
+    if not template:
+        # Fallback: return core brief cleaned
+        return core_brief
+
+    topic = (signal.get("text") or "small shipped step")
+    link = ref or (signal.get("url") or "")
+    topic_lower = topic.lower()
+
+    # Platform-specific data for template filling
+    emoji = _crisp_emoji(topic, style="hook", max_count=2)
+
+    # x_insight and threads_insight come from domain_angle
+    angle = domain_angle(track, topic)
+
+    # Build keyword args for template substitution
+    kwargs = {
+        "core_brief": core_brief,
+        "topic": topic,
+        "topic_lower": topic_lower,
+        "ref_link": link,
+        "crisp_emoji": emoji,
+        "x_insight": angle.get("x_insight", ""),
+        "threads_insight": angle.get("threads_insight", ""),
+        "short_takeaway": angle.get("short_takeaway", ""),
+        "hashtags": angle.get("hashtags", ""),
+        "emoji": emoji,
+    }
+
+    # Fill the template
+    output = _fill_template(template, **kwargs)
+
+    # Platform-specific post-processing
+    # Strip links from X, Threads, Instagram, Facebook bodies
+    output = _strip_links_from_body(output, platform)
+    # Remove "Update (track):" prefixes
+    output = _remove_update_track_from_body(output, platform)
+
+    # Ensure no raw markdown artifacts remain
+    for artifact in ("**", "__", "##", "`"):
+        if artifact in output:
+            output = output.replace(artifact, " ")
+
+    # Collapse whitespace
+        output = re.sub(r"\s+", " ", output).strip()
+
+    return output
+
+
 def draft_from_signal(signal: dict[str, str], track: str, tone: str, ref: str) -> dict[str, str]:
     kind = _classify_signal_kind(signal)
     topic = clean(signal.get("text") or "small shipped step", 180)
@@ -493,91 +503,48 @@ def draft_from_signal(signal: dict[str, str], track: str, tone: str, ref: str) -
         return format_for_channel(cleaned, profile)
 
     if kind in (SIGNAL_KIND_INCOME_GIGS, SIGNAL_KIND_MONETIZATION):
-        # Generate platform-native copy for each target.
-        # LinkedIn: technical consulting / productization framing (never hype).
-        li_topic = (
-            "Technical consulting & system productization opportunity"
-            if kind == SIGNAL_KIND_INCOME_GIGS
-            else "Grounded physical business / operator idea"
-        )
-        li = (
-            f"{li_topic}: {_TECH_CONSULTING_FRAMING}\n\n"
-            f"Frame gig/remote-work signals as engineering consulting or "
-            f"system productization—focus on measurable outcomes, not hype.\n\n"
-            f"Hashtags: #engineering #consulting #productized"
-        )
+        # Step A: Extract clean core brief (audience-focused, neutral, no fluff)
+        core_brief = extract_core_brief(signal, track, tone)
 
-        # Threads: conversational multi-line with crisp hooks.
-        threads = _monetization_copy(topic, "threads")
+        # Step B: Generate each platform's output independently using its own sample file
+        # LinkedIn: technical consulting/productization framing
+        li = _generate_from_template("linkedin", core_brief, signal, track, tone, link)
+        # LinkedIn specific: ensure technical consulting framing is present
+        if "technical consulting" not in li.lower() and "productization" not in li.lower():
+            li = (
+                f"Technical consulting & system productization opportunity\n\n"
+                f"Frame gig/remote-work signals as engineering consulting or "
+                f"system productization—focus on measurable outcomes, not hype.\n\n"
+                f"Hashtags: #engineering #consulting #productized"
+            )
 
-        # X: punchy single-idea hook, zero raw markdown.
-        x = _monetization_copy(topic, "x")
+        # Threads: conversational multi-line with crisp hooks
+        threads = _generate_from_template("threads", core_brief, signal, track, tone, link)
 
-        # Telegram (@as_hakimo): concise builder-first takeaway with emoji +
-        # engagement question for scannability, neutral gender phrasing.
-        tg = _crisp_emoji(
-            f"{topic}: {_FREELANCE_REMOTE_FRAMING}\nProof / source: {link or 'tracked build note'}",
-            style="hook",
-            max_count=1,
-        ) + f"\n💭 What gig experience has shaped your view?"
+        # X: punchy single-idea hook, zero raw markdown, links stripped
+        x = _generate_from_template("x", core_brief, signal, track, tone, link)
 
-        # Facebook: grounded physical business/operator ideas with neutral gender.
-        facebook = _monetization_copy(topic, "facebook")
+        # Telegram (@as_hakimo): concise builder-first takeaway with emoji + engagement question
+        tg = _generate_from_template("telegram_ai_post", core_brief, signal, track, tone, link)
 
-        # YouTube Shorts hook/outline still use the generic domain angle.
-        angle = domain_angle(track, topic)
-        link_line = f"\nReference: {link}" if link else ""
-        inline_link = f" {link}" if link else ""
-        video_pillars = routing.platform_emphasis("tiktok")
-        shorts_hook = f"{topic}: the practical takeaway from building this capability."
-        shorts_outline = (
-            f"0-2s hook: {topic} | 2-20s: 3 concrete takeaways from this public tech update "
-            f"| 20-30s: one next step and follow CTA."
-        )
-        long_hook = f"{topic} - a practical {track} explainer from the skill journey."
-        long_outline = (
-            f"1) Context: {topic}\n"
-            f"2) How this capability was built for {track} work\n"
-            f"3) Practical walkthrough and example\n"
-            f"4) Next step + CTA"
-        )
+        # TikTok: hook + spoken script format (ready-to-paste, no guidelines)
+        tiktok = _generate_from_template("tiktok", core_brief, signal, track, tone, link)
 
-        # TikTok: hook + spoken script format (ready-to-paste, no guidelines).
-        tiktok = (
-            f"Hook: {topic} — the gig opportunity that changed everything.\n"
-            f"Spoken script: share a quick win from your setup, the tool/workflow "
-            f"that made it possible, and one concrete next step the viewer can try "
-            f"today. Keep it under 60 seconds. 🎯"
-        )
+        # YouTube Shorts hook/outline
+        shorts_hook = _generate_from_template("youtube_shorts", core_brief, signal, track, tone, link)
+        shorts_outline = _generate_from_template("youtube_shorts", core_brief, signal, track, tone, link)
 
-        # YouTube Shorts hook/outline still use the generic domain angle.
-        # Enhance with title + 45-60s script format.
-        shorts_hook_enhanced = f"{topic} — 45-second skill snapshot"
-        shorts_outline_enhanced = (
-            f"0-15s: Introduce {topic} and the gig/remote-work angle. "
-            f"15-35s: Share 2-3 concrete takeaways from your setup. "
-            f"35-45s: One immediate next step the viewer can try."
-        )
-        long_hook_enhanced = f"{topic} — a practical gig explanation"
-        long_outline_enhanced = (
-            f"Title: {topic}\n"
-            f"Description: Share a practical lesson from your gig/remote-work setup—"
-            f"tools, workflow, or a niche that pays. Keep it grounded, no hype. "
-            f"Highlight one concrete next step for readers exploring similar work."
-        )
+        # YouTube Long-Form hook/outline
+        long_hook = _generate_from_template("youtube_long", core_brief, signal, track, tone, link)
+        long_outline = _generate_from_template("youtube_long", core_brief, signal, track, tone, link)
 
-        # Instagram: slide-by-slide carousel copy + caption format.
-        ig = (
-            f"{topic}\n"
-            f"Carousel slide 1: The gig opportunity at a glance.\n"
-            f"Carousel slide 2: Key tools/workflows that made it work.\n"
-            f"Carousel slide 3: One concrete takeaway the viewer can apply.\n"
-            f"Caption: {topic} — share your setup, tools, or a niche that pays. "
-            f"Keep it grounded, no hype. #buildinpublic"
-        )
+        # Instagram: carousel + caption format, links stripped
+        ig = _generate_from_template("instagram", core_brief, signal, track, tone, link)
+        # Facebook: grounded physical business format, links stripped
+        facebook = _generate_from_template("facebook", core_brief, signal, track, tone, link)
 
         return {
-            key: safety.strip_boilerplate(value)
+            key: _safe(key, value)
             for key, value in {
                 "LinkedIn Draft": li,
                 "X Draft": x,
@@ -587,88 +554,47 @@ def draft_from_signal(signal: dict[str, str], track: str, tone: str, ref: str) -
                 "Instagram Caption": ig,
                 "Facebook Caption": facebook,
                 "Telegram Text": tg,
-                "YouTube Shorts Hook": _safe("youtube_shorts", shorts_hook_enhanced),
-                "YouTube Shorts Outline": _safe("youtube_shorts", shorts_outline_enhanced),
-                "YouTube Long-Form Hook": _safe("youtube_long", long_hook_enhanced),
-                "YouTube Long-Form Outline": _safe("youtube_long", long_outline_enhanced),
+                "YouTube Shorts Hook": shorts_hook,
+                "YouTube Shorts Outline": shorts_outline,
+                "YouTube Long-Form Hook": long_hook,
+                "YouTube Long-Form Outline": long_outline,
             }.items()
         }
 
     if kind == SIGNAL_KIND_EXPERIENCE_SHARING:
-        # Experience-sharing signal: skill/workflow narratives grounded in public tech.
-        # Routes primarily to tiktok, youtube_shorts, youtube_long, threads, telegram_ai_post.
-        # LinkedIn stays technical/engineering lessons only; x stays minimal/concise.
-        angle = domain_angle(track, topic)
-        link_line = f"\nReference: {link}" if link else ""
-        inline_link = f" {link}" if link else ""
+        # Step A: Extract clean core brief
+        core_brief = extract_core_brief(signal, track, tone)
 
-        # TikTok: hook + spoken script format (ready-to-paste, no guidelines).
-        tiktok_text = (
-            f"Hook: {topic} — the skill workflow that changed everything.\n"
-            f"Spoken script: share a quick win from your setup, the tool/workflow "
-            f"that made it possible, and one concrete next step the viewer can try "
-            f"today. Keep it under 60 seconds. 🎯"
-        )
+        # Step B: Generate each platform's output using its own sample file
+        # Only experience_sharing target platforms get drafts
+        tiktok_text = _generate_from_template("tiktok", core_brief, signal, track, tone, link)
+        youtube_shorts_hook = _generate_from_template("youtube_shorts", core_brief, signal, track, tone, link)
+        youtube_long_hook = _generate_from_template("youtube_long", core_brief, signal, track, tone, link)
+        threads_text = _generate_from_template("threads", core_brief, signal, track, tone, link)
+        telegram_ai_post_text = _generate_from_template("telegram_ai_post", core_brief, signal, track, tone, link)
 
-        # YouTube Shorts: title + 45-60s script format (ready-to-paste).
-        shorts_hook = f"{topic} — 45-second skill snapshot"
-        shorts_outline = (
-            f"0-15s: Introduce {topic} and the skill/workflow angle. "
-            f"15-35s: Share 2-3 concrete takeaways from your setup. "
-            f"35-45s: One immediate next step the viewer can try."
-        )
-        # YouTube Long-Form: title + description format (ready-to-paste).
-        long_hook = f"{topic} — a practical skill journey explainer"
-        long_outline = (
-            f"Title: {topic}\n"
-            f"Description: Share a practical walkthrough and example from the skill journey—"
-            f"key takeaways and one clear next step for readers."
-        )
-
-        # Threads: conversational multi-line with crisp emoji hook.
-        threads_line = f"{angle['emoji']} {topic} - {angle['threads_insight']}"
-        threads = (_crisp_emoji(threads_line, style="hook", max_count=1) + " ").strip() + inline_link if inline_link else _crisp_emoji(threads_line, style="hook", max_count=1)
-
-        # Telegram (@as_hakimo): concise builder-first takeaway with emoji + engagement question.
-        tg_base = f"{angle['emoji']} {topic}\nBuilder takeaway: {angle['telegram_takeaway']}\nProof / source: {link or 'tracked build note'}"
-        engagement = f"💭 What skill pattern has shaped your view?"
-        tg = _crisp_emoji(tg_base, style="hook", max_count=1) + "\n" + engagement
-        # Deterministic critic pass before queue insertion
+        # Deterministic critic pass for telegram
         try:
-            safety.critic_post_text(tg, "telegram_ai_post")
+            safety.critic_post_text(telegram_ai_post_text, "telegram_ai_post")
         except ValueError as e:
-            warn(f"Critic rejected telegram_ai_post draft: {e}")
-        tg = f"Visual: {_VISUAL_SPECS.get('telegram_ai_post', 'Visual: proof screenshot')}\n{tg}"
+            _warn(f"Critic rejected telegram_ai_post draft: {e}")
+        telegram_ai_post_text = f"Visual: {_VISUAL_SPECS.get('telegram_ai_post', 'Visual: proof screenshot')}\n{telegram_ai_post_text}"
 
-        # Instagram: optional community tech breakdown (only if explicitly requested).
-        ig = (
-            f"{angle['emoji']} {topic}\n"
-            f"Carousel slide 1: The skill workflow at a glance.\n"
-            f"Carousel slide 2: Key tools/workflows that made it work.\n"
-            f"Carousel slide 3: One concrete takeaway the viewer can apply.\n"
-            f"Caption: {topic} — share your setup, tools, or a skill pattern. "
-            f"Keep it grounded, no hype. #buildinpublic"
-        )
+        # Instagram (experience sharing)
+        ig = _generate_from_template("instagram", core_brief, signal, track, tone, link)
 
-        # Facebook: optional community tech breakdown (only if explicitly requested).
-        facebook = (
-            f"{angle['emoji']} {topic}\n"
-            f"{angle['short_takeaway']} Community tech breakdown with a visual snapshot."
-            f"{inline_link} #buildinpublic"
-        )
+        # Facebook (experience sharing)
+        facebook = _generate_from_template("facebook", core_brief, signal, track, tone, link)
 
-        # Build draft dict with platform-key Draft format matching test expectations.
-        # Only include experience_sharing target platforms; omit linkedin/x to enforce
-        # the "linkedin = technical/engineering lessons only; x = minimal/concise" policy.
         return {
             "tiktok Draft": _safe("tiktok", tiktok_text),
-            "youtube_shorts Draft": _safe("youtube_shorts", shorts_hook),
-            "youtube_long Draft": _safe("youtube_long", long_hook),
-            "threads Draft": _safe("threads", threads),
-            "telegram_ai_post Draft": _safe("telegram_ai_post", tg),
+            "youtube_shorts Draft": _safe("youtube_shorts", youtube_shorts_hook),
+            "youtube_long Draft": _safe("youtube_long", youtube_long_hook),
+            "threads Draft": _safe("threads", threads_text),
+            "telegram_ai_post Draft": _safe("telegram_ai_post", telegram_ai_post_text),
         }
 
-    # Generic (engineering) signal path – unchanged behaviour below.
+    # Generic (engineering) signal path
     angle = domain_angle(track, topic)
     link_line = f"\nReference: {link}" if link else ""
     inline_link = f" {link}" if link else ""
@@ -690,7 +616,7 @@ def draft_from_signal(signal: dict[str, str], track: str, tone: str, ref: str) -
     try:
         safety.critic_post_text(tg, "telegram_ai_post")
     except ValueError as e:
-        warn(f"Critic rejected telegram_ai_post draft: {e}")
+        warnings.warn(f"Critic rejected telegram_ai_post draft: {e}")
     tg = f"Visual: {_VISUAL_SPECS.get('telegram_ai_post', 'Visual: proof screenshot')}\n{tg}"
 
     # LinkedIn: hook -> engineering context/constraint -> concrete takeaway + hashtags.
@@ -764,3 +690,277 @@ def draft_from_signal(signal: dict[str, str], track: str, tone: str, ref: str) -
         "YouTube Long-Form Hook": _safe("youtube_long", long_hook),
         "YouTube Long-Form Outline": _safe("youtube_long", long_outline),
     }
+
+
+now_date = now_date  # noqa: F811 shadowed by local function
+
+
+def __getattr__(name: str):
+    """Expose the canonical platform routing matrix on this module too."""
+    return getattr(routing, name)
+
+
+SIGNAL_KIND_ENGINEERING = routing.SIGNAL_KIND_ENGINEERING
+SIGNAL_KIND_INCOME_GIGS = routing.SIGNAL_KIND_INCOME_GIGS
+SIGNAL_KIND_MONETIZATION = routing.SIGNAL_KIND_MONETIZATION
+SIGNAL_KIND_EXPERIENCE_SHARING = routing.SIGNAL_KIND_EXPERIENCE_SHARING
+
+
+# ---------------------------------------------------------------------------
+# Copy-only output contract
+# ---------------------------------------------------------------------------
+_PREAMBLE_PREFIX_RE = re.compile(
+    r"^\s*(?:(?:sure|certainly|of course|absolutely|okay|ok)[\s,!.:-]+)?"
+    r"(?:here(?:'s|' is| are)|below(?: is| are)|this is|the following is|"
+    r"i(?:'ve| have) (?:drafted|created|written|prepared))\b"
+    r"(?:\s+(?:a|an|the|your|my|some|short|quick|ready|copy[- ]only))?"
+    r"[^:\n]{0,200}?"
+    r"\b(?:guide|framework|rubric|guidelines?|template|draft|post|caption|script|"
+    r"outline|checklist|breakdown|plan|copy)\b[^:\n]*",
+    re.IGNORECASE,
+)
+
+
+_META_HEADING_RE = re.compile(
+    r"^\s*(?:#{1,6}\s*)?(?:\*\*)?\s*"
+    r"(?:rubric|evaluation criteria|scoring criteria|grading criteria|"
+    r"instructions?|constraints?|framework|meta(?: notes?)?|why this works|"
+    r"explanation|rationale|quality checklist|copy checklist|checklist|"
+    r"content guidelines?|posting guidelines?|formatting guidelines?|"
+    r"notes? for (?:you|posting))"
+    r"\s*(?:\*\*)?\s*[:\-]?\s*",
+    re.IGNORECASE,
+)
+
+
+_META_STRONG_RE = re.compile(
+    r"\b(?:rubric|evaluation criteria|scoring criteria|grading criteria|"
+    r"copy checklist|quality checklist|posting guidelines|content guidelines|"
+    r"here(?:'s| is) a guide|here(?:'s| is) a framework|"
+    r"here(?:'s| is) the framework|here(?:'s| is) the rubric)\b",
+    re.IGNORECASE,
+)
+
+
+_COPY_LABEL_RE = re.compile(
+    r"^\s*(?:draft|post|caption|copy|body|final copy|message|"
+    r"telegram(?: post| text)?|linkedin(?: post)?|tiktok(?: caption)?|"
+    r"instagram(?: caption)?|facebook(?: caption)?|youtube(?: script| outline)?)"  # noqa: E501
+    r"\s*[:\-]\s*",
+    re.IGNORECASE,
+)
+
+
+_GUIDELINE_SENTENCE_RE = re.compile(
+    r"^\s*(?:[-*•]\s*|\d+[.)]\s*)?"
+    r"(?:you should|you must|make sure to|be sure to|"
+    r"avoid (?:using|posting|writing)|"
+    r"use (?:a|an) [\w\- ]{1,30} tone|"
+    r"keep (?:it|this|the post|captions?|copy) (?:under|between|to|short)|"
+    r"include (?:a|an|one|three|at least) (?:hook|cta|call to action|hashtag|takeaway)|"
+    r"limit (?:it|this|the post|captions?)? ?to|"
+    r"do not use|don't use|never use|"
+    r"start with a hook|end with a (?:clear )?(?:cta|call to action))\b",
+    re.IGNORECASE,
+)
+
+
+_META_CLOSING_RE = re.compile(
+    r"^\s*(?:i hope this helps|hope this helps|let me know if|feel free to|"
+    r"would you like me to|happy to (?:adjust|revise|rewrite)|"
+    r"this (?:draft|post|caption|copy) (?:is|was|uses|follows|includes)|"
+    r"if you want,? i can)\b.*$",
+    re.IGNORECASE,
+)
+
+
+_INSA_CYBER_RE = re.compile(
+    r"\bINSA\b[^.\n]{0,120}\b(?:cybersecurity|cyber security|cyber-security)\b[^.\n]{0,120}",
+    re.IGNORECASE,
+)
+
+
+_GENDER_REPLACEMENTS = (
+    (re.compile(r"\bhe/she\b", re.IGNORECASE), "they"),
+    (re.compile(r"\bs/he\b", re.IGNORECASE), "they"),
+    (re.compile(r"\bhe or she\b", re.IGNORECASE), "they"),
+    (re.compile(r"\bhim/her\b", re.IGNORECASE), "them"),
+    (re.compile(r"\bhim or her\b", re.IGNORECASE), "them"),
+    (re.compile(r"\bhis/her\b", re.IGNORECASE), "their"),
+    (re.compile(r"\bhis or her\b", re.IGNORECASE), "their"),
+    (re.compile(r"\bhimself/herself\b", re.IGNORECASE), "themselves"),
+    (re.compile(r"\bherself/himself\b", re.IGNORECASE), "themselves"),
+    (re.compile(r"\bhimself or herself\b", re.IGNORECASE), "themselves"),
+)
+
+
+def neutralize_gender_phrasing(text: str) -> str:
+    """Normalize explicit gendered slash/compound phrasing to neutral wording."""
+    s = str(text or "")
+    for pattern, replacement in _GENDER_REPLACEMENTS:
+        s = pattern.sub(replacement, s)
+    return s
+
+
+def normalize_insa_positioning(text: str) -> str:
+    """Keep INSA framed as Software Development & Emerging Technologies graduation."""
+    s = str(text or "")
+    if "INSA" not in s and "insa" not in s.lower():
+        return s
+    return _INSA_CYBER_RE.sub(INSA_POSITIONING, s)
+
+
+def _looks_substantive(value: str) -> bool:
+    stripped = re.sub(r"[\s\-–—:;,.!?]+", "", value or "")
+    return len(stripped) >= 3
+
+
+def _strip_leading_meta(lines: list[str]) -> list[str]:
+    lines = list(lines)
+    idx = 0
+    while idx < len(lines):
+        line = lines[idx]
+        if not line.strip():
+            lines.pop(idx)
+            continue
+        preamble = _PREAMBLE_PREFIX_RE.match(line)
+        if preamble:
+            tail = line[preamble.end():].lstrip(" \t:–—-").strip()
+            if tail and _looks_substantive(tail) and not _GUIDELINE_SENTENCE_RE.match(tail):
+                lines[idx] = tail
+                idx += 1
+            else:
+                lines.pop(idx)
+            continue
+        if _META_HEADING_RE.match(line):
+            lines.pop(idx)
+            continue
+        label = _COPY_LABEL_RE.match(line)
+        if label:
+            tail = line[label.end():].strip()
+            if tail:
+                lines[idx] = tail
+                idx += 1
+            else:
+                lines.pop(idx)
+            continue
+        break
+    return lines
+
+
+def meta_preamble_reason(text: str) -> str | None:
+    """Return a deterministic reason when text contains meta/guideline framing."""
+    s = str(text or "")
+    if not s.strip():
+        return None
+    if _PREAMBLE_PREFIX_RE.search(s):
+        return "meta_preamble"
+    if _META_STRONG_RE.search(s):
+        return "meta_guideline"
+    for line in s.splitlines():
+        if _META_HEADING_RE.match(line):
+            return "rubric_or_guideline_heading"
+        if _GUIDELINE_SENTENCE_RE.match(line):
+            return "guideline_language"
+    return None
+
+
+def contains_meta_preamble(text: str) -> bool:
+    return meta_preamble_reason(text) is not None
+
+
+def is_meta_preamble(text: str) -> bool:
+    return contains_meta_preamble(text)
+
+
+def strip_meta_preamble(text: str) -> str:
+    """Strip meta preambles/rubrics/framework framing into ready-to-publish copy."""
+    s = str(text or "").replace("\r\n", "\n").replace("\r", "\n")
+    if not s.strip():
+        return ""
+    s = normalize_insa_positioning(neutralize_gender_phrasing(s))
+    lines = _strip_leading_meta(s.split("\n"))
+
+    out: list[str] = []
+    in_meta_block = False
+    for line in lines:
+        if _META_HEADING_RE.match(line):
+            in_meta_block = True
+            continue
+        if in_meta_block:
+            stripped = line.strip()
+            if (
+                not stripped
+                or stripped.startswith(("-", "*", "•"))
+                or re.match(r"^\d+[.)]\s+", stripped)
+                or _GUIDELINE_SENTENCE_RE.match(line)
+            ):
+                continue
+            in_meta_block = False
+        if _META_CLOSING_RE.match(line):
+            # Closing assistant/meta chatter is never part of publishable copy.
+            continue
+        if _GUIDELINE_SENTENCE_RE.match(line):
+            continue
+        out.append(line)
+
+    # Also remove trailing copy labels that survived on a later line.
+    while out and not out[-1].strip():
+        out.pop()
+    result = "\n".join(out)
+    result = re.sub(r"[ \t]+", " ", result)
+    result = re.sub(r"\n{3,}", "\n\n", result)
+    return result.strip()
+
+
+# Friendly aliases for callers/tests.
+strip_meta_framing = strip_meta_preamble
+strip_meta = strip_meta_preamble
+clean_copy_only = strip_meta_preamble
+sanitize_copy_only = strip_meta_preamble
+to_copy_only = strip_meta_preamble
+copy_only_text = strip_meta_preamble
+
+
+def enforce_copy_only(text: str) -> str:
+    """Strip allowed framing, then reject if guideline/meta text still remains."""
+    cleaned = strip_meta_preamble(text)
+    if not cleaned:
+        raise ValueError("meta_preamble_rejected:empty_copy")
+    reason = meta_preamble_reason(cleaned)
+    if reason:
+        raise ValueError(f"meta_preamble_rejected:{reason}")
+    return cleaned
+
+
+def validate_copy_only(text: str) -> str:
+    """Strictly reject meta-preamble/rubric/guideline text; return clean copy."""
+    raw = str(text or "").strip()
+    if not raw:
+        raise ValueError("empty_copy")
+    reason = meta_preamble_reason(raw)
+    if reason:
+        raise ValueError(f"meta_preamble_rejected:{reason}")
+    cleaned = strip_meta_preamble(raw)
+    if not cleaned:
+        raise ValueError("meta_preamble_rejected:empty_copy")
+    return cleaned
+
+
+def reject_meta_preamble(text: str) -> str:
+    return validate_copy_only(text)
+
+
+def copy_only_rejection_reason(text: str) -> str | None:
+    raw = str(text or "").strip()
+    if not raw:
+        return "empty_copy"
+    reason = meta_preamble_reason(raw)
+    if reason:
+        return reason
+    if not strip_meta_preamble(raw):
+        return "empty_copy"
+    return None
+
+
+__all__ = [name for name in globals() if not name.startswith("_")]

@@ -24,6 +24,7 @@ import re
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 # --- ROOT & DATA PATHS ---
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,6 +37,9 @@ BOT_DIRECTIVES = DATA_DIR / "bot-directives.json"
 ACTIVITY_LOG = DATA_DIR / "activity-log.csv"
 COMMAND_CENTER = REPORTS_DIR / "command-center.md"
 STATUS_FILE = COMMAND_CENTER
+LIFE_GOALS_FILE = ROOT / "LIFE_GOALS.md"
+GOALS_FILE = LIFE_GOALS_FILE
+LIFE_GOALS = LIFE_GOALS_FILE
 
 # Canonical command catalog used by /help and "how many commands" replies.
 COMMANDS: list[tuple[str, str]] = [
@@ -43,8 +47,11 @@ COMMANDS: list[tuple[str, str]] = [
     ("/how many commands", "count and list supported commands"),
     ("/status", "current focus, priorities, and recent activity"),
     ("/calendar", "today and tomorrow events (Google Calendar + data/schedule.json)"),
+    ("schedule", "alias for /calendar"),
     ("/calendar next week", "7-day calendar view (today + next 6 days)"),
     ("/link", "public channel and repo links"),
+    ("goals", "show active goals and priorities from LIFE_GOALS.md"),
+    ("ideas", "summarize ideas-backlog.json"),
     ("create post <topic> [signal]", "queue a social post"),
     ("rewrite draft <id>", "queue a draft rewrite"),
     ("tone <short|medium|long|brief> for <platform>", "adjust tone/length"),
@@ -112,6 +119,23 @@ _STATUS_KEYS = {
     "whats my status",
     "what is my focus",
     "whats my focus",
+}
+_GOALS_QUERY_RE = re.compile(
+    r"^(?:please\s+)?(?:(?:whats|what|wt)\s+(?:is|are)\s+(?:in\s+)?|"
+    r"(?:whats|what|wt)\s+|(?:show|list|tell)\s+(?:me\s+)?)?"
+    r"(?:my\s+|the\s+|our\s+)?(?:current\s+|active\s+|main\s+|top\s+|life\s+)*"
+    r"(?:goals?|priorities?)(?:\s+(?:right\s+now|now|today|please))?$"
+)
+_IDEAS_QUERY_RE = re.compile(
+    r"^(?:please\s+)?(?:(?:whats|what|wt)\s+(?:is|are)\s+(?:in\s+)?|"
+    r"(?:whats|what|wt)\s+|(?:show|list|tell|read)\s+(?:me\s+)?)?"
+    r"(?:my\s+|the\s+|our\s+)?(?:current\s+|active\s+|saved\s+)?"
+    r"ideas?(?:\s+backlog)?(?:\s+(?:right\s+now|now|today|please))?$"
+)
+_QUIET_GREETING_KEYS = {
+    "ok", "okay", "ok thanks", "okay thanks", "k", "hi", "hello", "hey",
+    "hiya", "yo", "thanks", "thank you", "thx", "ty", "noted", "got it",
+    "cool", "sure", "good morning", "good afternoon", "good evening",
 }
 _READ_CALENDAR_EXACT = {
     "calendar",
@@ -194,6 +218,21 @@ def _calendar_days_from_text(text: str, days: int | None = None) -> int:
     return 2
 
 
+def is_quiet_greeting(text: str) -> bool:
+    """Return True for trivial greetings/acks that need no processing ack."""
+    return _normalize_utility_text(text) in _QUIET_GREETING_KEYS
+
+
+def _is_goals_query(text: str) -> bool:
+    norm = _normalize_utility_text(text)
+    return bool(norm) and bool(_GOALS_QUERY_RE.match(norm))
+
+
+def _is_ideas_query(text: str) -> bool:
+    norm = _normalize_utility_text(text)
+    return bool(norm) and bool(_IDEAS_QUERY_RE.match(norm))
+
+
 def _is_calendar_read_query(text: str) -> bool:
     norm = _normalize_utility_text(text)
     if not norm:
@@ -234,13 +273,32 @@ def how_many_commands_reply() -> str:
     return f"I support {len(COMMANDS)} commands: {names}"
 
 
+def _is_malformed_voice_row(line: str) -> bool:
+    """Detect empty/malformed audit rows such as '- | | n/a | blocked/failed'."""
+    body = re.sub(r"^\s*[-*]\s+", "", str(line or "")).strip()
+    if "|" not in body:
+        return False
+    cells = [c.strip() for c in body.split("|")]
+    # Drop leading/trailing empty cells produced by a leading pipe.
+    if cells and cells[0] == "":
+        cells = cells[1:]
+    if cells and cells[-1] == "":
+        cells = cells[:-1]
+    if len(cells) < 2:
+        return True
+    # Timestamp and tool are the first two columns; both must be present.
+    return not cells[0] or not cells[1]
+
+
 def strip_status_markup(text: str) -> str:
-    """Remove HTML comments and stray Markdown heading hashes from status text."""
+    """Remove HTML comments, stray ##, and malformed voice-action rows."""
     cleaned = re.sub(r"<!--.*?-->", "", str(text or ""), flags=re.S)
     lines: list[str] = []
     for line in cleaned.splitlines():
         line = re.sub(r"^\s*#{1,6}\s*", "", line)
         line = line.replace("##", "")
+        if _is_malformed_voice_row(line):
+            continue
         lines.append(line.rstrip())
     cleaned = "\n".join(lines)
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
@@ -268,6 +326,95 @@ def read_status(path: str | Path | None = None, now: datetime | None = None) -> 
     if not cleaned:
         return "Status: no command center or focus report available yet."
     return f"Status:\n{cleaned}"
+
+
+def read_goals_reply() -> str:
+    """Summarize active goals/priorities from LIFE_GOALS.md and command center."""
+    lines = ["Goals & priorities:"]
+    default_goals = ROOT / "LIFE_GOALS.md"
+    candidates = [Path(LIFE_GOALS), Path(GOALS_FILE), Path(LIFE_GOALS_FILE)]
+    goals_path = next((p for p in candidates if p != default_goals), candidates[0])
+    if not goals_path.exists():
+        goals_path = next((p for p in candidates if p.exists()), candidates[0])
+    if goals_path.exists():
+        try:
+            text = goals_path.read_text(encoding="utf-8", errors="replace")
+        except Exception:
+            text = ""
+        section = ""
+        for raw in text.splitlines():
+            line = raw.strip()
+            if line.startswith("## "):
+                low = line.lower()
+                if "long-term goals" in low or "current priorities" in low:
+                    section = line.lstrip("# ").strip()
+                    lines.append(f"{section}:")
+                else:
+                    section = ""
+                continue
+            if section and line.startswith("- "):
+                item = re.sub(r"^-\s*(?:\[[ xX]\]\s*)?", "", line).strip()
+                item = item.replace("**", "").strip()
+                if item and not re.fullmatch(r"[_ -]+", item):
+                    lines.append(f"- {item}")
+    try:
+        cc_path = Path(COMMAND_CENTER)
+        if cc_path.exists():
+            cc_text = strip_status_markup(cc_path.read_text(encoding="utf-8", errors="replace"))
+            m = re.search(r"^#1 Priority:\s*(.+)$", cc_text, flags=re.M | re.I)
+            if m and m.group(1).strip():
+                lines.append(f"#1 Priority: {m.group(1).strip()}")
+            m_step = re.search(r"^Next 5-minute step:\s*(.+)$", cc_text, flags=re.M | re.I)
+            if m_step and m_step.group(1).strip():
+                lines.append(f"Next 5-minute step: {m_step.group(1).strip()}")
+    except Exception:
+        pass
+    if len(lines) == 1:
+        return "Goals: no goal file or command center available yet."
+    return "\n".join(lines)
+
+
+def read_ideas_reply() -> str:
+    """Read and summarize data/ideas-backlog.json."""
+    path = Path(IDEAS_BACKLOG)
+    entries: list[Any] = []
+    if path.exists():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+            if isinstance(data, dict):
+                data = data.get("ideas") or data.get("items") or []
+            if isinstance(data, list):
+                entries = data
+        except Exception:
+            entries = []
+    if not entries:
+        return "Ideas backlog: empty (no ideas saved yet). Add one with: add <idea>."
+
+    status_counts: dict[str, int] = {}
+    unique: list[str] = []
+    seen: set[str] = set()
+    for item in reversed(entries):
+        if isinstance(item, dict):
+            text = str(item.get("idea") or item.get("task") or item.get("title") or "").strip()
+            status = str(item.get("status") or "pending").strip().lower() or "pending"
+        else:
+            text = str(item or "").strip()
+            status = "pending"
+        if not text:
+            continue
+        status_counts[status] = status_counts.get(status, 0) + 1
+        key = text.lower()
+        if key not in seen:
+            seen.add(key)
+            unique.append(text)
+    lines = [f"Ideas backlog ({len(entries)} total, {len(unique)} unique):"]
+    if status_counts:
+        lines.append("Status: " + ", ".join(f"{k}={v}" for k, v in sorted(status_counts.items())))
+    for idea in unique[:8]:
+        lines.append(f"- {idea}")
+    if len(unique) > 8:
+        lines.append(f"... plus {len(unique) - 8} more unique idea(s).")
+    return "\n".join(lines)
 
 
 def _load_schedule_entries(schedule_data: object = None, schedule_file: str | Path | None = None) -> list[dict]:
@@ -367,16 +514,14 @@ def read_calendar(
         errors = [str(e).strip() for e in (live.get("errors") or []) if str(e).strip()]
         if errors:
             lines.append(f"Note: {'; '.join(errors[:2])}")
+    if errors:
+        lines.append("Could not read calendar: " + "; ".join(errors[:2]))
 
     grouped: dict[str, list[str]] = {}
     seen: set[tuple[str, str, str]] = set()
 
     # Live Google Calendar events first.
     if isinstance(live, dict):
-        try:
-            import sync_calendar_blocks as scb
-        except Exception:
-            scb = None
         for ev in live.get("events") or []:
             if not isinstance(ev, dict):
                 continue
@@ -412,25 +557,29 @@ def read_calendar(
         seen.add(dedupe_key)
         grouped.setdefault(date_key, []).append(f"• {when} — {task} (schedule.json)")
 
-    if not grouped:
-        if errors:
-            lines.append("Could not read calendar: " + "; ".join(errors[:2]))
-        elif live is None and include_live:
-            lines.append("No events in data/schedule.json for this window.")
-        else:
-            lines.append("No events for this window (EAT).")
-        return "\n".join(lines)
+    # Always show the daily Battle Plan anchor blocks under Today (fallback when
+    # Google Calendar is off or has not synced them yet).
+    if day_count <= 2 and today in window_set:
+        if not any("battle plan" in line.lower() for line in grouped.get(today, [])):
+            fallback_blocks = [
+                "• 06:15–06:40 — Battle Plan #1: Money / Contract Move (Battle Plan)",
+                "• 08:30–08:55 — Battle Plan #2: ECE 2027 Exit-Exam Block (Battle Plan)",
+                "• 16:00–16:25 — Battle Plan #3: Creative / @as_hakimo Output (Battle Plan)",
+            ]
+            grouped[today] = fallback_blocks + grouped.get(today, [])
 
     for date_key in window:
-        if date_key not in grouped:
-            continue
-        label = date_key
         if date_key == today:
             label = f"Today ({date_key})"
         elif len(window) > 1 and date_key == window[1]:
             label = f"Tomorrow ({date_key})"
+        else:
+            label = date_key
         lines.append(label)
-        lines.extend(grouped[date_key])
+        if grouped.get(date_key):
+            lines.extend(grouped[date_key])
+        else:
+            lines.append("No extra scheduled tasks")
     return "\n".join(lines)
 
 # -- Fixed: parse_order matters! Calendar/plan_idea must be carefully ordered.
@@ -531,11 +680,20 @@ def parse_plan_idea_command(text: str) -> dict | None:
     ):
         return None
 
-    m = re.match(r"add\s+(.+)$", t)
-    if m:
-        idea = m.group(1).strip()
-        if not idea:
-            return None
+    # NEW: support "public idea: ..." (visibility: "public") vs default "idea: ..." (visibility: "private")
+    t_lower = t.lower()
+    is_public = t_lower.startswith("public idea:")
+    if is_public:
+        idea_text = t_lower[len("public idea:"):].strip()
+    else:
+        # default "idea: ..." with visibility: "private"
+        m = re.match(r"add\s+(.+)$", t)
+        if m:
+            idea_text = m.group(1).strip()
+        else:
+            idea_text = None
+
+    if idea_text:
         # ensure ideas-backlog.json exists
         IDEAS_BACKLOG.parent.mkdir(parents=True, exist_ok=True)
         if IDEAS_BACKLOG.exists():
@@ -544,14 +702,15 @@ def parse_plan_idea_command(text: str) -> dict | None:
             ideas = []
         ideas.append(
             {
-                "id": re.sub(r"[^a-z0-9]", "", (idea + str(datetime.now(timezone.utc).timestamp()))[-16:]),
-                "idea": idea,
+                "id": re.sub(r"[^a-z0-9]", "", (idea_text + str(datetime.now(timezone.utc).timestamp()))[-16:]),
+                "idea": idea_text,
+                "visibility": "public" if is_public else "private",
                 "created": datetime.now(timezone.utc).isoformat(),
                 "status": "pending",
             }
         )
         IDEAS_BACKLOG.write_text(json.dumps(ideas, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        return {"domain": "plan_idea", "action": "add_idea", "idea": idea}
+        return {"domain": "plan_idea", "action": "add_idea", "idea": idea_text, "visibility": "public" if is_public else "private"}
 
     # record lesson milestone
     m = re.match(r"record\s+lesson\s+(.+)$", t)
@@ -904,6 +1063,12 @@ def parse_command(text: str) -> dict | None:
         return {"domain": "help", "action": "how_many_commands"}
     if norm in _STATUS_KEYS or norm == "/status":
         return {"domain": "status", "action": "read_status"}
+    if _is_goals_query(text):
+        return {"domain": "goals", "action": "read_goals"}
+    if _is_ideas_query(text):
+        return {"domain": "ideas", "action": "read_ideas"}
+    if is_quiet_greeting(text):
+        return {"domain": "greeting", "action": "ack"}
     if _is_calendar_read_query(text):
         return {
             "domain": "calendar",
@@ -1092,7 +1257,7 @@ def _process_command_impl(text: str, target_chat: str = "AI_SPACE") -> dict:
     if not parsed:
         return {
             "ok": False,
-            "response": "I didn't understand that command. Try: /status, /calendar, help with social ideas, or a voice note.",
+            "response": "I didn't understand that command. Try: /status, /calendar, help, link, goals, ideas, schedule.",
             "domain": None,
             "action": None,
             "affected_private": False,
@@ -1120,6 +1285,37 @@ def _process_command_impl(text: str, target_chat: str = "AI_SPACE") -> dict:
             "domain": domain,
             "action": action,
             "affected_private": True,
+            "affected_public": False,
+        }
+
+    if domain == "goals":
+        return {
+            "ok": True,
+            "response": read_goals_reply(),
+            "domain": domain,
+            "action": action,
+            "affected_private": True,
+            "affected_public": False,
+        }
+
+    if domain == "ideas":
+        return {
+            "ok": True,
+            "response": read_ideas_reply(),
+            "domain": domain,
+            "action": action,
+            "affected_private": True,
+            "affected_public": False,
+        }
+
+    if domain == "greeting":
+        return {
+            "ok": True,
+            "response": "Got it.",
+            "quiet": True,
+            "domain": domain,
+            "action": action,
+            "affected_private": False,
             "affected_public": False,
         }
 
@@ -1279,7 +1475,7 @@ def process_voice_transcript(transcript: str, chat_context: str = "AI_SPACE") ->
     This is the integration point for handle_telegram_voice.py and the
     telegram-voice-handler.yml workflow.
     """
-    return process_command(transcript, chat_context=chat_context)
+    return process_command(transcript, target_chat=chat_context)
 
 
 def process_text_command(text: str, chat_context: str = "AI_SPACE") -> dict:
@@ -1288,4 +1484,4 @@ def process_text_command(text: str, chat_context: str = "AI_SPACE") -> dict:
     This is the integration point for the webhook worker and
     telegram-text-handler.yml workflow.
     """
-    return process_command(text, chat_context=chat_context)
+    return process_command(text, target_chat=chat_context)

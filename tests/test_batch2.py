@@ -133,6 +133,48 @@ class Batch2Tests(unittest.TestCase):
         finally:
             pb.gql = old
 
+    def test_buffer_create_post_success(self):
+        """Test Buffer createPost success response."""
+        old = pb.gql
+        try:
+            pb.gql = lambda query, variables, api_key: {
+                "data": {"createPost": {"__typename": "PostActionSuccess", "post": {"id": "post123", "status": "draft"}}}
+            }
+            ok, post_id, status = pb.create_post("key", "chan1", "hello world", draft_only=True)
+            self.assertTrue(ok)
+            self.assertEqual(post_id, "post123")
+            self.assertEqual(status, "draft")
+        finally:
+            pb.gql = old
+
+    def test_buffer_create_post_unauthorized(self):
+        """Test Buffer createPost 401 Unauthorized error."""
+        old = pb.gql
+        try:
+            pb.gql = lambda query, variables, api_key: {
+                "data": {"createPost": {"__typename": "UnauthorizedError", "message": "Invalid API key"}}
+            }
+            ok, info, status = pb.create_post("key", "chan1", "hello", draft_only=True)
+            self.assertFalse(ok)
+            self.assertIn("Invalid API key", info)
+            self.assertEqual(status, "unauthorizederror")
+        finally:
+            pb.gql = old
+
+    def test_buffer_create_post_generic_error(self):
+        """Test Buffer createPost generic unexpected error."""
+        old = pb.gql
+        try:
+            pb.gql = lambda query, variables, api_key: {
+                "data": {"createPost": {"__typename": "UnexpectedError", "message": "Something went wrong"}}
+            }
+            ok, info, status = pb.create_post("key", "chan1", "hello", draft_only=True)
+            self.assertFalse(ok)
+            self.assertIn("Something went wrong", info)
+            self.assertEqual(status, "unexpectederror")
+        finally:
+            pb.gql = old
+
     def test_social_draft_studio_grounding_and_draft_only(self):
         """Drafts are grounded strictly in external tech feeds and never published."""
         with tempfile.TemporaryDirectory() as td:
@@ -369,6 +411,108 @@ class Batch2Tests(unittest.TestCase):
                         os.environ.pop(k, None)
                     else:
                         os.environ[k] = v
+
+
+    def test_direct_as_hakimo_pacing_guard(self):
+        """Verify pacing guard blocks within 120 min and allows after via state file."""
+        from datetime import datetime, timedelta, timezone
+
+        # Within 120 min: pacing guard should block
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "data").mkdir()
+            old_chan = os.environ.get("TELEGRAM_CHANNEL_ID")
+            state = root / "data/.telegram_state.json"
+            # Simulate a post 40 min ago in the state
+            recent_ts = (datetime.now(timezone.utc) - timedelta(minutes=40)).isoformat()
+            state.write_text(json.dumps({
+                "last_public_post_at": recent_ts,
+                "posted_content": [],
+                "social_action_map": {}
+            }, ensure_ascii=False), encoding="utf-8")
+            queue = root / "data/content-queue.csv"
+            queue.write_text(
+                "Date,Skill Track,Topic or Certificate,Reference URL,"
+                "Telegram Text,Buffer Status,Status\n"
+                "2026-12-20,ai-ml-data,Test topic,https://example.com/post,Body,NotQueued,Ready\n",
+                encoding="utf-8",
+            )
+            sent = []
+            os.environ["TELEGRAM_CHANNEL_ID"] = "@as_hakimo"
+            try:
+                def fake_send(text, **kwargs):
+                    sent.append((text, kwargs))
+                    return True
+
+                old = (st.send_message, st.CONTENT_QUEUE, st.STATE_FILE)
+                st.send_message = fake_send
+                st.CONTENT_QUEUE = queue
+                st.STATE_FILE = state
+                try:
+                    st._direct_ai_post_to_channel(set(), datetime.now(timezone.utc), False)
+                    self.assertEqual(len(sent), 0,
+                                     "Expected 0 sends within 120-min pacing window")
+                    rows = st.read_csv(queue)
+                    self.assertEqual(rows[0]["Status"], "Ready")
+                finally:
+                    st.send_message, st.CONTENT_QUEUE, st.STATE_FILE = old
+                if old_chan is None:
+                    os.environ.pop("TELEGRAM_CHANNEL_ID", None)
+                else:
+                    os.environ["TELEGRAM_CHANNEL_ID"] = old_chan
+            finally:
+                # Clean up state file
+                if state.exists():
+                    state.unlink()
+
+        # After 120 min: pacing guard should allow
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "data").mkdir()
+            old_chan = os.environ.get("TELEGRAM_CHANNEL_ID")
+            state = root / "data/.telegram_state.json"
+            # Simulate a post 130 min ago (past 120-min window)
+            old_ts = (datetime.now(timezone.utc) - timedelta(minutes=130)).isoformat()
+            state.write_text(json.dumps({
+                "last_public_post_at": old_ts,
+                "posted_content": [],
+                "social_action_map": {}
+            }, ensure_ascii=False), encoding="utf-8")
+            queue = root / "data/content-queue.csv"
+            queue.write_text(
+                "Date,Skill Track,Topic or Certificate,Reference URL,"
+                "Telegram Text,Buffer Status,Status\n"
+                "2026-12-20,ai-ml-data,Test topic,https://example.com/post,Fresh body,NotQueued,Ready\n",
+                encoding="utf-8",
+            )
+            sent = []
+            os.environ["TELEGRAM_CHANNEL_ID"] = "@as_hakimo"
+            try:
+                def fake_send(text, **kwargs):
+                    sent.append((text, kwargs))
+                    return True
+
+                old = (st.send_message, st.CONTENT_QUEUE, st.STATE_FILE)
+                st.send_message = fake_send
+                st.CONTENT_QUEUE = queue
+                st.STATE_FILE = state
+                try:
+                    st._direct_ai_post_to_channel(set(), datetime.now(timezone.utc), False)
+                    self.assertEqual(len(sent), 1,
+                                     "Expected 1 send after 120-min pacing window elapsed")
+                    self.assertEqual(sent[0][1].get("chat_id"), "@as_hakimo")
+                    rows = st.read_csv(queue)
+                    self.assertEqual(rows[0]["Status"], "Published")
+                finally:
+                    st.send_message, st.CONTENT_QUEUE, st.STATE_FILE = old
+                if old_chan is None:
+                    os.environ.pop("TELEGRAM_CHANNEL_ID", None)
+                else:
+                    os.environ["TELEGRAM_CHANNEL_ID"] = old_chan
+            finally:
+                # Clean up state file
+                if state.exists():
+                    state.unlink()
 
 
 if __name__ == "__main__":

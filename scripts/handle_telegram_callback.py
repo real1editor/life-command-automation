@@ -27,6 +27,16 @@ from content_safety import format_for_channel
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+try:
+    import publish_ledger as pl
+except ImportError:  # imported as part of the scripts package
+    from scripts import publish_ledger as pl
+
+try:
+    import eat_schedule as eat
+except ImportError:  # imported as part of the scripts package
+    from scripts import eat_schedule as eat
+
 ROOT = Path(__file__).resolve().parents[1]
 STATE_FILE = ROOT / "data/.telegram_state.json"
 JOB_TRACKER = ROOT / os.getenv("JOB_TRACKER", "data/job-tracker.csv")
@@ -396,10 +406,55 @@ def approval_from_hq(source_chat_id: str | None) -> bool:
     return hq == src
 
 
-def publish_social_to_telegram(row: dict[str, str]) -> tuple[bool, str]:
+def _public_post_pacing_reason(now: datetime | None, force: bool) -> str:
+    """Return a non-empty reason when public channel pacing throttles a publish."""
+    if force:
+        return ""
+    now_utc = now or datetime.now(timezone.utc)
+    if now_utc.tzinfo is None:
+        now_utc = now_utc.replace(tzinfo=timezone.utc)
+    now_utc = now_utc.astimezone(timezone.utc)
+    last = pl.last_publish_at(channel=AI_POST_CHANNEL_HANDLE)
+    try:
+        state = load_json(STATE_FILE)
+        raw = state.get("last_public_post_at")
+        if raw:
+            dt = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            dt = dt.astimezone(timezone.utc)
+            if last is None or dt > last:
+                last = dt
+    except Exception:
+        pass
+    if last is None:
+        return ""
+    raw_min = clean_env_value(os.getenv("TELEGRAM_AI_POST_MIN_INTERVAL_MINUTES", "120")) or "120"
+    try:
+        min_interval = max(0, int(raw_min))
+    except Exception:
+        min_interval = 120
+    elapsed_min = (now_utc - last.astimezone(timezone.utc)).total_seconds() / 60.0
+    if min_interval > 0 and elapsed_min < min_interval:
+        return f"min spacing {min_interval}m: last public post {elapsed_min:.0f}m ago"
+    slot_gate = clean_env_value(os.getenv("TELEGRAM_AI_POST_SLOT_GATE", "false")).lower() in {
+        "1", "true", "yes", "on",
+    }
+    if slot_gate and eat.direct_post_slot_key(now_utc) == eat.direct_post_slot_key(last):
+        return f"already posted in EAT slot {eat.direct_post_slot(now_utc)}"
+    return ""
+
+
+def publish_social_to_telegram(
+    row: dict[str, str],
+    *,
+    now: datetime | None = None,
+    force: bool = False,
+) -> tuple[bool, str]:
     """Publish one approved social draft to TELEGRAM_CHANNEL_ID. Never Buffer/AI SPACE.
 
     Delivers immediately 24/7; there is no night-mute gate on approval publishes.
+    Persistent dedupe (30-day TTL) and public-channel pacing still apply.
     """
     token = clean_env_value(os.getenv("TELEGRAM_BOT_TOKEN"))
     channel = clean_env_value(os.getenv("TELEGRAM_CHANNEL_ID"))
@@ -428,6 +483,54 @@ def publish_social_to_telegram(row: dict[str, str]) -> tuple[bool, str]:
     if not text:
         warn("Direct publish skipped: empty Telegram Text.")
         return False, "empty_text"
+    fp = pl.fingerprints(
+        url=row.get("Reference URL") or "",
+        title=row.get("Topic or Certificate") or "",
+        text=row.get("Telegram Text") or "",
+    )
+    if pl.is_recently_published(
+        url=fp["url"],
+        title=fp["normalized_title"],
+        topic_hash=fp["topic_hash"],
+        content_hash=fp["content_hash"],
+        channel=AI_POST_CHANNEL_HANDLE,
+        now=now,
+    ):
+        warn(
+            "Direct publish skipped: item already published to "
+            f"{AI_POST_CHANNEL_HANDLE} within 30-day TTL "
+            f"topic={fp['normalized_title'][:60]!r} url={fp['url'][:80]}"
+        )
+        try:
+            pl.record_skip(
+                _content_key(row),
+                detail="already published within 30-day TTL (url/topic/content hash)",
+                source="handle_telegram_callback",
+                channel=AI_POST_CHANNEL_HANDLE,
+                platform="telegram_ai_post",
+                **fp,
+            )
+        except Exception:
+            pass
+        return False, "already_published"
+    pacing_reason = _public_post_pacing_reason(now, force)
+    if pacing_reason:
+        warn(
+            f"Direct publish skipped (pacing guard: {pacing_reason}); "
+            f"leaving draft Approved for next slot topic={fp['normalized_title'][:60]!r}"
+        )
+        try:
+            pl.record_skip(
+                _content_key(row),
+                detail=f"pacing guard: {pacing_reason}",
+                source="handle_telegram_callback",
+                channel=AI_POST_CHANNEL_HANDLE,
+                platform="telegram_ai_post",
+                **fp,
+            )
+        except Exception:
+            pass
+        return False, "throttled"
     targets = [channel]
     if channel == AI_POST_CHANNEL_ID:
         targets.append(AI_POST_CHANNEL_HANDLE)
@@ -458,6 +561,26 @@ def publish_social_to_telegram(row: dict[str, str]) -> tuple[bool, str]:
                         f"Telegram direct publish OK channel={target} "
                         f"status={resp.status} response={body[:300]}"
                     )
+                    try:
+                        published_at = (
+                            now if now is not None else datetime.now(timezone.utc)
+                        )
+                        if published_at.tzinfo is None:
+                            published_at = published_at.replace(tzinfo=timezone.utc)
+                        published_at = published_at.astimezone(timezone.utc)
+                        pl.record_publish(
+                            _content_key(row),
+                            detail="direct @as_hakimo publish",
+                            source="handle_telegram_callback",
+                            channel=AI_POST_CHANNEL_HANDLE,
+                            platform="telegram_ai_post",
+                            target_chat_id=target_chat,
+                            ts=published_at.isoformat(),
+                            slot_key=eat.direct_post_slot_key(published_at),
+                            **fp,
+                        )
+                    except Exception as e:
+                        warn(f"Could not record publish ledger entry: {e}")
                     return True, "ok"
                 warn(
                     f"Telegram direct publish non-2xx channel={target} "
@@ -551,6 +674,18 @@ def handle_social(action: str, item_id: str, source_chat_id: str | None = None, 
                     f"Approved draft published directly to Telegram channel "
                     f"(id={item_id}, hq={mask_chat_id(source_chat_id)}, "
                     f"channel={mask_chat_id(os.getenv('TELEGRAM_CHANNEL_ID'))})."
+                )
+            elif info == "already_published":
+                row["Status"] = "Posted"
+                row["Buffer Status"] = "TelegramDirectPublished"
+                log(
+                    f"Approved draft already published to Telegram channel within TTL; "
+                    f"marked Posted without resending (id={item_id})."
+                )
+            elif info == "throttled":
+                log(
+                    f"Approved draft throttled by public-channel pacing; draft stays "
+                    f"Approved for next staggered slot (id={item_id})."
                 )
             else:
                 warn(f"Direct Telegram publish failed ({info}); draft stays Approved, not retried automatically.")

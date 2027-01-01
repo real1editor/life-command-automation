@@ -406,5 +406,19 @@
     "idea": "New Python automation project for CLI tools",
     "created": "2026-12-29T22:11:22.346483+00:00",
     "status": "pending"
+  },
+  {
+    "id": "798803494353519",
+    "idea": "my new startup idea",
+    "visibility": "private",
+    "created": "2027-01-01T11:38:14.353619+00:00",
+    "status": "pending"
+  },
+  {
+    "id": "798803494364245",
+    "idea": "a new ai course",
+    "visibility": "public",
+    "created": "2027-01-01T11:38:14.364277+00:00",
+    "status": "pending"
   }
 ]

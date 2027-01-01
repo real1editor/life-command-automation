@@ -1,8 +1,13 @@
 {
-  "updated_at": "2027-01-01T08:57:27.202793+00:00",
+  "updated_at": "2026-12-31T02:01:30.170951+00:00",
+  "status": "no_change",
+  "http_code": 200,
+  "reason": "no_change",
+  "queued_count": 0,
+  "timestamp": 1798804085,
   "counts": {
-    "ok": 14,
-    "empty": 0,
+    "ok": 12,
+    "empty": 2,
     "auth_err": 0,
     "parse_err": 0
   },
@@ -10,72 +15,114 @@
     {
       "id": "imap",
       "status": "ok",
+      "http_code": 200,
+      "reason": "healthy",
+      "queued_count": 0,
       "items": 0
     },
     {
       "id": "wwr-programming-rss",
       "status": "ok",
+      "http_code": 200,
+      "reason": "healthy",
+      "queued_count": 0,
       "items": 25
+    },
+    {
+      "id": "tg-Ethiojobshubs",
+      "status": "ok",
+      "http_code": 200,
+      "reason": "healthy",
+      "queued_count": 0,
+      "items": 20
+    },
+    {
+      "id": "tg-mikijobsmj",
+      "status": "ok",
+      "http_code": 200,
+      "reason": "healthy",
+      "queued_count": 0,
+      "items": 19
+    },
+    {
+      "id": "tg-careerbridgeethiopiacommunity",
+      "status": "empty",
+      "http_code": 200,
+      "reason": "no_data",
+      "queued_count": 0,
+      "items": 0
+    },
+    {
+      "id": "tg-hahujobs",
+      "status": "ok",
+      "http_code": 200,
+      "reason": "healthy",
+      "queued_count": 0,
+      "items": 20
+    },
+    {
+      "id": "tg-hahujobsforfreshgraduates",
+      "status": "empty",
+      "http_code": 200,
+      "reason": "no_data",
+      "queued_count": 0,
+      "items": 0
+    },
+    {
+      "id": "tg-findmyremote_fullstack",
+      "status": "ok",
+      "http_code": 200,
+      "reason": "healthy",
+      "queued_count": 0,
+      "items": 20
     },
     {
       "id": "tg-melaman1388138",
       "status": "ok",
-      "items": 18
+      "http_code": 200,
+      "reason": "healthy",
+      "queued_count": 0,
+      "items": 17
     },
     {
       "id": "tg-geezjobs_ethiopia",
       "status": "ok",
+      "http_code": 200,
+      "reason": "healthy",
+      "queued_count": 0,
       "items": 20
     },
     {
       "id": "tg-bellanawit",
       "status": "ok",
+      "http_code": 200,
+      "reason": "healthy",
+      "queued_count": 0,
       "items": 20
     },
     {
       "id": "tg-fanajobs",
       "status": "ok",
+      "http_code": 200,
+      "reason": "healthy",
+      "queued_count": 0,
       "items": 20
     },
     {
       "id": "tg-Ethojobvacancy",
       "status": "ok",
+      "http_code": 200,
+      "reason": "healthy",
+      "queued_count": 0,
       "items": 4
     },
     {
       "id": "tg-vacancy3",
       "status": "ok",
+      "http_code": 200,
+      "reason": "healthy",
+      "queued_count": 0,
       "items": 19
-    },
-    {
-      "id": "tg-WeDrream",
-      "status": "ok",
-      "items": 13
-    },
-    {
-      "id": "tg-gwejobs",
-      "status": "ok",
-      "items": 20
-    },
-    {
-      "id": "tg-Kall_Amen",
-      "status": "ok",
-      "items": 13
-    },
-    {
-      "id": "tg-Lominfree",
-      "status": "ok",
-      "items": 20
-    },
-    {
-      "id": "tg-remotejobshg",
-      "status": "ok",
-      "items": 20
-    },
-    {
-      "id": "tg-HalalDigitalNetwork",
-      "status": "ok",
-      "items": 14
     }
   ]
 }

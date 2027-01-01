@@ -31,6 +31,9 @@ ALLOWED_INTENTS = {"read_status", "log_activity", "update_goal", "read_calendar"
 FAST_PATH_INTENTS: dict[str, tuple[str, str]] = {
     "ok": ("greeting", "Got it. Send a voice note any time, or type /status, /calendar, help, or link."),
     "okay": ("greeting", "Got it. Send a voice note any time, or type /status, /calendar, help, or link."),
+    "thanks": ("greeting", "Got it. Send a voice note any time, or type /status, /calendar, help, or link."),
+    "thank you": ("greeting", "Got it. Send a voice note any time, or type /status, /calendar, help, or link."),
+    "thx": ("greeting", "Got it. Send a voice note any time, or type /status, /calendar, help, or link."),
     "hi": ("greeting", "Hi! I can log activity, read your status or calendar, and help with links. Try /status or /calendar."),
     "hello": ("greeting", "Hello! I can log activity, read your status or calendar, and help with links. Try /status or /calendar."),
     "hey": ("greeting", "Hey! I can log activity, read your status or calendar, and help with links. Try /status or /calendar."),
@@ -116,11 +119,20 @@ def _is_calendar_query(normalized: str) -> bool:
 
 
 def _disabled_calendar_reply(today: str) -> str:
-    return (
+    tomorrow = _add_days(today, 1)
+    lines = [
         f"Calendar is disabled for {today} EAT (GCAL_ENABLED is off). "
         "Default Battle Plan anchors: 06:15, 08:30, 16:00 EAT. "
-        "Set GCAL_ENABLED=true to read live Google Calendar events."
-    )
+        "Set GCAL_ENABLED=true to read live Google Calendar events.",
+        f"Today ({today})",
+    ]
+    seen: set[tuple[str, str, str]] = set()
+    today_lines = _schedule_event_lines_for(today, seen)
+    lines.extend(today_lines or ["No extra scheduled tasks"])
+    lines.append(f"Tomorrow ({tomorrow})")
+    tomorrow_lines = _schedule_event_lines_for(tomorrow, seen)
+    lines.extend(tomorrow_lines or ["No extra scheduled tasks"])
+    return "\n".join(lines)
 
 
 def _event_time_text(event: dict[str, Any], field: str, scb: Any) -> str:
@@ -174,6 +186,44 @@ def _add_days(ymd: str, days: int) -> str:
         return ymd
 
 
+def _load_local_schedule() -> list[dict[str, Any]]:
+    try:
+        import bot_command_os as bcos
+        return bcos._load_schedule_entries()
+    except Exception:
+        pass
+    try:
+        path = ROOT / "data" / "schedule.json"
+        if path.exists():
+            data = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+            if isinstance(data, dict):
+                data = data.get("events") or data.get("items") or data.get("schedule") or []
+            if isinstance(data, list):
+                return [e for e in data if isinstance(e, dict)]
+    except Exception:
+        pass
+    return []
+
+
+def _schedule_event_lines_for(date_key: str, seen: set[tuple[str, str, str]] | None = None) -> list[str]:
+    out: list[str] = []
+    for entry in _load_local_schedule():
+        entry_date = str(entry.get("date") or entry.get("day") or "").strip()[:10]
+        if entry_date != date_key:
+            continue
+        task = str(entry.get("task") or entry.get("title") or entry.get("summary") or "").strip()
+        if not task:
+            continue
+        when = str(entry.get("time") or entry.get("start") or "").strip() or "All day"
+        key = (date_key, when, task.lower())
+        if seen is not None:
+            if key in seen:
+                continue
+            seen.add(key)
+        out.append(f"\u2022 {when} \u2014 {task} (schedule.json)")
+    return out
+
+
 def format_calendar_reply(result: dict[str, Any], today: str) -> str:
     """Format a list_battle_plan_events result for Telegram in local EAT time."""
     import sync_calendar_blocks as scb
@@ -192,30 +242,38 @@ def format_calendar_reply(result: dict[str, Any], today: str) -> str:
         header += " + " + ", ".join(extra_labels)
     header += ":"
 
-    if errors and not events:
-        return f"{header}\nCould not read calendar: {'; '.join(errors[:2])}"
-
     lines = [header]
     if errors:
-        lines.append(f"Note: {'; '.join(errors[:2])}")
-    if not events:
-        lines.append("No upcoming events for today or tomorrow (EAT).")
-        return "\n".join(lines)
+        lines.append(f"Could not read calendar: {'; '.join(errors[:2])}")
 
     base_dates = [str(d).strip() for d in (result.get("dates") or []) if str(d).strip()]
     if not base_dates:
         base_dates = [today, _add_days(today, 1)]
-    grouped: dict[str, list[dict[str, Any]]] = {}
+    tomorrow = _add_days(today, 1)
+    grouped: dict[str, list[str]] = {}
+    seen: set[tuple[str, str, str]] = set()
     for ev in events:
         date_key = str(ev.get("date") or "").strip()
         if not date_key:
             date_key = str(ev.get("start_iso") or "")[:10]
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_key):
             date_key = base_dates[0]
-        grouped.setdefault(date_key, []).append(ev)
+        title = str(ev.get("summary") or "(no title)").strip() or "(no title)"
+        if ev.get("all_day"):
+            when = "All day"
+        else:
+            start = _event_time_text(ev, "start", scb)
+            end = _event_time_text(ev, "end", scb)
+            when = f"{start}\u2013{end}" if start and end else (start or end or "Time TBD")
+        seen.add((date_key, when, title.lower()))
+        grouped.setdefault(date_key, []).append(format_calendar_event_line(ev, scb))
 
-    tomorrow = _add_days(today, 1)
-    ordered_dates = [d for d in base_dates if d in grouped]
+    # Merge data/schedule.json entries for today/tomorrow.
+    for date_key in dict.fromkeys([today, tomorrow, *base_dates]):
+        for line in _schedule_event_lines_for(date_key, seen):
+            grouped.setdefault(date_key, []).append(line)
+
+    ordered_dates = list(dict.fromkeys([today, tomorrow, *base_dates]))
     ordered_dates += sorted(d for d in grouped if d not in ordered_dates)
     for date_key in ordered_dates:
         if date_key == today:
@@ -225,8 +283,10 @@ def format_calendar_reply(result: dict[str, Any], today: str) -> str:
         else:
             day_label = date_key
         lines.append(day_label)
-        for ev in grouped[date_key]:
-            lines.append(format_calendar_event_line(ev, scb))
+        if grouped.get(date_key):
+            lines.extend(grouped[date_key])
+        else:
+            lines.append("No extra scheduled tasks")
     return "\n".join(lines)
 
 
@@ -684,7 +744,7 @@ def main(argv: list[str] | None = None) -> int:
                 else:
                     result = normalize_result(
                         {"transcript": transcript_fallback, "intent": "unknown",
-                         "reply_text": "I couldn't process that text command. Please try /status, help, or link."},
+                         "reply_text": "I couldn't process that text command. Try: /status, /calendar, help, link, goals, ideas, schedule."},
                         fallback_text=transcript_fallback,
                     )
 
@@ -693,6 +753,16 @@ def main(argv: list[str] | None = None) -> int:
         routed = route_bot_command_os(str(result.get("transcript") or caption))
         if routed is not None:
             result = routed
+        elif result.get("intent") == "unknown":
+            generic_unknown = {
+                "i could not process that request.",
+                "i couldn't process that text command. please try /status, help, or link.",
+            }
+            if str(result.get("reply_text") or "").strip().lower() in generic_unknown:
+                result["reply_text"] = (
+                    "I didn't understand that command. Try: "
+                    "/status, /calendar, help, link, goals, ideas, schedule."
+                )
 
         changed = []
         if truthy(os.getenv('VOICE_ENABLE_WRITES')):

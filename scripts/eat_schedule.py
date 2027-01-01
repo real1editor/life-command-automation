@@ -35,6 +35,21 @@ WINDOW_MORNING = "morning"
 WINDOW_FLASH = "flash"
 WINDOW_NIGHT_MUTE = "night_mute"
 
+# Staggered EAT slots for public @as_hakimo posts. Workflow crons use these
+# exact EAT times (UTC = EAT - 3h) so items never dump together in one minute.
+DIRECT_POST_SLOTS_EAT = (
+    "06:00",
+    "10:00",
+    "12:00",
+    "15:00",
+    "18:00",
+    "20:30",
+    "23:00",
+)
+_DIRECT_POST_SLOT_TIMES: tuple[tuple[int, int], ...] = tuple(
+    (int(slot.split(":")[0]), int(slot.split(":")[1])) for slot in DIRECT_POST_SLOTS_EAT
+)
+
 # Morning workflow cron is 01:55 UTC = 04:55 EAT; allow a small pre-window wait.
 PRE_MORNING_GRACE_SECONDS = 300
 
@@ -163,3 +178,35 @@ def wait_for_morning_window(
 def quiet_hours_blocked(now: datetime | None = None, *, enabled: bool = True) -> bool:
     """True when outbound Telegram pings must be suppressed."""
     return bool(enabled) and eat_window(now) == WINDOW_NIGHT_MUTE
+
+
+def direct_post_slot(now: datetime | None = None) -> str:
+    """Return the staggered EAT slot label active at ``now`` (e.g. '12:00').
+
+    Before the first slot of the day (00:00-05:59 EAT) the previous day's
+    23:00 slot remains active so late-night posts still map to one slot.
+    """
+    eat_now = to_eat(now)
+    hm = (eat_now.hour, eat_now.minute)
+    chosen: tuple[int, int] | None = None
+    for slot_hm in _DIRECT_POST_SLOT_TIMES:
+        if hm >= slot_hm:
+            chosen = slot_hm
+    if chosen is None:
+        chosen = _DIRECT_POST_SLOT_TIMES[-1]
+    return f"{chosen[0]:02d}:{chosen[1]:02d}"
+
+
+def direct_post_slot_key(now: datetime | None = None) -> str:
+    """Unique per-(EAT date, staggered slot) idempotency key."""
+    eat_now = to_eat(now)
+    hm = (eat_now.hour, eat_now.minute)
+    active_date = eat_now.date()
+    if hm < _DIRECT_POST_SLOT_TIMES[0]:
+        active_date = active_date - timedelta(days=1)
+    return f"{active_date.isoformat()}|{direct_post_slot(eat_now)}"
+
+
+def direct_post_slot_index(now: datetime | None = None) -> int:
+    """Zero-based index of the active staggered EAT slot (0..6)."""
+    return DIRECT_POST_SLOTS_EAT.index(direct_post_slot(now))

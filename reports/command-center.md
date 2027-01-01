@@ -1,12 +1,12 @@
 # Command Center
 
 <!-- COMMAND_CENTER:START -->
-## Daily Command Brief (2026-12-31)
+## Daily Command Brief (2027-01-01)
 
 Use this file as the first read for Gemini Live voice sessions.
 
 ### Focus
-- Latest report: `focus-2026-12-31.md`
+- Latest report: `focus-2026-12-30.md`
 - #1 Priority: Process 4 pending content item(s): generate drafts, QA, then queue/post.
 - Next 5-minute step: Set a 25-minute timer and do only the first tiny step of #1 Priority.
 - Activity status counts: Done=5, Missed=1, Partial=2
@@ -30,7 +30,6 @@ Use this file as the first read for Gemini Live voice sessions.
 - 2026-12-18 18:33:17 | get_latest_agent_reports | n/a | ok
 - 2026-12-18 18:54:44 | get_latest_agent_reports | n/a | ok
 - 2026-12-19 10:33:17 | get_latest_agent_reports | n/a | ok
--  |  | n/a | blocked/failed
 
 ### Suggested Voice Commands
 - "Gemini, read command center and tell me the one thing to do now."

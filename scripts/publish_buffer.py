@@ -12,6 +12,8 @@ Env:
   BUFFER_DRAFT_ONLY (default: true)
   SOCIAL_CHANNELS_FILE (default: data/social-channels.json)
   CONTENT_QUEUE (default: data/content-queue.csv)
+  BUFFER_HEALTH_FILE (default: data/source_health.json)
+  BUFFER_DEBUG (default: 0)
 
 Never auto-publishes when draft-only is enabled.
 """
@@ -21,6 +23,7 @@ import csv
 import json
 import os
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -42,6 +45,7 @@ CONTENT_QUEUE = ROOT / os.getenv("CONTENT_QUEUE", "data/content-queue.csv")
 STATE_FILE = ROOT / "data/.buffer_state.json"
 BUFFER_API = "https://api.buffer.com"
 SOCIAL_CHANNELS_FILE = ROOT / os.getenv("SOCIAL_CHANNELS_FILE", "data/social-channels.json")
+BUFFER_HEALTH_FILE = ROOT / os.getenv("BUFFER_HEALTH_FILE", "data/source_health.json")
 
 
 def __getattr__(name: str):
@@ -56,7 +60,60 @@ def warn(msg: str) -> None:
     print(f"[buffer][WARN] {msg}", file=sys.stderr, flush=True)
 
 
+def diag(msg: str) -> None:
+    """Diagnostic logging (visible when BUFFER_DEBUG=1 set)."""
+    if os.getenv("BUFFER_DEBUG", "0").strip() == "1":
+        print(f"[buffer][DIAG] {msg}", flush=True)
+
+
 def load_state() -> dict:
+    if STATE_FILE.exists():
+        try:
+            return json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            return {}
+    return {}
+
+
+def save_state(state: dict) -> None:
+    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    STATE_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def load_health() -> dict:
+    """Load structured health reporting from BUFFER_HEALTH_FILE."""
+    path = BUFFER_HEALTH_FILE
+    if not path.exists():
+        return {"status": "unknown", "http_code": 0, "reason": "no_health_file", "queued_count": 0, "timestamp": int(time.time())}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        # Ensure required keys exist
+        data.setdefault("status", "unknown")
+        data.setdefault("http_code", 0)
+        data.setdefault("reason", "no_reason")
+        data.setdefault("queued_count", 0)
+        data.setdefault("timestamp", int(time.time()))
+        return data
+    except Exception as e:
+        warn(f"Could not read {path}: {e}")
+        return {"status": "error", "http_code": 0, "reason": f"read_error:{e}", "queued_count": 0, "timestamp": int(time.time())}
+
+
+def save_health(health: dict) -> None:
+    """Persist structured health reporting to BUFFER_HEALTH_FILE."""
+    BUFFER_HEALTH_FILE.parent.mkdir(parents=True, exist_ok=True)
+    health["timestamp"] = int(time.time())
+    BUFFER_HEALTH_FILE.write_text(json.dumps(health, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def update_health_from_result(status: str, http_code: int, reason: str, queued_count: int) -> None:
+    """Update health reporting with a new result snapshot."""
+    health = load_health()
+    health["status"] = status
+    health["http_code"] = http_code
+    health["reason"] = reason
+    health["queued_count"] = queued_count
+    save_health(health)
     if STATE_FILE.exists():
         try:
             return json.loads(STATE_FILE.read_text(encoding="utf-8"))
@@ -282,6 +339,26 @@ def create_post(api_key: str, channel_id: str, text: str, *, draft_only: bool = 
 def main() -> int:
     api_key = os.getenv("BUFFER_API_KEY")
     targets = resolve_buffer_targets()
+
+    # Dry-run check mode: validate config and count eligible rows without making API calls.
+    if os.getenv("BUFFER_DRY_RUN", "0").strip() == "1":
+        # Report health status during dry-run
+        health = load_health()
+        diag(f"DRY-RUN: health_status={health.get('status','unknown')} http_code={health.get('http_code',0)} reason={health.get('reason','no_reason')}")
+        diag(f"DRY-RUN: api_key_set={bool(api_key)} targets={[{t.get('id') for t in targets}]}")
+        diag(f"DRY-RUN: weekly_cap={weekly_cap_per_channel} draft_only={draft_only} mode={publish_mode}")
+        # Count per-target eligible rows with available draft text
+        for r in eligible:
+            for t in targets:
+                pt = text_for_platform(r, t.get("platform", ""))
+                if not pt:
+                    diag(f"DRY-RUN: skip row={r.get('Date','?')[:10]} target={t.get('id','?')} no_text")
+        diag(f"DRY-RUN: complete - {len(eligible)} eligible rows across {len(targets)} targets")
+        # Update health file after dry-run
+        update_health_from_result("ok", 0, "dry_run", len(eligible))
+        save_health(health)
+        return 0
+
     # ---------------------------------------------------------------------------
     # Weekly cap per channel: respect Buffer Free Plan pacing.
     # BUFFER_WEEKLY_CAP_PER_CHANNEL defaults to 3; count per-platform weekly sends
@@ -305,9 +382,17 @@ def main() -> int:
     row_targets: dict[str, dict] = state.get("row_targets") if isinstance(state.get("row_targets"), dict) else {}
     queued: set[str] = set(state.get("queued_keys", []))
 
+    # Health reporting tracking
+    health = load_health()
+    health["status"] = "ok"
+    health["http_code"] = 200
+    health["reason"] = "healthy"
+    health["queued_count"] = 0
+
     rows = read_csv(CONTENT_QUEUE)
     if not rows:
         warn("No content queue found.")
+        save_health(health)
         return 0
 
     changed = False
@@ -315,8 +400,15 @@ def main() -> int:
     eligible = [r for r in rows if (r.get("Status") or "").strip().lower() in {"ready", "approved", "drafted"}]
     if not eligible:
         log(f"No queue-eligible rows (need Status Ready/Approved/Drafted with draft text). Total rows: {len(rows)}. Leaving queue untouched.")
+        health["queued_count"] = 0
+        save_health(health)
         return 0
-    log(f"Found {len(eligible)} queue-eligible row(s). Targets={len(targets)} draft_only={draft_only} mode={publish_mode}")
+    diag(f"Eligible={len(eligible)} targets={len(targets)} draft_only={draft_only} mode={publish_mode}")
+    # Count per-platform draft text availability
+    for r in eligible:
+        for t in targets:
+            pt = text_for_platform(r, t.get("platform", ""))
+            diag(f"Row {r.get('Date','?')[:10]} target={t.get('id','?')} platform={t.get('platform','?')} text_len={len(pt)}")
 
     for r in rows:
         status = (r.get("Status") or "").strip().lower()
@@ -355,7 +447,9 @@ def main() -> int:
             if current_count >= weekly_cap_per_channel:
                 log(f"Weekly cap ({weekly_cap_per_channel}) reached for {cid}; skipping dispatch for row key={key[:50]}")
                 pl.record_skip(key, detail=f"weekly cap reached for channel {cid}")
+                diag(f"CAP-SKIP: {cid} count={current_count} cap={weekly_cap_per_channel} key={key[:30]}")
                 continue
+            diag(f"CAP-OK: {cid} count={current_count} cap={weekly_cap_per_channel} key={key[:30]}")
 
             cid = t["channel_id"]
             text = text_for_platform(r, t.get("platform", ""))
@@ -394,12 +488,16 @@ def main() -> int:
                     queued_any = True
                     # Increment weekly count for this channel when we actually queue/publish.
                     weekly_counts[ckey] = current_count + 1
+                health["queued_count"] = health.get("queued_count", 0) + 1
                 log(f"{'Published' if not channel_draft_only else 'Drafted'} to {tid} ({cid}): {info} status={remote_status}")
                 pl.record_publish(key, detail=f"target {tid} ({cid}): {info} status={remote_status}")
+                diag(f"BUFFER-SUCCESS: {tid} ({cid}) info={info} status={remote_status}")
             else:
                 ok_all = False
+                health["reason"] = f"buffer_error:{info[:50]}"
                 warn(f"Failed Buffer createPost for {tid} ({cid}): {info}")
                 pl.record_block(key, detail=f"target {tid} ({cid}): {info}")
+                diag(f"BUFFER-FAIL: {tid} ({cid}) info={info[:100]} remote={remote_status[:50] if isinstance(remote_status,str) else 'N/A'}")
         if ok_all and done:
             queued.add(key)
             label = "Queued" if queued_any else "Drafted"
@@ -426,6 +524,11 @@ def main() -> int:
     state["weekly_counts"] = weekly_counts
     state["row_targets"] = row_targets
     save_state(state)
+    health["status"] = "ok" if changed else "no_change"
+    health["http_code"] = 200 if changed else 200
+    health["reason"] = "success" if changed else "no_change"
+    health["queued_count"] = health.get("queued_count", 0)
+    save_health(health)
     if not changed and not state_changed:
         log("No content queued.")
     return 0

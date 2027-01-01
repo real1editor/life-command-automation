@@ -175,7 +175,7 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
     # --- Unified Bot Command OS tools (Milestone 3) ---
     {
         "name": "parse_telegram_command",
-        "description": "Parse a natural-language Telegram text or voice-transcript command into a structured action across 5 domains: social, plan_idea, calendar, system_directive, workflow_run. Validates privacy boundaries and returns dispatch-ready payload.",
+        "description": "Parse a natural-language Telegram text or voice-transcript command into a structured action across 5 domains: social, plan_idea, calendar, system_directive, workflow_run, plus read-only help, status, goals, and ideas queries. Validates privacy boundaries and returns dispatch-ready payload.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -353,7 +353,7 @@ class ToolRegistry:
         transcript = a.get("transcript", "") or ""
         chat_context = a.get("chat_context", "AI_SPACE")
         bcos = _import_bot_command_os()
-        result = bcos.process_command(transcript, chat_context=chat_context)
+        result = bcos.process_command(transcript, target_chat=chat_context)
         return {"ok": result.get("ok", False), "response": result.get("response", ""),
                 "domain": result.get("domain"), "action": result.get("action")}
 
@@ -364,6 +364,10 @@ class ToolRegistry:
         payload = a.get("payload", {})
         target_chat = a.get("target_chat", "AI_SPACE")
         bcos = _import_bot_command_os()
+        if domain == "goals":
+            return {"ok": True, "result": bcos.read_goals_reply()}
+        if domain == "ideas":
+            return {"ok": True, "result": bcos.read_ideas_reply()}
         dispatch_fn = {
             "social": bcos.dispatch_social,
             "plan_idea": bcos.dispatch_plan_idea,

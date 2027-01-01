@@ -334,6 +334,7 @@ function isGreetingOrHelp(text) {
   if (!cleaned) return false;
   if (cleaned === "start" || cleaned.startsWith("start@")) return true;
   if (cleaned === "help" || cleaned.startsWith("help@")) return true;
+  if (/^(ok|okay|k|thanks|thank you|thx|cheers|got it|noted|ok thanks|okay thanks)$/.test(cleaned)) return true;
   return /^(hi|hello|hey|hiya|yo|salam|salaam|good (morning|afternoon|evening))(\s+there)?$/.test(cleaned);
 }
 

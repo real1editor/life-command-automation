@@ -2,8 +2,11 @@ name: Daily Digest & Social
 
 on:
   schedule:
-    # Daytime only (09:23 and 18:23 EAT); respects night mute 20:00-05:00 EAT.
-    - cron: '23 6,15 * * *'
+    # Staggered EAT posting slots (UTC = EAT - 3h):
+    # 06:00, 10:00, 12:00, 15:00, 18:00, 20:30, 23:00 EAT.
+    # Each slot is at least 120 minutes apart so public posts never burst together.
+    - cron: '0 3,7,9,12,15,20 * * *'   # 06:00, 10:00, 12:00, 15:00, 18:00, 23:00 EAT
+    - cron: '30 17 * * *'             # 20:30 EAT
   workflow_dispatch:
 
 permissions:
@@ -33,6 +36,10 @@ jobs:
       TELEGRAM_CHANNEL_ID: '-1006031780707'
       # HQ review chat only for --mode content draft previews (no fallback).
       TELEGRAM_HQ_CHAT_ID: '-1005664780089'
+      # Direct @as_hakimo pacing: max 1 item per run, >=120 min spacing, EAT slot gate.
+      TELEGRAM_AI_POST_MAX_PER_RUN: '1'
+      TELEGRAM_AI_POST_MIN_INTERVAL_MINUTES: '120'
+      TELEGRAM_AI_POST_SLOT_GATE: 'true'
       TELEGRAM_CHANNEL_NAME: ${{ vars.TELEGRAM_CHANNEL_NAME }}
       BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
       BUFFER_CHANNEL_IDS: ${{ secrets.BUFFER_CHANNEL_IDS }}

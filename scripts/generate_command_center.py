@@ -126,16 +126,34 @@ def job_summary(limit: int = 3) -> tuple[list[str], int]:
     return [line for _, line in candidates[:limit]], len(rows)
 
 
+def _is_internal_topic(topic: str) -> bool:
+    low = (topic or "").strip().lower()
+    if not low:
+        return True
+    return bool(
+        re.match(r"^(no recent done entries|no recent entries|no activity|n/a\b)", low)
+        or "logged yet. use the log to build momentum" in low
+        or low in {"example", "none", "null"}
+    )
+
+
 def social_summary() -> tuple[Counter, list[str]]:
     rows = read_csv(CONTENT_CSV)
-    counts: Counter = Counter((r.get("Status") or "").strip().lower() or "(blank)" for r in rows)
+    counts: Counter = Counter()
+    for r in rows:
+        status = (r.get("Status") or "").strip().lower() or "(blank)"
+        if status in {"example", "ignored"}:
+            continue
+        counts[status] += 1
     topics: list[str] = []
     for r in rows:
         status = (r.get("Status") or "").strip().lower()
         if status not in {"approved", "drafted", "rewriterequested", "rewrite_requested", "ready"}:
             continue
         topic = clean(r.get("Topic or Certificate") or "")
-        if topic and topic not in topics:
+        if _is_internal_topic(topic):
+            continue
+        if topic not in topics:
             topics.append(topic)
         if len(topics) >= 3:
             break
@@ -151,7 +169,7 @@ def audit_tail(limit: int = 5) -> list[str]:
     if not AUDIT_LOG.exists():
         return []
     try:
-        lines = AUDIT_LOG.read_text(encoding="utf-8", errors="replace").splitlines()[-limit:]
+        lines = AUDIT_LOG.read_text(encoding="utf-8", errors="replace").splitlines()
     except Exception:
         return []
     out: list[str] = []
@@ -161,11 +179,13 @@ def audit_tail(limit: int = 5) -> list[str]:
         except Exception:
             continue
         ts = str(obj.get("timestamp") or "")[:19].replace("T", " ")
-        tool = str(obj.get("tool") or "")
-        target = str(obj.get("target") or "")
+        tool = str(obj.get("tool") or "").strip()
+        target = str(obj.get("target") or "").strip()
+        if not ts.strip() or not tool:
+            continue
         ok = "ok" if obj.get("ok") else "blocked/failed"
         out.append(f"- {ts} | {tool} | {target or 'n/a'} | {ok}")
-    return out
+    return out[-limit:]
 
 
 def build() -> str:

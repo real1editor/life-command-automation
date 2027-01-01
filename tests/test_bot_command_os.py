@@ -417,6 +417,115 @@ class TestMilestoneBReadCommands:
         assert "Bridge calendar item" in out["result"]
 
 
+class TestMilestoneGoalIdeasGreetingAndCalendarSections:
+    """Coverage for goal/ideas routing, quiet acks, status cleanup, and Tomorrow."""
+
+    def test_goal_natural_queries_return_active_goals(self, tmp_path, monkeypatch):
+        goals = tmp_path / "LIFE_GOALS.md"
+        goals.write_text(
+            "# Life Goals\n## Long-Term Goals\n- Build a paid portfolio\n"
+            "## Current Priorities (this month)\n- [ ] Priority 1 (Main): Ship bot fixes\n",
+            encoding="utf-8",
+        )
+        cc = tmp_path / "command-center.md"
+        cc.write_text("#1 Priority: Ship bot fixes\n", encoding="utf-8")
+        monkeypatch.setattr(bcos, "LIFE_GOALS", goals)
+        monkeypatch.setattr(bcos, "COMMAND_CENTER", cc)
+        for query in ("what is my goal", "wt is my goal", "my goals", "life goals"):
+            result = bcos.process_command(query)
+            assert result["ok"] is True, query
+            assert "Build a paid portfolio" in result["response"]
+            assert "Ship bot fixes" in result["response"]
+
+    def test_ideas_natural_queries_summarize_backlog(self, tmp_path, monkeypatch):
+        backlog = tmp_path / "ideas-backlog.json"
+        backlog.write_text(
+            json.dumps([
+                {"idea": "Ship CLI helper", "status": "pending"},
+                {"idea": "Write automation guide", "status": "pending"},
+            ]),
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(bcos, "IDEAS_BACKLOG", backlog)
+        for query in ("what is my ideas", "wt is my ideas", "my ideas", "ideas backlog"):
+            result = bcos.process_command(query)
+            assert result["ok"] is True, query
+            assert "Ship CLI helper" in result["response"]
+            assert "Ideas backlog" in result["response"]
+
+    def test_quiet_ok_greeting(self):
+        result = bcos.process_command("ok")
+        assert result["ok"] is True
+        assert result.get("quiet") is True
+        assert "didn't understand" not in result["response"].lower()
+        assert "Processing your command" not in result["response"]
+
+    def test_status_filters_malformed_voice_action_rows(self, tmp_path, monkeypatch):
+        cc = tmp_path / "command-center.md"
+        cc.write_text(
+            "# Command Center\n### Recent Voice Actions\n"
+            "- 2026-12-18 18:33:17 | get_latest_agent_reports | n/a | ok\n"
+            "-  |  | n/a | blocked/failed\n"
+            "| | n/a | blocked/failed\n",
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(bcos, "COMMAND_CENTER", cc)
+        reply = bcos.process_command("/status")["response"]
+        assert "get_latest_agent_reports" in reply
+        assert "blocked/failed" not in reply
+
+    def test_calendar_always_includes_today_and_tomorrow(self, tmp_path, monkeypatch):
+        from datetime import timedelta
+
+        today_dt = datetime.strptime(bcos._today_eat(), "%Y-%m-%d")
+        today = today_dt.strftime("%Y-%m-%d")
+        tomorrow = (today_dt + timedelta(days=1)).strftime("%Y-%m-%d")
+        sched = tmp_path / "schedule.json"
+        sched.write_text("[]", encoding="utf-8")
+        monkeypatch.setattr(bcos, "SCHEDULE_FILE", sched)
+        monkeypatch.setenv("GCAL_ENABLED", "false")
+        reply = bcos.process_command("/calendar")["response"]
+        assert f"Today ({today})" in reply
+        assert f"Tomorrow ({tomorrow})" in reply
+        tomorrow_section = reply.split(f"Tomorrow ({tomorrow})", 1)[1]
+        assert "No extra scheduled tasks" in tomorrow_section
+        assert "blocked/failed" not in reply
+
+    def test_command_center_audit_tail_filters_malformed(self, tmp_path, monkeypatch):
+        import generate_command_center as gcc
+
+        log = tmp_path / "voice-actions.jsonl"
+        log.write_text(
+            json.dumps({"timestamp": "2026-12-19T10:33:17+00:00", "tool": "get_latest_agent_reports", "ok": True}) + "\n"
+            + json.dumps({"ts": "2026-12-29T20:46:04+00:00", "intent": "bot_command", "changed": []}) + "\n",
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(gcc, "AUDIT_LOG", log)
+        rows = gcc.audit_tail()
+        assert len(rows) == 1
+        assert "get_latest_agent_reports" in rows[0]
+        assert "blocked/failed" not in rows[0]
+
+    def test_tools_bridge_parse_goals_and_ideas(self, tmp_path, monkeypatch):
+        import tools as bridge_tools
+
+        goals = tmp_path / "LIFE_GOALS.md"
+        goals.write_text("## Current Priorities\n- [ ] Ship bot fixes\n", encoding="utf-8")
+        cc = tmp_path / "command-center.md"
+        cc.write_text("#1 Priority: Ship bot fixes\n", encoding="utf-8")
+        backlog = tmp_path / "ideas-backlog.json"
+        backlog.write_text(json.dumps([{"idea": "Ship CLI helper", "status": "pending"}]), encoding="utf-8")
+        monkeypatch.setattr(bcos, "LIFE_GOALS", goals)
+        monkeypatch.setattr(bcos, "COMMAND_CENTER", cc)
+        monkeypatch.setattr(bcos, "IDEAS_BACKLOG", backlog)
+        monkeypatch.setenv("VOICE_AUDIT_DISABLED", "1")
+        registry = bridge_tools.dry_run_registry()
+        goal_out = registry.call("parse_telegram_command", {"transcript": "wt is my goal"})
+        assert goal_out["ok"] and "Ship bot fixes" in goal_out["response"]
+        idea_out = registry.call("parse_telegram_command", {"transcript": "wt is my ideas"})
+        assert idea_out["ok"] and "Ship CLI helper" in idea_out["response"]
+
+
 if __name__ == "__main__":
     import pytest
     sys.exit(pytest.main([__file__, "-v"]))

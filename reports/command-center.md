@@ -6,7 +6,7 @@
 Use this file as the first read for Gemini Live voice sessions.
 
 ### Focus
-- Latest report: `focus-2026-12-30.md`
+- Latest report: `focus-2027-01-01.md`
 - #1 Priority: Process 4 pending content item(s): generate drafts, QA, then queue/post.
 - Next 5-minute step: Set a 25-minute timer and do only the first tiny step of #1 Priority.
 - Activity status counts: Done=5, Missed=1, Partial=2
@@ -27,9 +27,11 @@ Use this file as the first read for Gemini Live voice sessions.
 - Active topics: These are the Copilot skills GitHub employees use every day; v16.6.0-canary.28; v16.6.0-canary.27
 
 ### Recent Voice Actions
-- 2026-12-18 18:33:17 | get_latest_agent_reports | n/a | ok
-- 2026-12-18 18:54:44 | get_latest_agent_reports | n/a | ok
-- 2026-12-19 10:33:17 | get_latest_agent_reports | n/a | ok
+- 2027-01-01 13:15:14 | read_calendar | n/a | ok
+- 2027-01-01 13:16:40 | read_calendar | n/a | ok
+- 2027-01-01 13:19:23 | read_calendar | n/a | ok
+- 2027-01-01 13:20:38 | read_calendar | n/a | ok
+- 2027-01-01 13:22:05 | read_calendar | n/a | ok
 
 ### Suggested Voice Commands
 - "Gemini, read command center and tell me the one thing to do now."

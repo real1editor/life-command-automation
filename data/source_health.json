@@ -1,13 +1,8 @@
 {
-  "updated_at": "2026-12-31T02:01:30.170951+00:00",
-  "status": "ok",
-  "http_code": 200,
-  "reason": "healthy",
-  "queued_count": 0,
-  "timestamp": 1798809744,
+  "updated_at": "2027-01-01T20:51:54.132546+00:00",
   "counts": {
-    "ok": 12,
-    "empty": 2,
+    "ok": 13,
+    "empty": 1,
     "auth_err": 0,
     "parse_err": 0
   },
@@ -15,114 +10,72 @@
     {
       "id": "imap",
       "status": "ok",
-      "http_code": 200,
-      "reason": "healthy",
-      "queued_count": 0,
       "items": 0
     },
     {
       "id": "wwr-programming-rss",
       "status": "ok",
-      "http_code": 200,
-      "reason": "healthy",
-      "queued_count": 0,
       "items": 25
     },
     {
-      "id": "tg-Ethiojobshubs",
+      "id": "tg-WeDrream",
       "status": "ok",
-      "http_code": 200,
-      "reason": "healthy",
-      "queued_count": 0,
+      "items": 13
+    },
+    {
+      "id": "tg-gwejobs",
+      "status": "ok",
       "items": 20
     },
     {
-      "id": "tg-mikijobsmj",
+      "id": "tg-Kall_Amen",
       "status": "ok",
-      "http_code": 200,
-      "reason": "healthy",
-      "queued_count": 0,
-      "items": 19
+      "items": 13
     },
     {
-      "id": "tg-careerbridgeethiopiacommunity",
+      "id": "tg-Lominfree",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-remotejobshg",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-HalalDigitalNetwork",
+      "status": "ok",
+      "items": 14
+    },
+    {
+      "id": "tg-tikusjobs",
+      "status": "ok",
+      "items": 12
+    },
+    {
+      "id": "tg-infopluscallcenter",
       "status": "empty",
-      "http_code": 200,
-      "reason": "no_data",
-      "queued_count": 0,
       "items": 0
     },
     {
-      "id": "tg-hahujobs",
+      "id": "tg-stableonlinejob22",
       "status": "ok",
-      "http_code": 200,
-      "reason": "healthy",
-      "queued_count": 0,
-      "items": 20
+      "items": 14
     },
     {
-      "id": "tg-hahujobsforfreshgraduates",
-      "status": "empty",
-      "http_code": 200,
-      "reason": "no_data",
-      "queued_count": 0,
-      "items": 0
-    },
-    {
-      "id": "tg-findmyremote_fullstack",
+      "id": "tg-opportunityspotter",
       "status": "ok",
-      "http_code": 200,
-      "reason": "healthy",
-      "queued_count": 0,
-      "items": 20
-    },
-    {
-      "id": "tg-melaman1388138",
-      "status": "ok",
-      "http_code": 200,
-      "reason": "healthy",
-      "queued_count": 0,
-      "items": 17
-    },
-    {
-      "id": "tg-geezjobs_ethiopia",
-      "status": "ok",
-      "http_code": 200,
-      "reason": "healthy",
-      "queued_count": 0,
-      "items": 20
-    },
-    {
-      "id": "tg-bellanawit",
-      "status": "ok",
-      "http_code": 200,
-      "reason": "healthy",
-      "queued_count": 0,
-      "items": 20
-    },
-    {
-      "id": "tg-fanajobs",
-      "status": "ok",
-      "http_code": 200,
-      "reason": "healthy",
-      "queued_count": 0,
-      "items": 20
-    },
-    {
-      "id": "tg-Ethojobvacancy",
-      "status": "ok",
-      "http_code": 200,
-      "reason": "healthy",
-      "queued_count": 0,
-      "items": 4
-    },
-    {
-      "id": "tg-vacancy3",
-      "status": "ok",
-      "http_code": 200,
-      "reason": "healthy",
-      "queued_count": 0,
       "items": 19
+    },
+    {
+      "id": "tg-ethioo_link",
+      "status": "ok",
+      "items": 20
+    },
+    {
+      "id": "tg-etubersjobs",
+      "status": "ok",
+      "items": 15
     }
   ]
 }

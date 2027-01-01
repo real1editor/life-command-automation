@@ -1,13 +1,5 @@
 [
   {
-    "id": "72",
-    "from": "GitHub",
-    "subject": "[GitHub] A third-party OAuth application has been added to your account",
-    "snippet": "Hey real1editor! A third-party OAuth application (Cloudflare) with user:email scopes was recently authorized to access your account. Visit https://github.com/settings/connections/applications/Ov23liL24uoNpZpeuEsq for more information. To see this and other security events for your account, visit htt",
-    "suggested_action": "",
-    "received_at": "Sat, 19 Dec 2026 01:32:09 -0800"
-  },
-  {
     "id": "73",
     "from": "ChatGPT",
     "subject": "Unlock GPT-6.3 Astra with Plus or Pro",
@@ -358,6 +350,16 @@
     "snippet": "Unstop You are eligible! ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ ͏ People & Culture Internship I",
     "suggested_action": "",
     "received_at": "Fri, 01 Jan 2027 18:28:27 +0530",
+    "bucket": "LEARNING_GRANT",
+    "urgent": false
+  },
+  {
+    "id": "330",
+    "from": "FUSE Institute for Professional Studies",
+    "subject": "Recent Canvas Notifications",
+    "snippet": "You're signed up to receive a daily report of some notifications from your Canvas account. Below is the report for Jan 1: -------------------------------- New Comment for Module 2 Discussion 1: FUSE AI-201 AI Model Development and Implementation Reflecting on the Complete Machine Learning Workflow -",
+    "suggested_action": "",
+    "received_at": "Fri, 01 Jan 2027 15:00:15 +0000 (UTC)",
     "bucket": "LEARNING_GRANT",
     "urgent": false
   }

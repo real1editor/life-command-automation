@@ -5,6 +5,7 @@
     "http://www.youtube.com/watch?v=FqrjCdVR_XQ&feature=em-lbrm",
     "https://t.me/one_jobs/23777",
     "https://t.me/one_jobs/24203",
+    "https://t.me/one_jobs/25626",
     "https://weworkremotely.com/remote-jobs/cockroach-labs-member-of-technical-staff-storage",
     "https://weworkremotely.com/remote-jobs/descript-software-engineer-product",
     "https://weworkremotely.com/remote-jobs/glean-platform-security-engineer",
@@ -14,6 +15,7 @@
     "https://weworkremotely.com/remote-jobs/volga-partners-transcriptionist-reviewer-telugu-freelance",
     "url:https://t.me/one_jobs/23777",
     "url:https://t.me/one_jobs/24203",
+    "url:https://t.me/one_jobs/25626",
     "url:https://weworkremotely.com/remote-jobs/descript-software-engineer-product",
     "url:https://weworkremotely.com/remote-jobs/glean-platform-security-engineer",
     "url:https://weworkremotely.com/remote-jobs/oscilar-engineering-manager-ai-agents-agent-platform-llms-evals",
@@ -364,19 +366,9 @@
       "track": "python-automation"
     }
   },
-  "overnight_jobs": [
-    {
-      "key": "url:https://t.me/one_jobs/25626",
-      "item_id": "1d7908b947458764",
-      "title": "Job Title: Sales persons/Sales Representatives",
-      "url": "https://t.me/one_jobs/25626",
-      "platform": "Telegram",
-      "score": 7,
-      "queued_at": "2026-12-31T20:32:10.888448+00:00"
-    }
-  ],
-  "last_morning_date": "2026-12-31",
-  "last_morning_sent_at": "2026-12-31T02:01:31.708424+00:00",
+  "overnight_jobs": [],
+  "last_morning_date": "2027-01-01",
+  "last_morning_sent_at": "2027-01-01T02:01:28.223209+00:00",
   "alerted_gmail": [
     "1adfb7431475aff5",
     "23e9f109c54af080",

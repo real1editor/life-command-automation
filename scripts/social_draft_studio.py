@@ -207,7 +207,10 @@ def read_feed_signals(feeds: list[str], timeout: int = 12) -> list[dict[str, str
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 raw = resp.read()
             root = ET.fromstring(raw)
-            from . import platform_routing as routing
+            try:
+                from . import platform_routing as routing
+            except ImportError:
+                import platform_routing as routing
             items = root.findall(".//item")
             if items:
                 entries = items
@@ -801,6 +804,8 @@ def main() -> None:
 
 def __getattr__(name: str):
     """Expose the canonical platform routing matrix on this module too."""
+    if name == "main":
+        raise AttributeError(name)
     return getattr(routing, name)
 
 

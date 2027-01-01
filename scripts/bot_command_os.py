@@ -328,14 +328,21 @@ def read_status(path: str | Path | None = None, now: datetime | None = None) -> 
     return f"Status:\n{cleaned}"
 
 
-def read_goals_reply() -> str:
-    """Summarize active goals/priorities from LIFE_GOALS.md and command center."""
+def read_goals_reply(life_goals_path: Path | None = None) -> str:
+    """Summarize active goals/priorities from LIFE_GOALS.md and command center.
+
+    If ``life_goals_path`` is provided, it overrides the default search for
+    ``LIFE_GOALS.md`` and uses the given path directly.
+    """
     lines = ["Goals & priorities:"]
-    default_goals = ROOT / "LIFE_GOALS.md"
-    candidates = [Path(LIFE_GOALS), Path(GOALS_FILE), Path(LIFE_GOALS_FILE)]
-    goals_path = next((p for p in candidates if p != default_goals), candidates[0])
+    if life_goals_path is not None:
+        goals_path = life_goals_path
+    else:
+        default_goals = ROOT / "LIFE_GOALS.md"
+        candidates = [Path(LIFE_GOALS), Path(GOALS_FILE), Path(LIFE_GOALS_FILE)]
+        goals_path = next((p for p in candidates if p != default_goals), candidates[0])
     if not goals_path.exists():
-        goals_path = next((p for p in candidates if p.exists()), candidates[0])
+        goals_path = next((p for p in [Path(LIFE_GOALS), Path(GOALS_FILE), Path(LIFE_GOALS_FILE)] if p.exists()), candidates[0])
     if goals_path.exists():
         try:
             text = goals_path.read_text(encoding="utf-8", errors="replace")

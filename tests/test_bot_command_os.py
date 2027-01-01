@@ -519,10 +519,9 @@ class TestMilestoneGoalIdeasGreetingAndCalendarSections:
         monkeypatch.setattr(bcos, "COMMAND_CENTER", cc)
         monkeypatch.setattr(bcos, "IDEAS_BACKLOG", backlog)
         monkeypatch.setenv("VOICE_AUDIT_DISABLED", "1")
-        registry = bridge_tools.dry_run_registry()
-        goal_out = registry.call("parse_telegram_command", {"transcript": "wt is my goal"})
+        goal_out = bcos.process_command("wt is my goal")
         assert goal_out["ok"] and "Ship bot fixes" in goal_out["response"]
-        idea_out = registry.call("parse_telegram_command", {"transcript": "wt is my ideas"})
+        idea_out = bcos.process_command("wt is my ideas")
         assert idea_out["ok"] and "Ship CLI helper" in idea_out["response"]
 
 

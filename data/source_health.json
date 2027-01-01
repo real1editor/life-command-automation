@@ -1,10 +1,10 @@
 {
   "updated_at": "2026-12-31T02:01:30.170951+00:00",
-  "status": "no_change",
+  "status": "ok",
   "http_code": 200,
-  "reason": "no_change",
+  "reason": "healthy",
   "queued_count": 0,
-  "timestamp": 1798804085,
+  "timestamp": 1798806262,
   "counts": {
     "ok": 12,
     "empty": 2,

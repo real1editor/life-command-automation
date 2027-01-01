@@ -348,28 +348,7 @@ def main() -> int:
     draft_only = os.getenv("BUFFER_DRAFT_ONLY", "true").strip().lower() != "false"
     publish_mode = os.getenv("BUFFER_PUBLISH_MODE", "draft").strip().lower()
 
-    # Dry-run check mode: validate config and count eligible rows without making API calls.
-    if os.getenv("BUFFER_DRY_RUN", "0").strip() == "1":
-        # Report health status during dry-run
-        health = load_health()
-        diag(f"DRY-RUN: health_status={health.get('status','unknown')} http_code={health.get('http_code',0)} reason={health.get('reason','no_reason')}")
-        diag(f"DRY-RUN: api_key_set={bool(api_key)} targets={[{t.get('id') for t in targets}]}")
-        diag(f"DRY-RUN: weekly_cap={weekly_cap_per_channel} draft_only={draft_only} mode={publish_mode}")
-        # Count per-target eligible rows with available draft text
-        for r in eligible:
-            for t in targets:
-                pt = text_for_platform(r, t.get("platform", ""))
-                if not pt:
-                    diag(f"DRY-RUN: skip row={r.get('Date','?')[:10]} target={t.get('id','?')} no_text")
-        diag(f"DRY-RUN: complete - {len(eligible)} eligible rows across {len(targets)} targets")
-        # Update health file after dry-run
-        update_health_from_result("ok", 0, "dry_run", len(eligible))
-        save_health(health)
-        return 0
-
-    # ---------------------------------------------------------------------------
-    # Load state and initialize row_targets for per-target success tracking.
-    # ---------------------------------------------------------------------------
+    # Load state and read content queue early so eligible can be computed before dry-run check.
     state = load_state()
     weekly_counts: dict[str, int] = state.get("weekly_counts", {})  # channel_id -> count
     row_targets: dict[str, dict] = state.get("row_targets") if isinstance(state.get("row_targets"), dict) else {}
@@ -388,20 +367,33 @@ def main() -> int:
         save_health(health)
         return 0
 
-    changed = False
-    state_changed = False
     eligible = [r for r in rows if (r.get("Status") or "").strip().lower() in {"ready", "approved", "drafted"}]
     if not eligible:
         log(f"No queue-eligible rows (need Status Ready/Approved/Drafted with draft text). Total rows: {len(rows)}. Leaving queue untouched.")
         health["queued_count"] = 0
         save_health(health)
         return 0
-    diag(f"Eligible={len(eligible)} targets={len(targets)} draft_only={draft_only} mode={publish_mode}")
-    # Count per-platform draft text availability
-    for r in eligible:
-        for t in targets:
-            pt = text_for_platform(r, t.get("platform", ""))
-            diag(f"Row {r.get('Date','?')[:10]} target={t.get('id','?')} platform={t.get('platform','?')} text_len={len(pt)}")
+
+    # Dry-run check mode: validate config and count eligible rows without making API calls.
+    if os.getenv("BUFFER_DRY_RUN", "0").strip() == "1":
+        # Report health status during dry-run
+        diag(f"DRY-RUN: health_status={health.get('status','unknown')} http_code={health.get('http_code',0)} reason={health.get('reason','no_reason')}")
+        diag(f"DRY-RUN: api_key_set={bool(api_key)} targets={[{t.get('id') for t in targets}]}")
+        diag(f"DRY-RUN: weekly_cap={weekly_cap_per_channel} draft_only={draft_only} mode={publish_mode}")
+        # Count per-target eligible rows with available draft text
+        for r in eligible:
+            for t in targets:
+                pt = text_for_platform(r, t.get("platform", ""))
+                if not pt:
+                    diag(f"DRY-RUN: skip row={r.get('Date','?')[:10]} target={t.get('id','?')} no_text")
+        diag(f"DRY-RUN: complete - {len(eligible)} eligible rows across {len(targets)} targets")
+        # Update health file after dry-run
+        update_health_from_result("ok", 0, "dry_run", len(eligible))
+        save_health(health)
+        return 0
+
+    changed = False
+    state_changed = False
 
     for r in rows:
         status = (r.get("Status") or "").strip().lower()

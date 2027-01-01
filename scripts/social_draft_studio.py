@@ -695,6 +695,110 @@ def draft_from_signal(signal: dict[str, str], track: str, tone: str, ref: str) -
 now_date = now_date  # noqa: F811 shadowed by local function
 
 
+def main() -> None:
+    """Main entry point: read public tech feeds and write grounded drafts to the content queue.
+
+    Privacy wall: only uses external public tech feeds from SOCIAL_CHANNELS_FILE.
+    Never reads private email digests, job-tracker data, activity logs, reports, or calendars.
+    Writes grounded drafts to CONTENT_QUEUE with Status=Drafted.
+    """
+    config = load_config()
+    niche_feeds = json.loads(
+        json.dumps(config.get("sources", {}).get("niche_feeds", []))
+    ) if isinstance(config.get("sources"), dict) else []
+    release_feeds = json.loads(
+        json.dumps(config.get("sources", {}).get("release_feeds", []))
+    ) if isinstance(config.get("sources"), dict) else []
+    all_feeds = niche_feeds + release_feeds
+
+    signals = read_feed_signals(all_feeds)
+    if not signals:
+        log("No feed signals found.")
+        return
+
+    # Determine the track from the first signal's kind, default to "ai-ml-data"
+    kind = _classify_signal_kind(signals[0])
+    track_map = {
+        "engineering": "ai-ml-data",
+        "income_gigs": "fullstack-web",
+        "monetization": "fullstack-web",
+        "experience_sharing": "experience-sharing",
+    }
+    track = track_map.get(kind, "ai-ml-data")
+    tone = "neutral"
+
+    # Ensure output directories exist
+    SOCIAL_CHANNELS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    CONTENT_QUEUE.parent.mkdir(parents=True, exist_ok=True)
+
+    # Read existing content queue to preserve extra columns/fieldnames
+    existing_rows: list[dict[str, str]] = []
+    existing_fieldnames: list[str] = list(HEADERS)
+    if CONTENT_QUEUE.exists():
+        try:
+            with open(CONTENT_QUEUE, "r", encoding="utf-8", newline="") as f:
+                reader = csv.DictReader(f)
+                existing_fieldnames = reader.fieldnames or list(HEADERS)
+                existing_rows = list(reader)
+        except Exception:
+            existing_rows = []
+            existing_fieldnames = list(HEADERS)
+
+    # Build a set of existing Date+Topic keys to avoid duplicates
+    existing_keys: set[str] = set()
+    for row in existing_rows:
+        date = row.get("Date", "")
+        topic = row.get("Topic or Certificate", "")
+        key = f"{date}|{topic}"
+        existing_keys.add(key)
+
+    # Process each signal and collect draft rows
+    new_rows: list[dict[str, str]] = []
+    for signal in signals:
+        kind = _classify_signal_kind(signal)
+        track = track_map.get(kind, "ai-ml-data")
+        tone = "neutral"
+        ref = signal.get("url", "")
+        drafts = draft_from_signal(signal, track, tone, ref)
+
+        # Build row dict with all header fields
+        row: dict[str, str] = {}
+        for field in existing_fieldnames:
+            if field in drafts:
+                row[field] = drafts[field]
+            else:
+                row[field] = ""
+
+        # Status is always "Drafted" for new rows from the draft studio
+        row["Status"] = "Drafted"
+
+        # Preserve extra columns from existing rows
+        for row_existing in existing_rows:
+            for field in row_existing:
+                if field not in existing_fieldnames and field not in row:
+                    row[field] = row_existing[field]
+
+        # Deduplicate: skip if same Date+Topic already exists
+        date = row.get("Date", now_date())
+        topic = row.get("Topic or Certificate", signal.get("text", "")[:80])
+        key = f"{date}|{topic}"
+        if key not in existing_keys:
+            new_rows.append(row)
+            existing_keys.add(key)
+
+    # Combine existing + new rows, giving priority to new rows (last write wins)
+    all_rows = existing_rows + new_rows
+
+    # Write content queue CSV
+    with open(CONTENT_QUEUE, "w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=existing_fieldnames)
+        writer.writeheader()
+        for row in all_rows:
+            writer.writerow(row)
+
+    log(f"Wrote {len(new_rows)} new draft(s) to content queue ({len(all_rows)} total rows).")
+
+
 def __getattr__(name: str):
     """Expose the canonical platform routing matrix on this module too."""
     return getattr(routing, name)

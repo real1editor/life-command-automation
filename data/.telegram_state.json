@@ -364,6 +364,14 @@
       "title": "Job Title: Sales persons/Sales Representatives",
       "platform": "Telegram",
       "track": "python-automation"
+    },
+    "d653a44af7e44384": {
+      "key": "url:https://weworkremotely.com/remote-jobs/sezzle-senior-database-reliability-engineer",
+      "legacy_key": "https://weworkremotely.com/remote-jobs/sezzle-senior-database-reliability-engineer",
+      "url": "https://weworkremotely.com/remote-jobs/sezzle-senior-database-reliability-engineer",
+      "title": "Sezzle: Senior Database Reliability Engineer",
+      "platform": "WeWorkRemotely",
+      "track": "ai-ml-data"
     }
   },
   "overnight_jobs": [],

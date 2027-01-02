@@ -6,21 +6,27 @@
     "https://t.me/one_jobs/23777",
     "https://t.me/one_jobs/24203",
     "https://t.me/one_jobs/25626",
+    "https://t.me/one_jobs/25787",
+    "https://t.me/one_jobs/25788",
     "https://weworkremotely.com/remote-jobs/cockroach-labs-member-of-technical-staff-storage",
     "https://weworkremotely.com/remote-jobs/descript-software-engineer-product",
     "https://weworkremotely.com/remote-jobs/glean-platform-security-engineer",
     "https://weworkremotely.com/remote-jobs/oscilar-engineering-manager-ai-agents-agent-platform-llms-evals",
     "https://weworkremotely.com/remote-jobs/proxify-ab-senior-fullstack-developer-react-js-node-js-6",
     "https://weworkremotely.com/remote-jobs/sezzle-privacy-manager",
+    "https://weworkremotely.com/remote-jobs/sezzle-senior-database-reliability-engineer",
     "https://weworkremotely.com/remote-jobs/volga-partners-transcriptionist-reviewer-telugu-freelance",
     "url:https://t.me/one_jobs/23777",
     "url:https://t.me/one_jobs/24203",
     "url:https://t.me/one_jobs/25626",
+    "url:https://t.me/one_jobs/25787",
+    "url:https://t.me/one_jobs/25788",
     "url:https://weworkremotely.com/remote-jobs/descript-software-engineer-product",
     "url:https://weworkremotely.com/remote-jobs/glean-platform-security-engineer",
     "url:https://weworkremotely.com/remote-jobs/oscilar-engineering-manager-ai-agents-agent-platform-llms-evals",
     "url:https://weworkremotely.com/remote-jobs/proxify-ab-senior-fullstack-developer-react-js-node-js-6",
     "url:https://weworkremotely.com/remote-jobs/sezzle-privacy-manager",
+    "url:https://weworkremotely.com/remote-jobs/sezzle-senior-database-reliability-engineer",
     "url:https://weworkremotely.com/remote-jobs/volga-partners-transcriptionist-reviewer-telugu-freelance"
   ],
   "posted_content": [
@@ -372,11 +378,27 @@
       "title": "Sezzle: Senior Database Reliability Engineer",
       "platform": "WeWorkRemotely",
       "track": "ai-ml-data"
+    },
+    "c5cca646fcb90c1e": {
+      "key": "url:https://t.me/one_jobs/25787",
+      "legacy_key": "https://t.me/one_jobs/25787",
+      "url": "https://t.me/one_jobs/25787",
+      "title": "Job Title: Educational content creator",
+      "platform": "Telegram",
+      "track": "video-editing"
+    },
+    "6fa6c1492f886893": {
+      "key": "url:https://t.me/one_jobs/25788",
+      "legacy_key": "https://t.me/one_jobs/25788",
+      "url": "https://t.me/one_jobs/25788",
+      "title": "የስራው መጠሪያ: Educational content creator",
+      "platform": "Telegram",
+      "track": "video-editing"
     }
   },
   "overnight_jobs": [],
-  "last_morning_date": "2027-01-01",
-  "last_morning_sent_at": "2027-01-01T02:01:28.223209+00:00",
+  "last_morning_date": "2027-01-02",
+  "last_morning_sent_at": "2027-01-02T02:01:47.792013+00:00",
   "alerted_gmail": [
     "1adfb7431475aff5",
     "23e9f109c54af080",
